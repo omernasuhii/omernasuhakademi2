@@ -1,0 +1,4009 @@
+// FILE: firestore.rules
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // 1. VARSAYILAN KİLİT (DEFAULT DENY-ALL — ZERO TRUST)
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // 2. ÇEKİRDEK KİMLİK VE DOĞRULAMA YARDIMCILARI (0 EKSTRA OKUMA)
+    // =========================================================================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSuperAdmin() {
+      return request.auth != null && (
+        request.auth.token.get('isSuperAdmin', false) == true ||
+        request.auth.token.get('role', '') == 'super_admin' ||
+        request.auth.token.get('super_admin', false) == true ||
+        (request.auth.token.get('email', '') == 'omernasuhagir2@gmail.com' &&
+          request.auth.token.get('email_verified', false) == true)
+      );
+    }
+
+    function isHqAdmin() {
+      return request.auth != null && (
+        request.auth.token.get('isSuperAdmin', false) == true ||
+        request.auth.token.get('role', '') in ['super_admin', 'hq_admin'] ||
+        request.auth.token.get('super_admin', false) == true ||
+        request.auth.token.get('isHqAdmin', false) == true ||
+        request.auth.token.get('hq_admin', false) == true ||
+        (request.auth.token.get('email', '') == 'omernasuhagir2@gmail.com' &&
+          request.auth.token.get('email_verified', false) == true)
+      );
+    }
+
+    // =========================================================================
+    // 3. DETERMİNİSTİK ID DOĞRULAMA YARDIMCILARI (O(1) get() / exists())
+    // =========================================================================
+    function isMembershipActive(m) {
+      return m.status == 'active' &&
+        m.isDeleted == false &&
+        (
+          !('expiresAt' in m) ||
+          m.expiresAt == null ||
+          m.expiresAt > request.time
+        );
+    }
+
+    function hasActiveMembership(orgId) {
+      let mPath = /databases/$(database)/documents/memberships/$(orgId + '_' + request.auth.uid);
+      return request.auth != null &&
+        orgId is string &&
+        orgId.size() > 0 &&
+        orgId.size() <= 128 &&
+        exists(mPath) &&
+        isMembershipActive(get(mPath).data);
+    }
+
+    function hasRoleInMembership(m, allowedRoles) {
+      return m.roleId in allowedRoles ||
+        (
+          'secondaryRoleIds' in m &&
+          m.secondaryRoleIds is list &&
+          m.secondaryRoleIds.hasAny(allowedRoles)
+        );
+    }
+
+    function hasOrgRole(orgId, allowedRoles) {
+      let mPath = /databases/$(database)/documents/memberships/$(orgId + '_' + request.auth.uid);
+      return hasActiveMembership(orgId) && hasRoleInMembership(get(mPath).data, allowedRoles);
+    }
+
+    function isVerifiedParentOf(studentId) {
+      let fPath = /databases/$(database)/documents/family_links/$(request.auth.uid + '_' + studentId);
+      return request.auth != null &&
+        studentId is string &&
+        studentId.size() > 0 &&
+        studentId.size() <= 128 &&
+        exists(fPath) &&
+        get(fPath).data.status == 'active' &&
+        get(fPath).data.isDeleted == false &&
+        get(fPath).data.kvkkConsent is map &&
+        get(fPath).data.kvkkConsent.accepted == true;
+    }
+
+    function hasActiveProviderLink(studentId, providerId, role, contextKey) {
+      let pPath = /databases/$(database)/documents/student_provider_links/$(studentId + '_' + providerId + '_' + role + '_' + contextKey);
+      return request.auth != null &&
+        studentId is string &&
+        studentId.size() <= 128 &&
+        providerId is string &&
+        providerId.size() <= 128 &&
+        role is string &&
+        role.size() <= 32 &&
+        contextKey is string &&
+        contextKey.size() <= 128 &&
+        exists(pPath) &&
+        get(pPath).data.isDeleted == false &&
+        get(pPath).data.accessStatus in ['active', 'grace_period'];
+    }
+
+    function isActiveCoachOf(studentId) {
+      let uPath = /databases/$(database)/documents/users/$(studentId);
+      return request.auth != null &&
+        studentId is string && studentId.size() > 0 && (
+          hasActiveProviderLink(studentId, request.auth.uid, 'coach', 'independent') ||
+          (
+            exists(uPath) &&
+            get(uPath).data.activeCoachId == request.auth.uid &&
+            get(uPath).data.activeCoachLinkId is string &&
+            exists(/databases/$(database)/documents/student_provider_links/$(get(uPath).data.activeCoachLinkId)) &&
+            get(/databases/$(database)/documents/student_provider_links/$(get(uPath).data.activeCoachLinkId)).data.isDeleted == false &&
+            get(/databases/$(database)/documents/student_provider_links/$(get(uPath).data.activeCoachLinkId)).data.accessStatus in ['active', 'grace_period']
+          ) ||
+          (
+            exists(uPath) &&
+            get(uPath).data.activeCourseOrgId is string &&
+            hasActiveProviderLink(studentId, request.auth.uid, 'coach', get(uPath).data.activeCourseOrgId)
+          )
+        );
+    }
+
+    function isActivePrivateTutorOf(studentId) {
+      let uPath = /databases/$(database)/documents/users/$(studentId);
+      return request.auth != null &&
+        studentId is string && studentId.size() > 0 && (
+          hasActiveProviderLink(studentId, request.auth.uid, 'private_tutor', 'independent') ||
+          (
+            exists(uPath) &&
+            get(uPath).data.activeCourseOrgId is string &&
+            hasActiveProviderLink(studentId, request.auth.uid, 'private_tutor', get(uPath).data.activeCourseOrgId)
+          )
+        );
+    }
+
+    // =========================================================================
+    // 4. ALAN DOĞRULAMA ŞABLONLARI (VALIDATION BLUEPRINTS)
+    // =========================================================================
+
+
+
+
+
+
+
+    // =========================================================================
+    // 5. BAŞLANGIÇ BAĞLANTI TEST DOKÜMANI
+    // =========================================================================
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, write: if false;
+    }
+
+    match /otp_challenges/{challengeId} {
+      allow read, write: if false;
+    }
+
+    // Trigger Email from Firestore ('mail' koleksiyonu — yalnızca Admin SDK sunucu yazar, istemci tamamen kapalı)
+    match /mail/{mailId} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // 6. KATEGORİ 1: KİMLİK, KURUM, EĞİTİMCİ KEŞİF & BAĞLAR, YETKİ
+    // =========================================================================
+
+    // 1. users
+    match /users/{userId} {
+  function isValidBookmarkSource(source) {
+        return source in [
+          'drive',
+          'sheets',
+          'gmail',
+          'calendar',
+          'docs',
+          'slides',
+          'tasks',
+          'chat',
+          'forms',
+          'meet',
+          'contacts',
+          'classroom',
+          'maps'
+        ];
+      }
+
+  function isValidUserOwnPatch(data) {
+        return (!('firstName' in data) || (data.firstName is string && data.firstName.size() >= 1 && data.firstName.size() <= 80)) &&
+          (!('lastName' in data) || (data.lastName is string && data.lastName.size() >= 1 && data.lastName.size() <= 80)) &&
+          (!('displayName' in data) || (data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120)) &&
+          (!('username' in data) || data.username == null || (data.username is string && data.username.size() >= 2 && data.username.size() <= 64)) &&
+          (!('phone' in data) || data.phone == null || (data.phone is string && data.phone.size() <= 32)) &&
+          (!('avatarUrl' in data) || data.avatarUrl == null || (data.avatarUrl is string && data.avatarUrl.size() <= 512)) &&
+          (!('photoUrl' in data) || data.photoUrl == null || (data.photoUrl is string && data.photoUrl.size() <= 512)) &&
+          (!('city' in data) || (data.city is string && data.city.size() <= 64)) &&
+          (!('district' in data) || data.district == null || (data.district is string && data.district.size() <= 64)) &&
+          (!('locale' in data) || (data.locale is string && data.locale.size() >= 2 && data.locale.size() <= 10)) &&
+          (!('defaultOrgId' in data) || data.defaultOrgId == null || (data.defaultOrgId is string && data.defaultOrgId.size() <= 128)) &&
+          (!('activeRoleContext' in data) || data.activeRoleContext is map) &&
+          (!('studentProfile' in data) || data.studentProfile == null || data.studentProfile is map) &&
+          (!('streakInfo' in data) || data.streakInfo is map) &&
+          (!('completedTours' in data) || data.completedTours is map) &&
+          (!('isOnline' in data) || data.isOnline is bool);
+      }
+
+      function hasPendingProviderLink(studentId) {
+        let cPath = /databases/$(database)/documents/student_provider_links/$(studentId + '_' + request.auth.uid + '_coach_independent');
+        let tPath = /databases/$(database)/documents/student_provider_links/$(studentId + '_' + request.auth.uid + '_private_tutor_independent');
+        return request.auth != null && studentId is string && studentId.size() > 0 && (
+          (exists(cPath) && get(cPath).data.isDeleted == false && get(cPath).data.accessStatus == 'pending_approval') ||
+          (exists(tPath) && get(tPath).data.isDeleted == false && get(tPath).data.accessStatus == 'pending_approval')
+        );
+      }
+
+      allow get: if (
+        (request.auth != null && request.auth.uid == userId) ||
+        isHqAdmin() ||
+        isVerifiedParentOf(userId) ||
+        hasActiveProviderLink(userId, request.auth.uid, 'coach', 'independent') ||
+        isActivePrivateTutorOf(userId) ||
+        hasPendingProviderLink(userId) ||
+        (
+          (request.auth != null) &&
+          resource.data.activeCoachId == request.auth.uid &&
+          resource.data.activeCoachLinkId is string &&
+          exists(/databases/$(database)/documents/student_provider_links/$(resource.data.activeCoachLinkId)) &&
+          get(/databases/$(database)/documents/student_provider_links/$(resource.data.activeCoachLinkId)).data.isDeleted == false &&
+          get(/databases/$(database)/documents/student_provider_links/$(resource.data.activeCoachLinkId)).data.accessStatus in ['active', 'grace_period', 'frozen_locked']
+        ) ||
+        (
+          (request.auth != null) &&
+          resource.data.activeCourseOrgId is string &&
+          hasActiveProviderLink(userId, request.auth.uid, 'coach', resource.data.activeCourseOrgId)
+        )
+      );
+      allow list: if isHqAdmin() || (
+        (request.auth != null) &&
+        request.query.limit != null &&
+        request.query.limit <= 1 &&
+        resource.data.isDeleted == false
+      );
+
+      allow create: if (
+        isSuperAdmin() || (
+          (request.auth != null && request.auth.uid == userId) &&
+          request.resource.data.uid == userId &&
+          request.resource.data.email is string &&
+          request.resource.data.email.size() >= 3 &&
+          request.resource.data.email.size() <= 254 &&
+          !request.resource.data.keys().hasAny(['isAdmin', 'isSuperAdmin', 'role']) &&
+          isValidUserOwnPatch(request.resource.data) &&
+          (!('phoneVerified' in request.resource.data) || request.resource.data.phoneVerified == false) &&
+          (
+            (
+              request.resource.data.status == 'active' &&
+              !(request.resource.data.activeRoleContext.roleId in ['coach', 'private_tutor'])
+            ) || (
+              request.resource.data.status == 'pending_approval' &&
+              request.resource.data.activeRoleContext.roleId in ['coach', 'private_tutor'] &&
+              request.resource.data.approvalStatus == 'pending'
+            )
+          ) &&
+          request.resource.data.activeRoleContext is map &&
+          request.resource.data.activeRoleContext.roleId in ['student', 'coach', 'private_tutor', 'parent', 'demo_user'] &&
+          request.resource.data.activeRoleContext.contextType == 'independent' &&
+          request.resource.data.activeRoleContext.orgId == null &&
+          request.resource.data.defaultOrgId == null &&
+          request.resource.data.activeCourseOrgId == null &&
+          request.resource.data.activeCoachId == null &&
+          request.resource.data.activeCoachOrgId == null &&
+          request.resource.data.activeCoachLinkId == null &&
+          request.resource.data.xp == 0 &&
+          request.resource.data.isDemo == (request.resource.data.activeRoleContext.roleId == 'demo_user') &&
+          request.resource.data.isDeleted == false
+        )
+      );
+
+      allow update: if (
+        isSuperAdmin() || (
+          (request.auth != null && request.auth.uid == userId) &&
+          isValidUserOwnPatch(request.resource.data) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'firstName',
+            'lastName',
+            'displayName',
+            'photoUrl',
+            'avatarUrl',
+            'phone',
+            'username',
+            'city',
+            'district',
+            'locale',
+            'defaultOrgId',
+            'activeRoleContext',
+            'studentProfile',
+            'streakInfo',
+            'xp',
+            'completedTours',
+            'isOnline',
+            'lastSeenAt',
+            'updatedAt'
+          ]) &&
+          (
+            !('xp' in request.resource.data.diff(resource.data).affectedKeys()) ||
+            (
+              request.resource.data.xp is number &&
+              (
+                ((!('xp' in resource.data) || resource.data.xp == null) && request.resource.data.xp >= 0 && request.resource.data.xp <= 200) ||
+                ('xp' in resource.data && resource.data.xp is number && request.resource.data.xp >= resource.data.xp && request.resource.data.xp <= resource.data.xp + 200)
+              )
+            )
+          )
+        ) || (
+          (request.auth != null) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'activeCoachId',
+            'activeCoachOrgId',
+            'activeCoachLinkId',
+            'updatedAt'
+          ]) &&
+          request.resource.data.activeCoachId == request.auth.uid &&
+          (request.resource.data.activeCoachLinkId is string && request.resource.data.activeCoachLinkId.size() > 0 && request.resource.data.activeCoachLinkId.size() <= 160) &&
+          (resource.data.activeCoachId == null || resource.data.activeCoachId == request.auth.uid) &&
+          existsAfter(/databases/$(database)/documents/student_provider_links/$(request.resource.data.activeCoachLinkId)) &&
+          getAfter(/databases/$(database)/documents/student_provider_links/$(request.resource.data.activeCoachLinkId)).data.studentId == userId &&
+          getAfter(/databases/$(database)/documents/student_provider_links/$(request.resource.data.activeCoachLinkId)).data.providerId == request.auth.uid &&
+          getAfter(/databases/$(database)/documents/student_provider_links/$(request.resource.data.activeCoachLinkId)).data.providerRole == 'coach' &&
+          getAfter(/databases/$(database)/documents/student_provider_links/$(request.resource.data.activeCoachLinkId)).data.accessStatus == 'active'
+        ) || (
+          (request.auth != null) &&
+          resource.data.activeCoachId == request.auth.uid &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'activeCoachId',
+            'activeCoachOrgId',
+            'activeCoachLinkId',
+            'updatedAt'
+          ]) &&
+          request.resource.data.activeCoachId == null &&
+          request.resource.data.activeCoachOrgId == null &&
+          request.resource.data.activeCoachLinkId == null
+        ) || (
+          (request.auth != null && request.auth.uid == userId) &&
+          (resource.data.activeCoachLinkId is string && resource.data.activeCoachLinkId.size() > 0 && resource.data.activeCoachLinkId.size() <= 160) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'activeCoachId',
+            'activeCoachOrgId',
+            'activeCoachLinkId',
+            'updatedAt'
+          ]) &&
+          request.resource.data.activeCoachId == null &&
+          request.resource.data.activeCoachOrgId == null &&
+          request.resource.data.activeCoachLinkId == null &&
+          existsAfter(/databases/$(database)/documents/student_provider_links/$(resource.data.activeCoachLinkId)) &&
+          getAfter(/databases/$(database)/documents/student_provider_links/$(resource.data.activeCoachLinkId)).data.accessStatus == 'ended_by_student'
+        ) || (
+          (request.auth != null) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activeCourseOrgId', 'defaultOrgId', 'updatedAt']) &&
+          request.resource.data.activeCourseOrgId is string &&
+          hasOrgRole(request.resource.data.activeCourseOrgId, ['institution_admin'])
+        ) || (
+          (request.auth != null) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activeCoachId', 'activeCoachOrgId', 'activeCoachLinkId', 'updatedAt']) &&
+          request.resource.data.activeCoachOrgId is string &&
+          hasOrgRole(request.resource.data.activeCoachOrgId, ['institution_admin'])
+        ) || (
+          isHqAdmin() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approvalStatus', 'status', 'updatedAt']) &&
+          request.resource.data.approvalStatus in ['pending', 'approved', 'rejected'] &&
+          request.resource.data.status in ['active', 'pending_approval', 'suspended']
+        )
+      );
+
+      allow delete: if false;
+
+      // Faz 0.1 İzole Google Workspace Yer İmleri ve Günlükleri
+      match /bookmarks/{bookmarkId} {
+  function isValidBookmark(data, userId) {
+        return data.keys().hasOnly(['userId', 'title', 'source', 'externalId', 'url', 'createdAt']) &&
+          (data.userId is string && data.userId.size() > 0 && data.userId.size() <= 160) &&
+          data.userId == request.auth.uid &&
+          data.userId == userId &&
+          data.title is string &&
+          data.title.size() >= 1 &&
+          data.title.size() <= 160 &&
+          data.source is string &&
+          data.source.size() <= 32 &&
+          isValidBookmarkSource(data.source) &&
+          data.externalId is string &&
+          data.externalId.size() >= 1 &&
+          data.externalId.size() <= 256 &&
+          (!('url' in data) || (data.url is string && data.url.size() <= 512)) &&
+          data.createdAt is timestamp;
+      }
+
+        allow get: if (request.auth != null && request.auth.uid == userId);
+        allow list: if (request.auth != null && request.auth.uid == userId) && resource.data.userId == request.auth.uid;
+        allow create: if (request.auth != null && request.auth.uid == userId) &&
+          request.auth.token.get('email_verified', false) == true &&
+          isValidBookmark(request.resource.data, userId) &&
+          request.resource.data.createdAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if false;
+        allow delete: if (request.auth != null && request.auth.uid == userId);
+      }
+
+      match /logs/{logId} {
+  function isValidIntegrationLog(data, userId) {
+        return data.keys().hasOnly(['userId', 'integration', 'action', 'createdAt']) &&
+          (data.userId is string && data.userId.size() > 0 && data.userId.size() <= 160) &&
+          data.userId == request.auth.uid &&
+          data.userId == userId &&
+          data.integration is string &&
+          data.integration.size() >= 1 &&
+          data.integration.size() <= 64 &&
+          data.action is string &&
+          data.action.size() >= 1 &&
+          data.action.size() <= 160 &&
+          data.createdAt is timestamp;
+      }
+
+        allow get: if (request.auth != null && request.auth.uid == userId);
+        allow list: if (request.auth != null && request.auth.uid == userId) && resource.data.userId == request.auth.uid;
+        allow create: if (request.auth != null && request.auth.uid == userId) &&
+          request.auth.token.get('email_verified', false) == true &&
+          isValidIntegrationLog(request.resource.data, userId) &&
+          request.resource.data.createdAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if false;
+        allow delete: if (request.auth != null && request.auth.uid == userId);
+      }
+    }
+
+    // 2. organizations
+    match /organizations/{orgId} {
+  function isValidOrgManagerPatch(data) {
+        return data.name is string &&
+          data.name.size() >= 2 &&
+          data.name.size() <= 160 &&
+          data.isDiscoverable is bool &&
+          data.shipsNationwide is bool &&
+          data.antiPoachingEnabled is bool &&
+          data.branding is map &&
+          data.contact is map;
+      }
+
+      allow get: if (
+        isHqAdmin() ||
+        hasActiveMembership(orgId) ||
+        ((request.auth != null) && resource.data.isDeleted == false && resource.data.status == 'active' && resource.data.isDiscoverable == true)
+      );
+
+      allow list: if isHqAdmin() || (
+        (request.auth != null) &&
+        resource.data.isDeleted == false &&
+        resource.data.status == 'active' &&
+        resource.data.isDiscoverable == true
+      );
+
+      allow create: if isHqAdmin();
+
+      allow update: if (
+        isHqAdmin() || (
+          hasOrgRole(orgId, ['institution_admin', 'library_admin', 'store_admin', 'publisher']) &&
+          isValidOrgManagerPatch(request.resource.data) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+            'license',
+            'enabledModules',
+            'status',
+            'orgType',
+            'ownerUserId',
+            'financialConfig',
+            'isDeleted'
+          ]) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'name',
+            'branding',
+            'contact',
+            'city',
+            'district',
+            'geoLat',
+            'geoLng',
+            'isDiscoverable',
+            'shipsNationwide',
+            'antiPoachingEnabled',
+            'updatedAt'
+          ])
+        )
+      );
+
+      allow delete: if false;
+    }
+
+    // 3. rbac_roles
+    match /rbac_roles/{roleId} {
+      allow get: if (request.auth != null);
+      allow list: if (request.auth != null) && (resource.data.isActive == true || isSuperAdmin());
+      allow create, update: if isSuperAdmin() && (
+        roleId != 'super_admin' || (
+          request.resource.data.isActive == true &&
+          request.resource.data.allowedPanels is list &&
+          request.resource.data.allowedPanels.hasAny(['*', 'admin'])
+        )
+      );
+      allow delete: if false;
+    }
+
+    // 4. memberships ({orgId}_{userId}) — Faz 5.1: İstemciden create/delete kapalı (yalnızca Cloud Functions veya HQ), institution_admin yalnızca branchId/classId güncelleyebilir
+    match /memberships/{membershipId} {
+      allow get: if (
+        isHqAdmin() ||
+        ((request.auth != null) && resource.data.userId == request.auth.uid) ||
+        hasOrgRole(resource.data.orgId, ['institution_admin', 'library_admin', 'store_admin', 'publisher', 'turnstile_desk'])
+      );
+
+      allow list: if isHqAdmin() || (
+        (request.auth != null) && (
+          resource.data.userId == request.auth.uid ||
+          hasOrgRole(resource.data.orgId, ['institution_admin', 'library_admin', 'store_admin', 'publisher', 'turnstile_desk'])
+        )
+      );
+
+      allow create: if (
+        isHqAdmin() || (
+          request.resource.data.orgId is string &&
+          request.resource.data.userId is string &&
+          membershipId == request.resource.data.orgId + '_' + request.resource.data.userId &&
+          hasOrgRole(request.resource.data.orgId, ['institution_admin']) &&
+          !(request.resource.data.roleId in ['super_admin', 'hq_admin'])
+        )
+      );
+
+      allow update: if (
+        isHqAdmin() || (
+          resource.data.orgId is string &&
+          hasOrgRole(resource.data.orgId, ['institution_admin']) &&
+          request.resource.data.orgId == resource.data.orgId &&
+          request.resource.data.userId == resource.data.userId &&
+          !(request.resource.data.roleId in ['super_admin', 'hq_admin'])
+        )
+      );
+
+      allow delete: if false;
+    }
+
+    // 5. provider_profiles
+    match /provider_profiles/{providerId} {
+  function isValidProviderOwnerPatch(data) {
+        return data.city is string &&
+          data.city.size() >= 2 &&
+          data.city.size() <= 64 &&
+          (!('district' in data) || data.district == null || (data.district is string && data.district.size() <= 64)) &&
+          (!('headline' in data) || data.headline == null || (data.headline is string && data.headline.size() <= 180)) &&
+          (!('bio' in data) || data.bio == null || (data.bio is string && data.bio.size() <= 2000)) &&
+          (!('coachCode' in data) || data.coachCode == null || (data.coachCode is string && data.coachCode.size() >= 4 && data.coachCode.size() <= 24)) &&
+          (!('schedulingMode' in data) || data.schedulingMode in ['flexible', 'slots']) &&
+          data.experienceYears is number &&
+          data.experienceYears >= 0 &&
+          data.experienceYears <= 60 &&
+          data.isDiscoverable is bool &&
+          data.acceptingNewStudents is bool &&
+          data.maxStudentCapacity is number &&
+          data.maxStudentCapacity >= 0 &&
+          data.maxStudentCapacity <= 5000 &&
+          data.providerRoles is list &&
+          data.providerRoles.size() <= 5 &&
+          data.deliveryModes is list &&
+          data.deliveryModes.size() <= 5 &&
+          data.subjectIds is list &&
+          data.subjectIds.size() <= 50 &&
+          data.levelIds is list &&
+          data.levelIds.size() <= 25;
+      }
+
+      allow get: if (
+        isHqAdmin() ||
+        (request.auth != null && request.auth.uid == providerId) ||
+        ((request.auth != null) && resource.data.isDiscoverable == true && resource.data.isDeleted == false)
+      );
+
+      allow list: if isHqAdmin() || (
+        (request.auth != null) &&
+        resource.data.isDeleted == false &&
+        (resource.data.isDiscoverable == true || (request.query.limit != null && request.query.limit <= 1))
+      );
+
+      allow create: if (
+        isHqAdmin() || (
+          (request.auth != null && request.auth.uid == providerId) &&
+          request.resource.data.userId == request.auth.uid &&
+          isValidProviderOwnerPatch(request.resource.data) &&
+          request.resource.data.isVerified == false &&
+          request.resource.data.affiliatedOrgIds is list &&
+          request.resource.data.affiliatedOrgIds.size() == 0 &&
+          request.resource.data.activeStudentCount == 0 &&
+          request.resource.data.avgRating == 0 &&
+          request.resource.data.reviewCount == 0 &&
+          request.resource.data.isDeleted == false
+        )
+      );
+
+      allow update: if (
+        isHqAdmin() || (
+          (request.auth != null && request.auth.uid == providerId) &&
+          resource.data.userId == request.auth.uid &&
+          isValidProviderOwnerPatch(request.resource.data) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+            'userId',
+            'isVerified',
+            'affiliatedOrgIds',
+            'activeStudentCount',
+            'avgRating',
+            'reviewCount',
+            'isDeleted',
+            'deletedAt',
+            'deletedBy'
+          ]) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'providerRoles',
+            'coachCode',
+            'schedulingMode',
+            'city',
+            'district',
+            'deliveryModes',
+            'subjectIds',
+            'levelIds',
+            'headline',
+            'bio',
+            'experienceYears',
+            'displayHourlyRate',
+            'displayMonthlyCoachingFee',
+            'isDiscoverable',
+            'acceptingNewStudents',
+            'maxStudentCapacity',
+            'updatedAt'
+          ])
+        ) || (
+          (request.auth != null && request.auth.uid == providerId) &&
+          resource.data.userId == request.auth.uid &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activeStudentCount', 'updatedAt']) &&
+          request.resource.data.activeStudentCount is number &&
+          request.resource.data.activeStudentCount >= 0 &&
+          (
+            request.resource.data.activeStudentCount == resource.data.activeStudentCount + 1 ||
+            request.resource.data.activeStudentCount == resource.data.activeStudentCount - 1
+          )
+        ) || (
+          (request.auth != null) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activeStudentCount', 'updatedAt']) &&
+          request.resource.data.activeStudentCount is number &&
+          request.resource.data.activeStudentCount >= 0 &&
+          request.resource.data.activeStudentCount == resource.data.activeStudentCount - 1 &&
+          (
+            hasActiveProviderLink(request.auth.uid, providerId, 'coach', 'independent') ||
+            hasActiveProviderLink(request.auth.uid, providerId, 'private_tutor', 'independent') ||
+            (
+              exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+              get(/databases/$(database)/documents/users/$(request.auth.uid)).data.activeCoachId == providerId
+            )
+          )
+        )
+      );
+
+      allow delete: if false;
+    }
+
+    // 6. student_provider_links ({studentId}_{providerId}_{providerRole}_{contextKey})
+    match /student_provider_links/{linkId} {
+      allow get: if (
+        isHqAdmin() ||
+        (
+          (request.auth != null) &&
+          resource == null &&
+          linkId.split('_').size() >= 2 &&
+          (linkId.split('_')[0] == request.auth.uid || linkId.split('_')[1] == request.auth.uid)
+        ) ||
+        (
+          (request.auth != null) &&
+          resource != null &&
+          (
+            resource.data.studentId == request.auth.uid ||
+            resource.data.providerId == request.auth.uid ||
+            isVerifiedParentOf(resource.data.studentId) ||
+            (resource.data.orgId != null && hasOrgRole(resource.data.orgId, ['institution_admin']))
+          )
+        )
+      );
+
+      allow list: if isHqAdmin() || (
+        (request.auth != null) &&
+        (
+          resource.data.studentId == request.auth.uid ||
+          resource.data.providerId == request.auth.uid ||
+          isVerifiedParentOf(resource.data.studentId) ||
+          (resource.data.orgId != null && hasOrgRole(resource.data.orgId, ['institution_admin']))
+        )
+      );
+
+      allow create: if (
+        isHqAdmin() || (
+          (request.auth != null) &&
+          request.resource.data.id == linkId &&
+          request.resource.data.studentId == request.auth.uid &&
+          (request.resource.data.providerId is string && request.resource.data.providerId.size() > 0 && request.resource.data.providerId.size() <= 160) &&
+          request.resource.data.providerId != request.auth.uid &&
+          request.resource.data.providerRole in ['coach', 'private_tutor', 'counselor'] &&
+          request.resource.data.contextType in ['independent', 'organization'] &&
+          linkId == request.resource.data.studentId + '_' + request.resource.data.providerId + '_' + request.resource.data.providerRole + '_' + (request.resource.data.orgId == null ? 'independent' : request.resource.data.orgId) &&
+          request.resource.data.billingModel in ['prepaid_28d_per_student', 'provider_quota_slot', 'org_seat_license'] &&
+          request.resource.data.accessStatus == 'pending_approval' &&
+          request.resource.data.isDeleted == false
+        ) || (
+          request.resource.data.orgId is string &&
+          request.resource.data.contextType == 'organization' &&
+          hasOrgRole(request.resource.data.orgId, ['institution_admin']) &&
+          request.resource.data.id == linkId &&
+          request.resource.data.isDeleted == false
+        )
+      );
+
+      allow update: if (
+        isHqAdmin() || (
+          (request.auth != null) &&
+          resource.data.studentId == request.auth.uid &&
+          request.resource.data.studentId == resource.data.studentId &&
+          request.resource.data.providerId == resource.data.providerId &&
+          request.resource.data.providerRole == resource.data.providerRole &&
+          resource.data.accessStatus in ['rejected', 'ended_by_student', 'ended_by_provider'] &&
+          request.resource.data.accessStatus == 'pending_approval' &&
+          request.resource.data.isDeleted == false &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'subjectIds',
+            'requestSource',
+            'requestMessage',
+            'billingModel',
+            'prepaidTierCode',
+            'accessStatus',
+            'currentPeriodStart',
+            'currentPeriodEnd',
+            'gracePeriodEnd',
+            'lockedAt',
+            'lockedFeatures',
+            'startedAt',
+            'endedAt',
+            'updatedAt',
+            'isDeleted',
+            'deletedAt',
+            'deletedBy'
+          ])
+        ) || (
+          (request.auth != null) &&
+          resource.data.studentId == request.auth.uid &&
+          resource.data.accessStatus in ['pending_approval', 'active', 'grace_period', 'frozen_locked'] &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['accessStatus', 'endedAt', 'updatedAt']) &&
+          request.resource.data.accessStatus == 'ended_by_student'
+        ) || (
+          (request.auth != null) &&
+          resource.data.providerId == request.auth.uid &&
+          resource.data.accessStatus == 'pending_approval' &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['accessStatus', 'endedAt', 'updatedAt']) &&
+          request.resource.data.accessStatus == 'rejected'
+        ) || (
+          (request.auth != null) &&
+          resource.data.providerId == request.auth.uid &&
+          resource.data.isDeleted == false &&
+          resource.data.accessStatus in ['pending_approval', 'active', 'grace_period', 'frozen_locked'] &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'accessStatus',
+            'prepaidTierCode',
+            'currentPeriodStart',
+            'currentPeriodEnd',
+            'gracePeriodEnd',
+            'lockedAt',
+            'lockedFeatures',
+            'lastPrepaidDeductionTxId',
+            'startedAt',
+            'endedAt',
+            'updatedAt'
+          ]) &&
+          request.resource.data.accessStatus == 'active'
+        ) || (
+          (request.auth != null) &&
+          resource.data.providerId == request.auth.uid &&
+          resource.data.accessStatus in ['pending_approval', 'active', 'grace_period', 'frozen_locked'] &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['accessStatus', 'endedAt', 'updatedAt']) &&
+          request.resource.data.accessStatus == 'ended_by_provider'
+        ) || (
+          resource.data.orgId is string &&
+          hasOrgRole(resource.data.orgId, ['institution_admin']) &&
+          request.resource.data.orgId == resource.data.orgId &&
+          request.resource.data.studentId == resource.data.studentId
+        )
+      );
+
+      allow delete: if false;
+    }
+
+    // 7. family_links ({parentUserId}_{studentUserId})
+    match /family_links/{linkId} {
+      allow get: if (
+        isHqAdmin() ||
+        ((request.auth != null) && (resource.data.parentUserId == request.auth.uid || resource.data.studentUserId == request.auth.uid)) ||
+        isActiveCoachOf(resource.data.studentUserId) ||
+        isActivePrivateTutorOf(resource.data.studentUserId)
+      );
+
+      allow list: if isHqAdmin() || (
+        (request.auth != null) &&
+        (
+          resource.data.parentUserId == request.auth.uid ||
+          resource.data.studentUserId == request.auth.uid ||
+          isActiveCoachOf(resource.data.studentUserId) ||
+          isActivePrivateTutorOf(resource.data.studentUserId)
+        )
+      );
+
+      allow create: if (
+        isHqAdmin() || (
+          (request.auth != null) &&
+          request.resource.data.id == linkId &&
+          request.resource.data.parentUserId == request.auth.uid &&
+          request.resource.data.studentUserId is string &&
+          request.resource.data.studentUserId != request.auth.uid &&
+          linkId == request.auth.uid + '_' + request.resource.data.studentUserId &&
+          request.resource.data.status == 'pending' &&
+          request.resource.data.isDeleted == false
+        )
+      );
+
+      allow update: if (
+        isHqAdmin() || (
+          (request.auth != null) &&
+          resource.data.studentUserId == request.auth.uid &&
+          request.resource.data.parentUserId == resource.data.parentUserId &&
+          request.resource.data.studentUserId == resource.data.studentUserId &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'permissions', 'updatedAt']) &&
+          request.resource.data.status in ['active', 'revoked']
+        ) || (
+          (request.auth != null) &&
+          resource.data.parentUserId == request.auth.uid &&
+          request.resource.data.parentUserId == resource.data.parentUserId &&
+          request.resource.data.studentUserId == resource.data.studentUserId &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['kvkkConsent', 'updatedAt']) &&
+          request.resource.data.kvkkConsent is map
+        ) || (
+          (request.auth != null) &&
+          (resource.data.parentUserId == request.auth.uid || resource.data.studentUserId == request.auth.uid) &&
+          request.resource.data.parentUserId == resource.data.parentUserId &&
+          request.resource.data.studentUserId == resource.data.studentUserId &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'isDeleted', 'deletedAt', 'deletedBy', 'updatedAt']) &&
+          request.resource.data.status == 'revoked'
+        )
+      );
+
+      allow delete: if false;
+    }
+
+
+    // 8. user_devices (Push cihazları + Turnike RFID/NFC kart bağları; turnike kartları yalnızca Admin SDK yazabilir)
+    match /user_devices/{deviceId} {
+  function isTurnstileCardForOrgStaff(data) {
+        return (request.auth != null) &&
+          data.fcmToken is string &&
+          data.fcmToken.size() > 16 &&
+          data.fcmToken.split(':').size() >= 4 &&
+          data.fcmToken.split(':')[0] == 'turnstile_card' &&
+          hasOrgRole(data.fcmToken.split(':')[1], ['turnstile_desk', 'institution_admin', 'library_admin']);
+      }
+
+      allow get, list: if (
+        isSuperAdmin() ||
+        ((request.auth != null) && resource.data.userId == request.auth.uid) ||
+        isTurnstileCardForOrgStaff(resource.data)
+      );
+      allow create, update: if (
+        isHqAdmin() || (
+          (request.auth != null) &&
+          request.resource.data.userId == request.auth.uid &&
+          request.resource.data.fcmToken is string &&
+          request.resource.data.fcmToken.size() <= 512 &&
+          !request.resource.data.fcmToken.matches('^turnstile_card:.*') &&
+          request.resource.data.isActive is bool
+        ) || isTurnstileCardForOrgStaff(request.resource.data)
+      );
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // 7. KATEGORİ 9, 11 & 13: ÇEKİRDEK SİSTEM, FİNANS KİLİDİ VE DEVOPS
+    // =========================================================================
+
+    // i18n_translations
+    match /i18n_translations/{translationId} {
+      allow get: if (request.auth != null);
+      allow list: if (request.auth != null) && resource.data.locale is string;
+      allow create, update: if isSuperAdmin();
+      allow delete: if false;
+    }
+
+    // system_settings
+    match /system_settings/{settingId} {
+      allow get: if (request.auth != null) && (
+        settingId in ['system', 'financial', 'referral', 'notifications', 'security', 'curriculum_rules', 'academic_taxonomy'] ||
+        isSuperAdmin()
+      );
+      allow list: if (request.auth != null) && (
+        resource.data.id in ['system', 'financial', 'referral', 'notifications', 'security', 'curriculum_rules', 'academic_taxonomy'] ||
+        isSuperAdmin()
+      );
+      allow create, update: if (
+        isSuperAdmin() ||
+        (settingId == 'academic_taxonomy' && isHqAdmin())
+      );
+      allow delete: if false;
+    }
+
+    // system_site_blueprint
+    match /system_site_blueprint/{pageId} {
+      allow get: if (request.auth != null);
+      allow list: if (request.auth != null) && resource.data.routePath is string;
+      allow create, update: if isSuperAdmin();
+      allow delete: if false;
+    }
+
+    // admin_dev_notes (Yalnızca SuperAdmin okuma & yazma)
+    match /admin_dev_notes/{noteId} {
+      allow get, list: if isSuperAdmin();
+      allow create, update: if isSuperAdmin();
+      allow delete: if false;
+    }
+
+    // analytics_rollups (İstemci yazması tamamen yasak)
+    match /analytics_rollups/{rollupId} {
+      allow get: if (
+        isHqAdmin() ||
+        (resource.data.orgId != null && hasOrgRole(resource.data.orgId, ['institution_admin', 'library_admin', 'store_admin', 'publisher'])) ||
+        ((request.auth != null) && resource.data.scopeType in ['coach', 'private_tutor'] && resource.data.scopeId == request.auth.uid)
+      );
+      allow list: if isHqAdmin() || (
+        (request.auth != null) && (
+          (resource.data.scopeType in ['coach', 'private_tutor'] && resource.data.scopeId == request.auth.uid) ||
+          (resource.data.orgId != null && hasOrgRole(resource.data.orgId, ['institution_admin', 'library_admin', 'store_admin', 'publisher']))
+        )
+      );
+      allow write: if false;
+    }
+
+    // wallets (Sahibi kurallı başlangıç, sandbox bakiye ve 28 günlük aktivasyon düşümü yapabilir; delete yasak)
+    match /wallets/{walletId} {
+      allow get: if (
+        isHqAdmin() ||
+        (request.auth != null && request.auth.uid == walletId) ||
+        ((request.auth != null) && resource.data.ownerUserId == request.auth.uid) ||
+        (resource.data.ownerOrgId != null && hasOrgRole(resource.data.ownerOrgId, ['institution_admin', 'library_admin', 'store_admin', 'publisher']))
+      );
+      allow list: if isHqAdmin() || (
+        (request.auth != null) && resource.data.ownerUserId == request.auth.uid
+      );
+      allow create: if (
+        isSuperAdmin() || (
+          (request.auth != null && request.auth.uid == walletId) &&
+          request.resource.data.id == walletId &&
+          request.resource.data.ownerType == 'user' &&
+          request.resource.data.ownerUserId == request.auth.uid &&
+          request.resource.data.ownerOrgId == null &&
+          request.resource.data.cashBalance is number &&
+          request.resource.data.cashBalance >= 0 &&
+          request.resource.data.cashBalance <= 50000 &&
+          request.resource.data.bonusBalance is number &&
+          request.resource.data.bonusBalance >= 0 &&
+          request.resource.data.bonusBalance <= 50000 &&
+          request.resource.data.currency == 'TRY'
+        )
+      );
+      allow update: if (
+        isSuperAdmin() || (
+          (request.auth != null && request.auth.uid == walletId) &&
+          resource.data.ownerUserId == request.auth.uid &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cashBalance', 'bonusBalance', 'updatedAt']) &&
+          request.resource.data.cashBalance is number &&
+          request.resource.data.cashBalance >= 0 &&
+          request.resource.data.cashBalance <= 1000000 &&
+          request.resource.data.bonusBalance is number &&
+          request.resource.data.bonusBalance >= 0 &&
+          request.resource.data.bonusBalance <= 1000000 &&
+          (request.resource.data.cashBalance - resource.data.cashBalance) <= 50000 &&
+          (request.resource.data.bonusBalance - resource.data.bonusBalance) <= 50000
+        )
+      );
+      allow delete: if false;
+    }
+
+    // wallet_transactions (Append-only; yalnızca kendi cüzdanı için deposit veya coach_28d_activation kaydı)
+    match /wallet_transactions/{txId} {
+      allow get, list: if isHqAdmin() || (
+        (request.auth != null) && resource.data.walletId == request.auth.uid
+      );
+      allow create: if (
+        isSuperAdmin() || (
+          (request.auth != null) &&
+          request.resource.data.id == txId &&
+          request.resource.data.walletId == request.auth.uid &&
+          (
+            (
+              request.resource.data.transactionType in ['deposit', 'coach_28d_activation'] &&
+              request.resource.data.balanceBucket in ['cash', 'bonus']
+            ) || (
+              request.resource.data.transactionType == 'welcome_bonus_1500' &&
+              txId == 'welcome_bonus_1500_' + request.auth.uid &&
+              request.resource.data.balanceBucket == 'bonus' &&
+              request.resource.data.amount == 1500
+            )
+          ) &&
+          request.resource.data.amount is number &&
+          request.resource.data.amount >= -50000 &&
+          request.resource.data.amount <= 50000 &&
+          request.resource.data.balanceAfter is number &&
+          request.resource.data.balanceAfter >= 0 &&
+          request.resource.data.description is string &&
+          request.resource.data.description.size() >= 1 &&
+          request.resource.data.description.size() <= 300 &&
+          request.resource.data.createdAt is timestamp
+        )
+      );
+      allow update, delete: if false;
+    }
+
+    // payout_accruals (İstemci yazması tamamen yasak; sahip kullanıcı veya sahip kurum yöneticileri/yayıncılar salt okur)
+    match /payout_accruals/{accrualId} {
+      allow get, list: if isHqAdmin() || (
+        (request.auth != null) && (
+          resource.data.payeeUserId == request.auth.uid ||
+          (resource.data.payeeOrgId is string && hasOrgRole(resource.data.payeeOrgId, ['store_admin', 'publisher', 'institution_admin', 'library_admin']))
+        )
+      );
+      allow create, delete: if false;
+      allow update: if isHqAdmin() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['payoutStatus', 'bankReferenceNo', 'adminNote', 'paidAt', 'updatedAt']);
+    }
+
+    // risk_alerts (Oluşturma/silme kapalı; yetkili roller yalnızca müdahale alanlarını güncelleyebilir)
+    match /risk_alerts/{alertId} {
+      allow get, list: if isHqAdmin() || (
+        (request.auth != null) && (
+          resource.data.assignedCoachId == request.auth.uid ||
+          (resource.data.orgId != null && hasOrgRole(resource.data.orgId, ['institution_admin', 'store_admin']))
+        )
+      );
+      allow create, delete: if false;
+      allow update: if (
+        isHqAdmin() ||
+        ((request.auth != null) && resource.data.assignedCoachId == request.auth.uid) ||
+        (resource.data.orgId != null && hasOrgRole(resource.data.orgId, ['institution_admin', 'store_admin']))
+      ) &&
+      request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+        'status',
+        'handledBy',
+        'resolutionNote',
+        'resolvedAt',
+        'updatedAt'
+      ]) &&
+      request.resource.data.status is string &&
+      request.resource.data.status.size() <= 32 &&
+      (request.resource.data.handledBy == null || (request.resource.data.handledBy is string && request.resource.data.handledBy.size() <= 128)) &&
+      (request.resource.data.resolutionNote == null || (request.resource.data.resolutionNote is string && request.resource.data.resolutionNote.size() <= 2000));
+    }
+
+
+    // notifications (Kullanıcı kendi bildirimini okur/okundu yapar; SuperAdmin, aktif koç veya bağlı öğrenci randevu/program bildirimi oluşturabilir)
+    match /notifications/{notifId} {
+  function isLinkedStudentNotifyingProvider(providerUid) {
+        return (request.auth != null) &&
+          (
+            hasActiveProviderLink(request.auth.uid, providerUid, 'coach', 'independent') ||
+            hasActiveProviderLink(request.auth.uid, providerUid, 'private_tutor', 'independent') ||
+            (
+              exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+              get(/databases/$(database)/documents/users/$(request.auth.uid)).data.activeCoachId == providerUid
+            )
+          );
+      }
+
+      allow get, list: if (isSuperAdmin() || ((request.auth != null) && resource.data.userId == request.auth.uid));
+      allow create: if (
+        (
+          isHqAdmin() &&
+          request.resource.data.userId is string &&
+          request.resource.data.userId.size() >= 1 &&
+          request.resource.data.userId.size() <= 128 &&
+          request.resource.data.title is string &&
+          request.resource.data.title.size() >= 1 &&
+          request.resource.data.title.size() <= 200 &&
+          request.resource.data.message is string &&
+          request.resource.data.message.size() >= 1 &&
+          request.resource.data.message.size() <= 1000 &&
+          request.resource.data.isRead is bool &&
+          request.resource.data.expiresAt is timestamp
+        ) || (
+          (request.auth != null) &&
+          request.resource.data.userId is string &&
+          request.resource.data.userId.size() >= 1 &&
+          request.resource.data.userId.size() <= 128 &&
+          request.resource.data.keys().hasAll(['userId', 'notifType', 'title', 'message', 'isRead', 'createdAt', 'expiresAt']) &&
+          request.resource.data.keys().hasOnly(['id', 'userId', 'orgId', 'notifType', 'title', 'message', 'actionLink', 'isRead', 'createdAt', 'expiresAt']) &&
+          (
+            (
+              isActiveCoachOf(request.resource.data.userId) &&
+              (
+                (request.resource.data.notifType == 'daily_program_published' && request.resource.data.actionLink == '/ogrenci/kocluk') ||
+                (request.resource.data.notifType == 'assessment_evaluated' && request.resource.data.actionLink == '/ogrenci/kisilik-analizleri') ||
+                (request.resource.data.notifType == 'periodic_report_shared' && request.resource.data.actionLink == '/ogrenci/ozet') ||
+                (request.resource.data.notifType in ['appointment_confirmed', 'appointment_cancelled', 'appointment_created'] && request.resource.data.actionLink == '/ogrenci/randevular')
+              )
+            ) || (
+              isLinkedStudentNotifyingProvider(request.resource.data.userId) &&
+              request.resource.data.notifType in ['appointment_requested', 'appointment_cancelled'] &&
+              request.resource.data.actionLink in ['/koc/randevular', '/ogrenci/randevular']
+            ) || (
+              request.resource.data.notifType == 'coaching' &&
+              request.resource.data.userId != request.auth.uid &&
+              (
+                (
+                  request.resource.data.actionLink == '/koc/talepler' &&
+                  exists(/databases/$(database)/documents/provider_profiles/$(request.resource.data.userId))
+                ) || (
+                  request.resource.data.actionLink in ['/ogrenci/kesif', '/ogrenci/kocluk', '/ogrenci/abonelikler'] &&
+                  exists(/databases/$(database)/documents/provider_profiles/$(request.auth.uid))
+                )
+              )
+            )
+          ) &&
+          request.resource.data.title is string &&
+          request.resource.data.title.size() >= 1 &&
+          request.resource.data.title.size() <= 200 &&
+          request.resource.data.message is string &&
+          request.resource.data.message.size() >= 1 &&
+          request.resource.data.message.size() <= 1000 &&
+          request.resource.data.isRead == false &&
+          request.resource.data.createdAt is timestamp &&
+          request.resource.data.expiresAt is timestamp
+        )
+      );
+      allow update: if (request.auth != null) &&
+        resource.data.userId == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead']) &&
+        request.resource.data.isRead is bool;
+      allow delete: if false;
+    }
+
+    // audit_logs (SuperAdmin tam okur; Turnike/Kurum/Kütüphane görevlileri kendi orgId turnstile_logs denetim/red kayıtlarını okuyabilir; append-only)
+    match /audit_logs/{logId} {
+      allow get, list: if isHqAdmin() || (
+        (request.auth != null) &&
+        resource.data.orgId is string &&
+        resource.data.targetCollection == 'turnstile_logs' &&
+        hasOrgRole(resource.data.orgId, ['turnstile_desk', 'institution_admin', 'library_admin'])
+      );
+      allow create: if (request.auth != null) &&
+        request.resource.data.performedBy == request.auth.uid &&
+        request.resource.data.actionType is string &&
+        request.resource.data.actionType.size() >= 1 &&
+        request.resource.data.actionType.size() <= 64 &&
+        request.resource.data.targetCollection is string &&
+        request.resource.data.targetCollection.size() >= 1 &&
+        request.resource.data.targetCollection.size() <= 64 &&
+        request.resource.data.targetDocId is string &&
+        request.resource.data.targetDocId.size() >= 1 &&
+        request.resource.data.targetDocId.size() <= 160;
+      allow update, delete: if false;
+    }
+
+    // error_logs (Yalnızca SuperAdmin okuyabilir; append-only create, update/delete kapalı)
+    match /error_logs/{errorId} {
+      allow get, list: if isSuperAdmin();
+      allow create: if (request.auth != null) &&
+        (request.resource.data.userId == request.auth.uid || request.resource.data.userId == null) &&
+        request.resource.data.source is string &&
+        request.resource.data.source.size() >= 1 &&
+        request.resource.data.source.size() <= 64 &&
+        request.resource.data.severity is string &&
+        request.resource.data.severity.size() >= 1 &&
+        request.resource.data.severity.size() <= 32 &&
+        request.resource.data.errorMessage is string &&
+        request.resource.data.errorMessage.size() >= 1 &&
+        request.resource.data.errorMessage.size() <= 2048;
+      allow update: if isSuperAdmin() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
+        request.resource.data.status in ['open', 'resolved', 'ignored'];
+      allow delete: if false;
+    }
+
+    // communication_logs (HQ/SuperAdmin tam okur; ödeme yapan kullanıcı yalnızca kendi payment oturum fişini tekil get ile okuyabilir; istemci yazması kapalı)
+    match /communication_logs/{commId} {
+      allow get: if (
+        isHqAdmin() ||
+        ((request.auth != null) && resource.data.channel == 'payment' && resource.data.userId == request.auth.uid)
+      );
+      allow list: if isHqAdmin();
+      allow write: if false;
+    }
+
+    // announcements (Kimliği doğrulanmış kullanıcılar status == 'published' okuyabilir; HQ veya kendi orgId'si için institution_admin / library_admin yönetebilir, fiziksel delete yasak)
+    match /announcements/{announcementId} {
+      allow get, list: if isHqAdmin() || (
+        (request.auth != null) && (
+          resource.data.status == 'published' ||
+          (resource.data.orgId != null && hasOrgRole(resource.data.orgId, ['institution_admin', 'library_admin']))
+        )
+      );
+      allow create: if (
+        isHqAdmin() ||
+        (
+          request.resource.data.orgId is string &&
+          hasOrgRole(request.resource.data.orgId, ['institution_admin', 'library_admin']) &&
+          request.resource.data.authorId == request.auth.uid &&
+          request.resource.data.title is string &&
+          request.resource.data.title.size() >= 1 &&
+          request.resource.data.title.size() <= 200
+        )
+      );
+      allow update: if (
+        isHqAdmin() ||
+        (
+          resource.data.orgId is string &&
+          request.resource.data.orgId == resource.data.orgId &&
+          hasOrgRole(resource.data.orgId, ['institution_admin', 'library_admin'])
+        )
+      );
+      allow delete: if false;
+    }
+
+    // ai_sync_queue (Yalnızca SuperAdmin okuyabilir; istemci yazması kapalı)
+    match /ai_sync_queue/{queueId} {
+      allow get, list: if isHqAdmin();
+      allow create, update: if isHqAdmin();
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // 8. KATEGORİ 2: 4'LÜ MÜFREDAT AĞACI, AKADEMİK TAKVİM VE KATALOG KPI
+    // =========================================================================
+
+    match /curriculum_levels/{levelId} {
+      allow get: if (request.auth != null);
+      allow list: if (request.auth != null) && (resource.data.isActive == true || isSuperAdmin());
+      allow create, update: if isSuperAdmin() &&
+        request.resource.data.isActive is bool &&
+        request.resource.data.sortOrder is number;
+      allow delete: if false;
+    }
+
+    match /curriculum_subjects/{subjectId} {
+      allow get: if (request.auth != null);
+      allow list: if (request.auth != null) && (resource.data.isActive == true || isSuperAdmin());
+      allow create, update: if isSuperAdmin() &&
+        request.resource.data.isActive is bool &&
+        request.resource.data.sortOrder is number;
+      allow delete: if false;
+    }
+
+    match /curriculum_topics/{topicId} {
+      allow get: if (request.auth != null);
+      allow list: if (request.auth != null) && (resource.data.isActive == true || isSuperAdmin());
+      allow create, update: if isSuperAdmin() &&
+        request.resource.data.isActive is bool &&
+        request.resource.data.sortOrder is number;
+      allow delete: if false;
+    }
+
+    match /curriculum_task_types/{typeId} {
+      allow get: if (request.auth != null);
+      allow list: if (request.auth != null) && (resource.data.isActive == true || isSuperAdmin());
+      allow create, update: if isSuperAdmin() &&
+        request.resource.data.isActive is bool &&
+        request.resource.data.sortOrder is number;
+      allow delete: if false;
+    }
+
+    match /academic_calendar/{eventId} {
+      allow get: if (request.auth != null) && (
+        resource.data.orgId == null ||
+        isHqAdmin() ||
+        hasActiveMembership(resource.data.orgId)
+      );
+      allow list: if (request.auth != null) && (
+        resource.data.orgId == null ||
+        isHqAdmin() ||
+        (resource.data.orgId != null && hasActiveMembership(resource.data.orgId))
+      );
+      allow create, update: if request.resource.data.title is string &&
+        request.resource.data.title.size() >= 1 &&
+        request.resource.data.title.size() <= 200 &&
+        request.resource.data.startDate is string &&
+        request.resource.data.endDate is string &&
+        request.resource.data.startDate <= request.resource.data.endDate && (
+          isHqAdmin() ||
+          (request.resource.data.orgId is string && hasOrgRole(request.resource.data.orgId, ['institution_admin']))
+        );
+      allow delete: if false;
+    }
+
+
+
+
+    // Master Kaynak Kataloğu (Faz 1.4 + Faz 5.5 Yayıncı/Mağaza pending önerisi)
+    match /resources_catalog/{catalogId} {
+  function hasStorePubOrg(u) {
+        return (u.activeRoleContext is map && u.activeRoleContext.orgId is string && hasOrgRole(u.activeRoleContext.orgId, ['store_admin', 'publisher'])) ||
+          (u.defaultOrgId is string && hasOrgRole(u.defaultOrgId, ['store_admin', 'publisher']));
+      }
+  function isActiveStoreOrPublisherUser() {
+        return (request.auth != null) &&
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          hasStorePubOrg(get(/databases/$(database)/documents/users/$(request.auth.uid)).data);
+      }
+
+  function isValidResourceCatalog(data) {
+        return (data.id is string && data.id.size() > 0 && data.id.size() <= 160) &&
+          (data.publisherOrgId == null || (data.publisherOrgId is string && data.publisherOrgId.size() > 0 && data.publisherOrgId.size() <= 160)) &&
+          (data.isbn == null || (data.isbn is string && data.isbn.size() <= 32)) &&
+          data.title is string &&
+          data.title.size() >= 1 &&
+          data.title.size() <= 240 &&
+          data.resourceType in ['question_bank', 'topic_book', 'mock_exam', 'video_playlist', 'ebook_pdf', 'past_exam'] &&
+          (data.levelId == null || (data.levelId is string && data.levelId.size() > 0 && data.levelId.size() <= 160)) &&
+          (data.subjectId == null || (data.subjectId is string && data.subjectId.size() > 0 && data.subjectId.size() <= 160)) &&
+          (data.difficulty == null || data.difficulty in ['easy', 'medium', 'hard', 'mixed']) &&
+          data.coveredTopicIds is list &&
+          data.coveredTopicIds.size() <= 300 &&
+          data.topicQuestionCounts is map &&
+          data.videos is list &&
+          data.videos.size() <= 500 &&
+          (data.digitalFileUrl == null || (data.digitalFileUrl is string && data.digitalFileUrl.size() <= 1024)) &&
+          (data.coverImageUrl == null || (data.coverImageUrl is string && data.coverImageUrl.size() <= 1024)) &&
+          data.verificationStatus in ['pending', 'verified', 'rejected'] &&
+          data.isDefault is bool &&
+          data.isDeleted is bool;
+      }
+
+      allow get, list: if (
+        isHqAdmin() ||
+        (
+          (request.auth != null) &&
+          resource.data.isDeleted == false && (
+            resource.data.verificationStatus == 'verified' ||
+            (resource.data.publisherOrgId is string && hasOrgRole(resource.data.publisherOrgId, ['publisher'])) ||
+            (resource.data.verificationStatus == 'pending' && isActiveStoreOrPublisherUser())
+          )
+        )
+      );
+      allow create: if request.resource.data.keys().hasAll([
+          'id',
+          'publisherOrgId',
+          'isbn',
+          'title',
+          'resourceType',
+          'levelId',
+          'subjectId',
+          'difficulty',
+          'coveredTopicIds',
+          'topicQuestionCounts',
+          'videos',
+          'digitalFileUrl',
+          'coverImageUrl',
+          'verificationStatus',
+          'isDefault',
+          'updatedAt',
+          'isDeleted'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'id',
+          'publisherOrgId',
+          'isbn',
+          'title',
+          'resourceType',
+          'levelId',
+          'subjectId',
+          'difficulty',
+          'coveredTopicIds',
+          'topicQuestionCounts',
+          'videos',
+          'digitalFileUrl',
+          'coverImageUrl',
+          'verificationStatus',
+          'isDefault',
+          'updatedAt',
+          'isDeleted'
+        ]) &&
+        isValidResourceCatalog(request.resource.data) && (
+          isHqAdmin() ||
+          (
+            request.resource.data.verificationStatus == 'pending' &&
+            request.resource.data.isDefault == false &&
+            request.resource.data.isDeleted == false && (
+              (request.resource.data.publisherOrgId is string && hasOrgRole(request.resource.data.publisherOrgId, ['publisher'])) ||
+              isActiveStoreOrPublisherUser()
+            )
+          )
+        );
+      allow update: if isValidResourceCatalog(request.resource.data) && (
+          isHqAdmin() ||
+          (
+            resource.data.publisherOrgId is string &&
+            request.resource.data.publisherOrgId == resource.data.publisherOrgId &&
+            hasOrgRole(resource.data.publisherOrgId, ['publisher']) &&
+            resource.data.verificationStatus in ['pending', 'rejected'] &&
+            request.resource.data.verificationStatus == 'pending' &&
+            request.resource.data.isDefault == resource.data.isDefault &&
+            request.resource.data.isDeleted == false
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Medya Varlıkları (append-only, Base64 yasak)
+    match /media_assets/{assetId} {
+  function hasStorePubOrg(u) {
+        return (u.activeRoleContext is map && u.activeRoleContext.orgId is string && hasOrgRole(u.activeRoleContext.orgId, ['store_admin', 'publisher'])) ||
+          (u.defaultOrgId is string && hasOrgRole(u.defaultOrgId, ['store_admin', 'publisher']));
+      }
+  function isActiveStoreOrPublisherUser() {
+        return (request.auth != null) &&
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          hasStorePubOrg(get(/databases/$(database)/documents/users/$(request.auth.uid)).data);
+      }
+
+  function isValidMediaAsset(data) {
+        return data.keys().hasOnly([
+            'id',
+            'orgId',
+            'uploadedBy',
+            'fileName',
+            'mimeType',
+            'sizeBytes',
+            'storagePath',
+            'publicUrl',
+            'folder',
+            'createdAt'
+          ]) &&
+          (data.id is string && data.id.size() > 0 && data.id.size() <= 160) &&
+          (data.orgId == null || (data.orgId is string && data.orgId.size() > 0 && data.orgId.size() <= 160)) &&
+          (data.uploadedBy is string && data.uploadedBy.size() > 0 && data.uploadedBy.size() <= 160) &&
+          data.uploadedBy == request.auth.uid &&
+          data.fileName is string &&
+          data.fileName.size() >= 1 &&
+          data.fileName.size() <= 260 &&
+          data.mimeType is string &&
+          data.mimeType.size() >= 3 &&
+          data.mimeType.size() <= 120 &&
+          data.sizeBytes is number &&
+          data.sizeBytes > 0 &&
+          data.sizeBytes <= 26214400 &&
+          data.storagePath is string &&
+          data.storagePath.size() >= 1 &&
+          data.storagePath.size() <= 512 &&
+          (data.publicUrl == null || (data.publicUrl is string && data.publicUrl.size() <= 1024)) &&
+          (data.folder == null || (data.folder is string && data.folder.size() <= 64)) &&
+          data.createdAt is timestamp;
+      }
+
+      allow get: if (
+        isSuperAdmin() ||
+        ((request.auth != null) && (resource.data.uploadedBy == request.auth.uid || resource.data.orgId == null)) ||
+        ((request.auth != null) && resource.data.orgId is string && hasOrgRole(resource.data.orgId, ['publisher', 'store_admin', 'library_admin', 'institution_admin']))
+      );
+      allow list: if isSuperAdmin() || (
+        (request.auth != null) && (
+          resource.data.uploadedBy == request.auth.uid ||
+          resource.data.orgId == null ||
+          (resource.data.orgId is string && hasOrgRole(resource.data.orgId, ['publisher', 'store_admin', 'library_admin', 'institution_admin']))
+        )
+      );
+      allow create: if (
+          isHqAdmin() ||
+          (
+            (request.auth != null) &&
+            request.resource.data.folder == 'avatars' &&
+            request.resource.data.orgId == null &&
+            request.resource.data.sizeBytes <= 2097152
+          ) ||
+          (
+            (request.auth != null) &&
+            request.resource.data.folder == 'question_vault' &&
+            request.resource.data.orgId == null &&
+            request.resource.data.uploadedBy == request.auth.uid &&
+            request.resource.data.sizeBytes <= 5242880 &&
+            request.resource.data.mimeType in ['image/jpeg', 'image/png', 'image/webp'] &&
+            request.resource.data.storagePath.matches('^question_vault/' + request.auth.uid + '/.*')
+          ) ||
+          (
+            (request.auth != null) &&
+            request.resource.data.folder == 'library' &&
+            request.resource.data.orgId is string &&
+            hasOrgRole(request.resource.data.orgId, ['library_admin']) &&
+            request.resource.data.uploadedBy == request.auth.uid &&
+            request.resource.data.sizeBytes <= 3145728 &&
+            request.resource.data.mimeType in ['image/jpeg', 'image/png', 'image/webp'] &&
+            request.resource.data.storagePath.matches('^organizations/' + request.resource.data.orgId + '/library/.*')
+          ) ||
+          (
+            (request.auth != null) &&
+            request.resource.data.folder == 'catalog_covers' &&
+            request.resource.data.orgId is string &&
+            hasOrgRole(request.resource.data.orgId, ['publisher', 'store_admin']) &&
+            request.resource.data.uploadedBy == request.auth.uid &&
+            request.resource.data.sizeBytes <= 3145728 &&
+            request.resource.data.mimeType in ['image/jpeg', 'image/png', 'image/webp'] &&
+            request.resource.data.storagePath.matches('^organizations/' + request.resource.data.orgId + '/catalog/.*')
+          ) ||
+          (
+            (request.auth != null) &&
+            request.resource.data.folder == 'store' &&
+            request.resource.data.orgId is string &&
+            hasOrgRole(request.resource.data.orgId, ['store_admin']) &&
+            request.resource.data.uploadedBy == request.auth.uid &&
+            request.resource.data.sizeBytes <= 3145728 &&
+            request.resource.data.mimeType in ['image/jpeg', 'image/png', 'image/webp'] &&
+            request.resource.data.storagePath.matches('^organizations/' + request.resource.data.orgId + '/store/.*')
+          ) ||
+          (
+            (request.auth != null) &&
+            request.resource.data.folder == 'general' &&
+            request.resource.data.orgId is string &&
+            hasOrgRole(request.resource.data.orgId, ['institution_admin', 'library_admin', 'store_admin', 'publisher']) &&
+            request.resource.data.uploadedBy == request.auth.uid &&
+            request.resource.data.sizeBytes <= 5242880 &&
+            request.resource.data.mimeType in ['image/jpeg', 'image/png', 'image/webp'] &&
+            request.resource.data.storagePath.matches('^organizations/' + request.resource.data.orgId + '/branding/.*')
+          )
+        ) &&
+        isValidMediaAsset(request.resource.data);
+      allow update, delete: if false;
+    }
+
+
+    // Dinamik Test ve Kişilik Şablonları (Faz 1.5)
+    match /assessment_templates/{templateId} {
+  function isValidAssessmentTemplate(data) {
+        return (data.id is string && data.id.size() > 0 && data.id.size() <= 160) &&
+          (data.orgId == null || (data.orgId is string && data.orgId.size() > 0 && data.orgId.size() <= 160)) &&
+          data.code is string &&
+          data.code.matches('^[a-z0-9_]{3,64}$') &&
+          data.title is string &&
+          data.title.size() >= 2 &&
+          data.title.size() <= 200 &&
+          (data.description == null || (data.description is string && data.description.size() <= 1000)) &&
+          data.category in ['learning_style', 'personality', 'exam_anxiety', 'study_habits', 'career_guidance', 'caba'] &&
+          data.version is int &&
+          data.version >= 1 &&
+          data.scoringMode in ['likert_sum', 'weighted_dimensions', 'dominant_dimension', 'open_ended_ai'] &&
+          data.questions is list &&
+          data.questions.size() >= 1 &&
+          data.questions.size() <= 200 &&
+          data.resultRules is list &&
+          data.resultRules.size() <= 50 &&
+          (data.aiPromptTemplate == null || (data.aiPromptTemplate is string && data.aiPromptTemplate.size() <= 4000)) &&
+          data.isActive is bool &&
+          (data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 160) &&
+          data.isDeleted is bool;
+      }
+
+      allow get, list: if (
+        isSuperAdmin() ||
+        (
+          (request.auth != null) &&
+          resource.data.isDeleted == false &&
+          resource.data.isActive == true &&
+          (resource.data.orgId == null || hasActiveMembership(resource.data.orgId))
+        )
+      );
+      allow create: if isSuperAdmin() &&
+        request.resource.data.keys().hasAll([
+          'id',
+          'orgId',
+          'code',
+          'title',
+          'description',
+          'category',
+          'version',
+          'scoringMode',
+          'questions',
+          'resultRules',
+          'aiPromptTemplate',
+          'isActive',
+          'createdBy',
+          'createdAt',
+          'updatedAt',
+          'isDeleted'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'id',
+          'orgId',
+          'code',
+          'title',
+          'description',
+          'category',
+          'version',
+          'scoringMode',
+          'questions',
+          'resultRules',
+          'aiPromptTemplate',
+          'isActive',
+          'createdBy',
+          'createdAt',
+          'updatedAt',
+          'isDeleted'
+        ]) &&
+        request.resource.data.createdAt is timestamp &&
+        request.resource.data.updatedAt is timestamp &&
+        isValidAssessmentTemplate(request.resource.data);
+      allow update: if isSuperAdmin() &&
+        request.resource.data.updatedAt is timestamp &&
+        isValidAssessmentTemplate(request.resource.data);
+      allow delete: if false;
+    }
+
+
+    // Dinamik Test Yanıtları (Faz 2.6: öğrenci çözer, aktif koç/veli/HQ okur, koç değerlendirir)
+    match /assessment_responses/{responseId} {
+  function isValidAssessmentResponseCreate(data) {
+        return data.keys().hasOnly([
+          'id',
+          'templateId',
+          'templateVersion',
+          'studentId',
+          'orgId',
+          'answers',
+          'dimensionScores',
+          'totalScore',
+          'resultLabel',
+          'aiInsight',
+          'coachEvaluation',
+          'completedAt'
+        ]) &&
+        (data.id is string && data.id.size() > 0 && data.id.size() <= 160) &&
+        (data.templateId is string && data.templateId.size() > 0 && data.templateId.size() <= 160) &&
+        data.templateVersion is number &&
+        data.templateVersion >= 1 &&
+        (data.studentId is string && data.studentId.size() > 0 && data.studentId.size() <= 160) &&
+        (data.orgId == null || (data.orgId is string && data.orgId.size() > 0 && data.orgId.size() <= 160)) &&
+        data.answers is map &&
+        data.answers.size() <= 200 &&
+        data.dimensionScores is map &&
+        data.dimensionScores.size() <= 50 &&
+        (data.totalScore == null || data.totalScore is number) &&
+        (data.resultLabel == null || (data.resultLabel is string && data.resultLabel.size() <= 200)) &&
+        data.aiInsight == null &&
+        data.coachEvaluation == null &&
+        data.completedAt is timestamp;
+      }
+
+      allow get, list: if isHqAdmin() || (
+        (request.auth != null) && (
+          resource.data.studentId == request.auth.uid ||
+          isVerifiedParentOf(resource.data.studentId) ||
+          isActiveCoachOf(resource.data.studentId)
+        )
+      );
+      allow create: if request.resource.data.id == responseId &&
+        (request.auth != null && request.auth.uid == request.resource.data.studentId) &&
+        isValidAssessmentResponseCreate(request.resource.data);
+      allow update: if (
+        (
+          (isHqAdmin() || isActiveCoachOf(resource.data.studentId)) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coachEvaluation']) &&
+          (request.resource.data.coachEvaluation == null || (request.resource.data.coachEvaluation is string && request.resource.data.coachEvaluation.size() <= 4000))
+        ) || (
+          (isHqAdmin() || (request.auth != null && request.auth.uid == resource.data.studentId) || isActiveCoachOf(resource.data.studentId)) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aiInsight', 'updatedAt'])
+        )
+      );
+      allow delete: if false;
+    }
+
+
+    // Kurum ve Bireysel Kota Abonelikleri (Faz 1.6: fiziksel delete yasak; yalnızca status ile sonlandırılır)
+    match /subscriptions/{subId} {
+  function isValidSubscription(data) {
+        return (data.id is string && data.id.size() > 0 && data.id.size() <= 160) &&
+          data.subscriberType in ['private_tutor', 'organization', 'coach', 'student_entitlement'] &&
+          data.billingType in ['monthly_quota', 'prepaid_per_student_28d', 'sponsored_free'] &&
+          (data.userId == null || (data.userId is string && data.userId.size() > 0 && data.userId.size() <= 160)) &&
+          (data.orgId == null || (data.orgId is string && data.orgId.size() > 0 && data.orgId.size() <= 160)) &&
+          data.planCode is string &&
+          data.planCode.size() >= 2 &&
+          data.planCode.size() <= 64 &&
+          data.status in ['active', 'past_due', 'cancelled', 'expired'] &&
+          data.activeStudentQuota is number &&
+          data.activeStudentQuota >= 0 &&
+          data.productQuota is number &&
+          data.productQuota >= 0 &&
+          data.seatQuota is number &&
+          data.seatQuota >= 0 &&
+          data.aiQuestionQuota is number &&
+          data.aiQuestionQuota >= 0 &&
+          data.aiQuestionUsed is number &&
+          data.aiQuestionUsed >= 0 &&
+          data.autoRenew is bool &&
+          data.startsAt is timestamp &&
+          data.endsAt is timestamp;
+      }
+
+      allow get: if (
+        isHqAdmin() ||
+        ((request.auth != null) && resource.data.userId == request.auth.uid) ||
+        (resource.data.userId != null && isVerifiedParentOf(existing().userId)) ||
+        (resource.data.orgId != null && hasActiveMembership(resource.data.orgId))
+      );
+      allow list: if isHqAdmin() || (
+        (request.auth != null) && (
+          resource.data.userId == request.auth.uid ||
+          (resource.data.userId != null && isVerifiedParentOf(resource.data.userId)) ||
+          (resource.data.orgId != null && hasActiveMembership(resource.data.orgId))
+        )
+      );
+      allow create: if isValidSubscription(request.resource.data) && (
+        isHqAdmin() || (
+          (request.auth != null) &&
+          subId == 'sub_student_' + request.auth.uid &&
+          request.resource.data.id == subId &&
+          request.resource.data.userId == request.auth.uid &&
+          request.resource.data.orgId == null &&
+          request.resource.data.subscriberType == 'student_entitlement' &&
+          request.resource.data.billingType == 'sponsored_free' &&
+          request.resource.data.planCode == 'student_free' &&
+          request.resource.data.status == 'active' &&
+          request.resource.data.activeStudentQuota == 0 &&
+          request.resource.data.productQuota == 0 &&
+          request.resource.data.seatQuota == 0 &&
+          request.resource.data.aiQuestionQuota >= 0 &&
+          request.resource.data.aiQuestionQuota <= 50 &&
+          request.resource.data.aiQuestionUsed == 0
+        )
+      );
+      allow update: if (
+        (isHqAdmin() && isValidSubscription(request.resource.data)) || (
+          (request.auth != null) &&
+          (resource.data.userId == request.auth.uid || (resource.data.orgId != null && hasActiveMembership(resource.data.orgId))) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aiQuestionUsed', 'updatedAt']) &&
+          request.resource.data.aiQuestionUsed is number &&
+          request.resource.data.aiQuestionUsed >= resource.data.aiQuestionUsed &&
+          request.resource.data.aiQuestionUsed <= resource.data.aiQuestionUsed + 5 &&
+          request.resource.data.aiQuestionUsed <= resource.data.aiQuestionQuota
+        )
+      );
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // 9. KATEGORİ 11 & 12: PAZARLAMA STÜDYOSU, KUPONLAR & DEMO DÖNÜŞÜM CRM
+    // =========================================================================
+
+    // marketing_assets (Yalnızca HQ/SuperAdmin okuyup yazabilir; fiziksel delete yasak)
+    match /marketing_assets/{assetId} {
+      allow get, list: if isHqAdmin();
+      allow create, update: if isHqAdmin() &&
+        request.resource.data.title is string &&
+        request.resource.data.title.size() >= 1 &&
+        request.resource.data.title.size() <= 200 &&
+        request.resource.data.assetType is string &&
+        request.resource.data.assetType.size() >= 1 &&
+        request.resource.data.assetType.size() <= 64;
+      allow delete: if false;
+    }
+
+    // coupons (Aktif kuponları giriş yapmış kullanıcılar okuyabilir; HQ tam yönetir, store_admin kendi orgId kuponlarını yönetebilir)
+    match /coupons/{couponId} {
+      allow get: if (
+        isHqAdmin() ||
+        ((request.auth != null) && resource.data.isActive == true) ||
+        ((request.auth != null) && resource.data.orgId is string && hasOrgRole(resource.data.orgId, ['store_admin']))
+      );
+      allow list: if isHqAdmin() || (
+        (request.auth != null) && (
+          resource.data.isActive == true ||
+          (resource.data.orgId is string && hasOrgRole(resource.data.orgId, ['store_admin']))
+        )
+      );
+      allow create: if request.resource.data.code is string &&
+        request.resource.data.code.size() >= 2 &&
+        request.resource.data.code.size() <= 64 &&
+        request.resource.data.discountValue is number &&
+        request.resource.data.discountValue >= 0 &&
+        request.resource.data.isActive is bool && (
+          isHqAdmin() ||
+          (request.resource.data.orgId is string && hasOrgRole(request.resource.data.orgId, ['store_admin']))
+        );
+      allow update: if request.resource.data.code is string &&
+        request.resource.data.code.size() >= 2 &&
+        request.resource.data.code.size() <= 64 &&
+        request.resource.data.discountValue is number &&
+        request.resource.data.discountValue >= 0 &&
+        request.resource.data.isActive is bool && (
+          isHqAdmin() ||
+          (
+            resource.data.orgId is string &&
+            request.resource.data.orgId == resource.data.orgId &&
+            hasOrgRole(resource.data.orgId, ['store_admin'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // crm_leads (Demo kullanıcısı yalnızca kendi demo_conversion talebini açabilir ve okuyabilir; yönetim HQ/SuperAdmin)
+    match /crm_leads/{leadId} {
+      allow get, list: if isHqAdmin() || (
+        (request.auth != null) && resource.data.convertedUserId == request.auth.uid
+      );
+      allow create: if (
+        isHqAdmin() || (
+          (request.auth != null) &&
+          request.resource.data.sourceChannel == 'demo_conversion' &&
+          request.resource.data.convertedUserId == request.auth.uid &&
+          request.resource.data.status == 'new' &&
+          request.resource.data.isDeleted == false &&
+          request.resource.data.firstName is string &&
+          request.resource.data.firstName.size() >= 1 &&
+          request.resource.data.firstName.size() <= 80 &&
+          request.resource.data.leadType in ['student_coaching', 'private_tutor', 'organization']
+        ) || (
+          request.resource.data.sourceChannel == 'web_b2b_form' &&
+          request.resource.data.leadType == 'organization' &&
+          request.resource.data.status == 'new' &&
+          request.resource.data.isDeleted == false &&
+          request.resource.data.firstName is string &&
+          request.resource.data.firstName.size() >= 1 &&
+          request.resource.data.firstName.size() <= 80
+        )
+      );
+      allow update: if isHqAdmin();
+      allow delete: if false;
+    }
+
+    // hr_applications (Kamusal kariyer başvuruları — yalnızca Cloud Functions üzerinden yazılır, HQ/SuperAdmin okur)
+    match /hr_applications/{applicationId} {
+      allow get, list: if isHqAdmin();
+      allow create: if request.resource.data.status == 'new' &&
+        request.resource.data.isDeleted == false &&
+        request.resource.data.fullName is string &&
+        request.resource.data.fullName.size() >= 2 &&
+        request.resource.data.fullName.size() <= 120 &&
+        request.resource.data.email is string &&
+        request.resource.data.email.size() >= 3 &&
+        request.resource.data.email.size() <= 254;
+      allow update: if isHqAdmin();
+      allow delete: if false;
+    }
+
+    // crm_pipelines (CRM takip hatları — HQ/SuperAdmin yönetir; fiziksel silme yasak)
+    match /crm_pipelines/{pipelineId} {
+      allow get, list: if isHqAdmin();
+      allow create, update: if isHqAdmin();
+      allow delete: if false;
+    }
+
+    // crm_forms & crm_forms__submissions (Dinamik CRM formları — HQ/SuperAdmin yönetir; submissions istemci yazması kapalı)
+    match /crm_forms/{formId} {
+      allow get, list: if isHqAdmin();
+      allow create, update: if isHqAdmin();
+      allow delete: if false;
+
+      match /submissions/{submissionId} {
+        allow get, list: if isHqAdmin();
+        allow write: if false;
+      }
+    }
+
+    // =========================================================================
+    // 10. FAZ 2.1: REFERANSLAR, BAĞIMSIZ HİZMETLER VE HAFTALIK MÜSAİTLİK
+    // =========================================================================
+
+    // referrals (Kullanıcı yalnızca kendisinin dahil olduğu kayıtları okuyabilir; istemci yazması kapalı)
+    match /referrals/{referralId} {
+      allow get, list: if isHqAdmin() || (
+        (request.auth != null) && (resource.data.referrerUserId == request.auth.uid || resource.data.refereeUserId == request.auth.uid)
+      );
+      allow write: if false;
+    }
+
+    // services (Oturumlu herkes aktif hizmetleri okuyabilir; sahip eğitimci veya library_admin kendi seans şablonlarını oluşturup güncelleyebilir; fiziksel delete yasak)
+    match /services/{serviceId} {
+      allow get, list: if (request.auth != null) && (
+        resource.data.isActive == true ||
+        resource.data.ownerProviderId == request.auth.uid ||
+        (resource.data.orgId is string && hasOrgRole(resource.data.orgId, ['library_admin', 'institution_admin'])) ||
+        isHqAdmin()
+      );
+      allow create: if (
+        isHqAdmin() || (
+          (request.auth != null) &&
+          request.resource.data.ownerProviderId == request.auth.uid &&
+          request.resource.data.contextType == 'independent' &&
+          request.resource.data.orgId == null &&
+          request.resource.data.title is string &&
+          request.resource.data.title.size() >= 2 &&
+          request.resource.data.title.size() <= 160 &&
+          request.resource.data.durationMinutes is number &&
+          request.resource.data.durationMinutes >= 10 &&
+          request.resource.data.durationMinutes <= 240 &&
+          request.resource.data.basePrice is number &&
+          request.resource.data.basePrice >= 0 &&
+          request.resource.data.isActive is bool
+        ) || (
+          (request.auth != null) &&
+          request.resource.data.contextType == 'organization' &&
+          request.resource.data.orgId is string &&
+          hasOrgRole(request.resource.data.orgId, ['library_admin']) &&
+          request.resource.data.serviceType == 'library_shift' &&
+          request.resource.data.ownerProviderId == null &&
+          request.resource.data.title is string &&
+          request.resource.data.title.size() >= 2 &&
+          request.resource.data.title.size() <= 160 &&
+          request.resource.data.durationMinutes is number &&
+          request.resource.data.durationMinutes >= 15 &&
+          request.resource.data.durationMinutes <= 1440 &&
+          request.resource.data.basePrice is number &&
+          request.resource.data.basePrice >= 0 &&
+          request.resource.data.isActive is bool
+        )
+      );
+      allow update: if (
+        isHqAdmin() || (
+          (request.auth != null) &&
+          resource.data.ownerProviderId == request.auth.uid &&
+          resource.data.contextType == 'independent' &&
+          resource.data.orgId == null &&
+          request.resource.data.ownerProviderId == request.auth.uid &&
+          request.resource.data.contextType == 'independent' &&
+          request.resource.data.orgId == null &&
+          request.resource.data.title is string &&
+          request.resource.data.title.size() >= 2 &&
+          request.resource.data.title.size() <= 160 &&
+          request.resource.data.durationMinutes is number &&
+          request.resource.data.durationMinutes >= 10 &&
+          request.resource.data.durationMinutes <= 240 &&
+          request.resource.data.basePrice is number &&
+          request.resource.data.basePrice >= 0 &&
+          request.resource.data.isActive is bool
+        ) || (
+          (request.auth != null) &&
+          resource.data.contextType == 'organization' &&
+          resource.data.orgId is string &&
+          resource.data.serviceType == 'library_shift' &&
+          request.resource.data.orgId == resource.data.orgId &&
+          request.resource.data.contextType == 'organization' &&
+          request.resource.data.serviceType == 'library_shift' &&
+          request.resource.data.ownerProviderId == null &&
+          hasOrgRole(resource.data.orgId, ['library_admin']) &&
+          request.resource.data.title is string &&
+          request.resource.data.title.size() >= 2 &&
+          request.resource.data.title.size() <= 160 &&
+          request.resource.data.durationMinutes is number &&
+          request.resource.data.durationMinutes >= 15 &&
+          request.resource.data.durationMinutes <= 1440 &&
+          request.resource.data.basePrice is number &&
+          request.resource.data.basePrice >= 0 &&
+          request.resource.data.isActive is bool
+        )
+      );
+      allow delete: if false;
+    }
+
+    // provider_schedules ({orgId || 'independent'}_{providerId} veya {orgId}_library)
+    match /provider_schedules/{scheduleId} {
+      allow get, list: if (request.auth != null);
+      allow create, update: if (
+        isHqAdmin() || (
+          (request.auth != null) &&
+          request.resource.data.providerId == request.auth.uid &&
+          request.resource.data.weeklyHours is map &&
+          request.resource.data.blockedDates is list &&
+          request.resource.data.blockedDates.size() <= 120 &&
+          (
+            (request.resource.data.orgId == null && request.resource.data.contextType == 'independent' && scheduleId == 'independent_' + request.auth.uid) ||
+            (request.resource.data.orgId is string && request.resource.data.contextType == 'organization' && hasActiveMembership(request.resource.data.orgId) && scheduleId == request.resource.data.orgId + '_' + request.auth.uid)
+          )
+        ) || (
+          (request.auth != null) &&
+          request.resource.data.orgId is string &&
+          request.resource.data.contextType == 'organization' &&
+          request.resource.data.providerId == request.resource.data.orgId &&
+          scheduleId == request.resource.data.orgId + '_library' &&
+          hasOrgRole(request.resource.data.orgId, ['library_admin']) &&
+          request.resource.data.weeklyHours is map &&
+          request.resource.data.blockedDates is list &&
+          request.resource.data.blockedDates.size() <= 180
+        )
+      );
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // 11. FAZ 2.2: KEŞİF ÖN SOHBETİ (CONTACT MASKING) VE KİŞİSEL CARİ DEFTER
+    // =========================================================================
+
+    // conversations (Ön sohbet ve doğrudan sohbet — yalnızca katılımcılar)
+    match /conversations/{convId} {
+      allow get: if (
+        isHqAdmin() ||
+        (
+          (request.auth != null) &&
+          resource == null &&
+          convId.matches('^discovery_.*') &&
+          convId.split('_').size() >= 3 &&
+          (convId.split('_')[1] == request.auth.uid || convId.split('_')[2] == request.auth.uid)
+        ) ||
+        ((request.auth != null) && resource != null && request.auth.uid in resource.data.participantIds)
+      );
+      allow list: if isHqAdmin() || (
+        (request.auth != null) && request.auth.uid in resource.data.participantIds
+      );
+      allow create: if (
+        isHqAdmin() || (
+          (request.auth != null) &&
+          request.resource.data.id == convId &&
+          request.resource.data.participantIds is list &&
+          request.resource.data.participantIds.size() == 2 &&
+          request.auth.uid in request.resource.data.participantIds && (
+            (convId.matches('^discovery_.*') && request.resource.data.conversationType == 'discovery_pre_link') ||
+            (convId.matches('^parent_(coach|tutor)_.*') && request.resource.data.conversationType == 'parent_teacher')
+          )
+        )
+      );
+      allow update: if (
+        isHqAdmin() || (
+          (request.auth != null) &&
+          request.auth.uid in resource.data.participantIds &&
+          (
+            (
+              resource.data.conversationType == 'parent_teacher' &&
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                'lastMessageText',
+                'lastMessageAt',
+                'updatedAt',
+                'unreadCounts'
+              ])
+            ) || (
+              resource.data.conversationType != 'parent_teacher' &&
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                'lastMessageText',
+                'lastMessageAt',
+                'updatedAt',
+                'unreadCounts',
+                'conversationType',
+                'contactMaskingEnabled'
+              ]) &&
+              (
+                !('conversationType' in request.resource.data.diff(resource.data).affectedKeys()) ||
+                request.resource.data.conversationType in ['discovery_pre_link', 'direct']
+              )
+            )
+          )
+        )
+      );
+      allow delete: if false;
+
+      match /messages/{msgId} {
+        allow get, list: if (
+          isHqAdmin() ||
+          (
+            (request.auth != null) &&
+            exists(/databases/$(database)/documents/conversations/$(convId)) &&
+            request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participantIds
+          )
+        );
+        allow create: if (request.auth != null) &&
+          existsAfter(/databases/$(database)/documents/conversations/$(convId)) &&
+          request.auth.uid in getAfter(/databases/$(database)/documents/conversations/$(convId)).data.participantIds &&
+          request.resource.data.keys().hasAll([
+            'id',
+            'conversationId',
+            'senderId',
+            'messageText',
+            'attachmentUrl',
+            'attachmentType',
+            'readBy',
+            'createdAt'
+          ]) &&
+          request.resource.data.keys().hasOnly([
+            'id',
+            'conversationId',
+            'senderId',
+            'messageText',
+            'attachmentUrl',
+            'attachmentType',
+            'readBy',
+            'createdAt'
+          ]) &&
+          request.resource.data.id == msgId &&
+          request.resource.data.conversationId == convId &&
+          request.resource.data.senderId == request.auth.uid &&
+          request.resource.data.messageText is string &&
+          request.resource.data.messageText.size() >= 1 &&
+          request.resource.data.messageText.size() <= 2000 &&
+          (request.resource.data.attachmentUrl == null || (request.resource.data.attachmentUrl is string && request.resource.data.attachmentUrl.size() <= 1024)) &&
+          (request.resource.data.attachmentType == null || (request.resource.data.attachmentType is string && request.resource.data.attachmentType.size() <= 64)) &&
+          request.resource.data.readBy is list &&
+          request.resource.data.readBy.size() <= 10 &&
+          request.resource.data.createdAt is timestamp;
+        allow update, delete: if false;
+      }
+    }
+
+    // provider_client_ledgers (Yalnızca sahip eğitimci okuyup yönetebilir; fiziksel delete yasak)
+    match /provider_client_ledgers/{ledgerId} {
+      allow get, list: if isHqAdmin() || (
+        (request.auth != null) && resource.data.providerId == request.auth.uid
+      );
+      allow create: if (request.auth != null) &&
+        request.resource.data.providerId == request.auth.uid &&
+        request.resource.data.studentId is string &&
+        request.resource.data.studentId.size() >= 1 &&
+        request.resource.data.studentId.size() <= 128 &&
+        request.resource.data.title is string &&
+        request.resource.data.title.size() >= 1 &&
+        request.resource.data.title.size() <= 200 &&
+        request.resource.data.agreedAmount is number &&
+        request.resource.data.agreedAmount >= 0 &&
+        request.resource.data.paidAmount is number &&
+        request.resource.data.paidAmount >= 0 &&
+        request.resource.data.isDeleted == false;
+      allow update: if (
+        isHqAdmin() || (
+          (request.auth != null) &&
+          resource.data.providerId == request.auth.uid &&
+          request.resource.data.providerId == request.auth.uid
+        )
+      ) &&
+      request.resource.data.agreedAmount is number &&
+      request.resource.data.agreedAmount >= 0 &&
+      request.resource.data.paidAmount is number &&
+      request.resource.data.paidAmount >= 0 &&
+      request.resource.data.isDeleted is bool;
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // 12. FAZ 2.3 & 2.4: GÜNLÜK PROGRAMLAR, KİTAP TAKİBİ, AYLIK HEDEFLER, DENEMELER VE RANDEVULAR
+    // =========================================================================
+
+
+
+
+
+
+
+    // daily_programs ({studentId}_{YYYY-MM-DD})
+    match /daily_programs/{programId} {
+  function isValidDailyProgramDoc(data) {
+        return data.keys().hasOnly([
+          'id',
+          'studentId',
+          'programDate',
+          'participantProviderIds',
+          'participantOrgIds',
+          'providerNotes',
+          'studentNote',
+          'tasks',
+          'draftTasks',
+          'hasDraft',
+          'isPublished',
+          'publishedAt',
+          'updatedAt'
+        ]) &&
+        (data.studentId is string && data.studentId.size() > 0 && data.studentId.size() <= 160) &&
+        data.programDate is string &&
+        data.programDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.participantProviderIds is list &&
+        data.participantProviderIds.size() <= 20 &&
+        data.participantOrgIds is list &&
+        data.participantOrgIds.size() <= 20 &&
+        data.providerNotes is map &&
+        (data.studentNote == null || (data.studentNote is string && data.studentNote.size() <= 2000)) &&
+        data.tasks is list &&
+        data.tasks.size() <= 100 &&
+        data.draftTasks is list &&
+        data.draftTasks.size() <= 100 &&
+        data.hasDraft is bool &&
+        data.isPublished is bool &&
+        (!('publishedAt' in data) || data.publishedAt == null || data.publishedAt is timestamp) &&
+        data.updatedAt is timestamp;
+      }
+
+      allow get: if (
+        isHqAdmin() ||
+        (
+          resource == null &&
+          programId.split('_').size() == 2 &&
+          (
+            (request.auth != null && request.auth.uid == programId.split('_')[0]) ||
+            isVerifiedParentOf(programId.split('_')[0]) ||
+            isActiveCoachOf(programId.split('_')[0]) ||
+            isActivePrivateTutorOf(programId.split('_')[0])
+          )
+        ) ||
+        (
+          resource != null && (
+            (request.auth != null && request.auth.uid == resource.data.studentId) ||
+            isVerifiedParentOf(resource.data.studentId) ||
+            isActiveCoachOf(resource.data.studentId) ||
+            isActivePrivateTutorOf(resource.data.studentId) ||
+            ((request.auth != null) && resource.data.participantProviderIds is list && request.auth.uid in resource.data.participantProviderIds)
+          )
+        )
+      );
+      allow list: if isHqAdmin() || (
+        (request.auth != null) && (
+          resource.data.studentId == request.auth.uid ||
+          isVerifiedParentOf(resource.data.studentId) ||
+          isActiveCoachOf(resource.data.studentId) ||
+          isActivePrivateTutorOf(resource.data.studentId) ||
+          (resource.data.participantProviderIds is list && request.auth.uid in resource.data.participantProviderIds)
+        )
+      );
+      allow create: if programId == request.resource.data.studentId + '_' + request.resource.data.programDate &&
+        isValidDailyProgramDoc(request.resource.data) && (
+          isHqAdmin() ||
+          isActiveCoachOf(request.resource.data.studentId) ||
+          isActivePrivateTutorOf(request.resource.data.studentId) ||
+          (
+            (request.auth != null && request.auth.uid == request.resource.data.studentId) &&
+            request.resource.data.participantProviderIds.size() == 0 &&
+            request.resource.data.draftTasks.size() == 0 &&
+            request.resource.data.hasDraft == false &&
+            request.resource.data.isPublished == true
+          )
+        );
+      allow update: if programId == resource.data.studentId + '_' + resource.data.programDate &&
+        request.resource.data.studentId == resource.data.studentId &&
+        request.resource.data.programDate == resource.data.programDate &&
+        isValidDailyProgramDoc(request.resource.data) && (
+          isHqAdmin() ||
+          isActiveCoachOf(resource.data.studentId) ||
+          (
+            isActivePrivateTutorOf(resource.data.studentId) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'tasks',
+              'draftTasks',
+              'hasDraft',
+              'isPublished',
+              'publishedAt',
+              'participantProviderIds',
+              'participantOrgIds',
+              'providerNotes',
+              'updatedAt'
+            ])
+          ) ||
+          (
+            (request.auth != null && request.auth.uid == resource.data.studentId) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['tasks', 'studentNote', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // student_books (sbook_{studentId}_{resourceId})
+    match /student_books/{bookId} {
+  function isValidStudentBookDoc(data) {
+        return data.keys().hasOnly([
+          'id',
+          'orgId',
+          'studentId',
+          'assignedByProviderId',
+          'resourceId',
+          'completedTopicIds',
+          'solvedCountsByTopic',
+          'watchedVideoIds',
+          'completionPercentage',
+          'sortOrder',
+          'updatedAt'
+        ]) &&
+        (data.orgId == null || (data.orgId is string && data.orgId.size() > 0 && data.orgId.size() <= 160)) &&
+        (data.studentId is string && data.studentId.size() > 0 && data.studentId.size() <= 160) &&
+        (data.assignedByProviderId == null || (data.assignedByProviderId is string && data.assignedByProviderId.size() > 0 && data.assignedByProviderId.size() <= 160)) &&
+        data.resourceId is string &&
+        data.resourceId.size() >= 1 &&
+        data.resourceId.size() <= 160 &&
+        data.completedTopicIds is list &&
+        data.completedTopicIds.size() <= 500 &&
+        data.solvedCountsByTopic is map &&
+        data.watchedVideoIds is list &&
+        data.watchedVideoIds.size() <= 500 &&
+        data.completionPercentage is number &&
+        data.completionPercentage >= 0 &&
+        data.completionPercentage <= 100 &&
+        data.sortOrder is number &&
+        data.updatedAt is timestamp;
+      }
+
+      allow get: if (
+        isHqAdmin() ||
+        (
+          resource == null &&
+          bookId.split('_').size() >= 3 &&
+          bookId.split('_')[0] == 'sbook' &&
+          (
+            (request.auth != null && request.auth.uid == bookId.split('_')[1]) ||
+            isVerifiedParentOf(bookId.split('_')[1]) ||
+            isActiveCoachOf(bookId.split('_')[1]) ||
+            isActivePrivateTutorOf(bookId.split('_')[1])
+          )
+        ) ||
+        (
+          resource != null && (
+            (request.auth != null && request.auth.uid == resource.data.studentId) ||
+            isVerifiedParentOf(resource.data.studentId) ||
+            isActiveCoachOf(resource.data.studentId) ||
+            isActivePrivateTutorOf(resource.data.studentId)
+          )
+        )
+      );
+      allow list: if isHqAdmin() || (
+        (request.auth != null) && (
+          resource.data.studentId == request.auth.uid ||
+          isVerifiedParentOf(resource.data.studentId) ||
+          isActiveCoachOf(resource.data.studentId) ||
+          isActivePrivateTutorOf(resource.data.studentId)
+        )
+      );
+      allow create: if bookId == 'sbook_' + request.resource.data.studentId + '_' + request.resource.data.resourceId &&
+        isValidStudentBookDoc(request.resource.data) && (
+          isHqAdmin() ||
+          isActiveCoachOf(request.resource.data.studentId) ||
+          ((request.auth != null && request.auth.uid == request.resource.data.studentId) && request.resource.data.assignedByProviderId == null)
+        );
+      allow update: if request.resource.data.studentId == resource.data.studentId &&
+        request.resource.data.resourceId == resource.data.resourceId &&
+        request.resource.data.assignedByProviderId == resource.data.assignedByProviderId &&
+        isValidStudentBookDoc(request.resource.data) && (
+          isHqAdmin() ||
+          isActiveCoachOf(resource.data.studentId) ||
+          (request.auth != null && request.auth.uid == resource.data.studentId)
+        );
+      allow delete: if false;
+    }
+
+    // monthly_goals (mgoal_{studentId}_{YYYY-MM})
+    match /monthly_goals/{goalId} {
+  function isValidMonthlyGoalDoc(data) {
+        return data.keys().hasOnly([
+          'id',
+          'orgId',
+          'studentId',
+          'createdByProviderId',
+          'monthKey',
+          'coachNote',
+          'bookGoals',
+          'topicGoals',
+          'questionTarget',
+          'updatedAt'
+        ]) &&
+        (data.orgId == null || (data.orgId is string && data.orgId.size() > 0 && data.orgId.size() <= 160)) &&
+        (data.studentId is string && data.studentId.size() > 0 && data.studentId.size() <= 160) &&
+        (data.createdByProviderId == null || (data.createdByProviderId is string && data.createdByProviderId.size() > 0 && data.createdByProviderId.size() <= 160)) &&
+        data.monthKey is string &&
+        data.monthKey.matches('^\\d{4}-\\d{2}$') &&
+        (data.coachNote == null || (data.coachNote is string && data.coachNote.size() <= 3000)) &&
+        data.bookGoals is list &&
+        data.bookGoals.size() <= 50 &&
+        data.topicGoals is list &&
+        data.topicGoals.size() <= 100 &&
+        (data.questionTarget == null || (data.questionTarget is number && data.questionTarget >= 0 && data.questionTarget <= 100000)) &&
+        data.updatedAt is timestamp;
+      }
+
+      allow get: if (
+        isHqAdmin() ||
+        (
+          resource == null &&
+          goalId.split('_').size() == 3 &&
+          goalId.split('_')[0] == 'mgoal' &&
+          (
+            (request.auth != null && request.auth.uid == goalId.split('_')[1]) ||
+            isVerifiedParentOf(goalId.split('_')[1]) ||
+            isActiveCoachOf(goalId.split('_')[1])
+          )
+        ) ||
+        (
+          resource != null && (
+            (request.auth != null && request.auth.uid == resource.data.studentId) ||
+            isVerifiedParentOf(resource.data.studentId) ||
+            isActiveCoachOf(resource.data.studentId)
+          )
+        )
+      );
+      allow list: if isHqAdmin() || (
+        (request.auth != null) && (
+          resource.data.studentId == request.auth.uid ||
+          isVerifiedParentOf(resource.data.studentId) ||
+          isActiveCoachOf(resource.data.studentId)
+        )
+      );
+      allow create: if goalId == 'mgoal_' + request.resource.data.studentId + '_' + request.resource.data.monthKey &&
+        isValidMonthlyGoalDoc(request.resource.data) && (
+          isHqAdmin() ||
+          isActiveCoachOf(request.resource.data.studentId) ||
+          (
+            (request.auth != null && request.auth.uid == request.resource.data.studentId) &&
+            request.resource.data.createdByProviderId == null &&
+            request.resource.data.coachNote == null
+          )
+        );
+      allow update: if request.resource.data.studentId == resource.data.studentId &&
+        request.resource.data.monthKey == resource.data.monthKey &&
+        isValidMonthlyGoalDoc(request.resource.data) && (
+          isHqAdmin() ||
+          isActiveCoachOf(resource.data.studentId) ||
+          (
+            (request.auth != null && request.auth.uid == resource.data.studentId) &&
+            request.resource.data.coachNote == resource.data.coachNote &&
+            request.resource.data.questionTarget == resource.data.questionTarget &&
+            request.resource.data.createdByProviderId == resource.data.createdByProviderId
+          )
+        );
+      allow delete: if false;
+    }
+
+    // exam_results — Faz 2.5 Öğrenci bireysel deneme & Koç kurumsal/bireysel deneme erişimi
+    match /exam_results/{resultId} {
+  function canReadExamData(data) {
+        return isHqAdmin() ||
+          (request.auth != null && request.auth.uid == data.studentId) ||
+          isVerifiedParentOf(data.studentId) ||
+          isActiveCoachOf(data.studentId) ||
+          isActivePrivateTutorOf(data.studentId) ||
+          (data.orgId != null && hasActiveMembership(data.orgId));
+      }
+
+  function isValidExamResultDoc(data) {
+        return data.keys().hasOnly([
+          'id',
+          'orgId',
+          'studentId',
+          'resourceId',
+          'examName',
+          'examType',
+          'examDate',
+          'scores',
+          'totalNet',
+          'rankPosition',
+          'percentile',
+          'participantCount',
+          'isAnalyzed',
+          'updatedAt'
+        ]) &&
+        (data.orgId == null || (data.orgId is string && data.orgId.size() > 0 && data.orgId.size() <= 160)) &&
+        (data.studentId is string && data.studentId.size() > 0 && data.studentId.size() <= 160) &&
+        (data.resourceId == null || (data.resourceId is string && data.resourceId.size() > 0 && data.resourceId.size() <= 160)) &&
+        data.examName is string &&
+        data.examName.size() >= 1 &&
+        data.examName.size() <= 160 &&
+        data.examType is string &&
+        data.examType.size() >= 1 &&
+        data.examType.size() <= 32 &&
+        data.examDate is string &&
+        data.examDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.scores is map &&
+        data.scores.size() >= 1 &&
+        data.scores.size() <= 30 &&
+        data.totalNet is number &&
+        data.totalNet >= -100 &&
+        data.totalNet <= 300 &&
+        (data.rankPosition == null || (data.rankPosition is number && data.rankPosition >= 1)) &&
+        (data.percentile == null || (data.percentile is number && data.percentile >= 0 && data.percentile <= 100)) &&
+        (data.participantCount == null || (data.participantCount is number && data.participantCount >= 1)) &&
+        data.isAnalyzed is bool &&
+        data.updatedAt is timestamp;
+      }
+
+      allow get: if canReadExamData(resource.data);
+      allow list: if isHqAdmin() || (
+        (request.auth != null) && (
+          resource.data.studentId == request.auth.uid ||
+          isVerifiedParentOf(resource.data.studentId) ||
+          isActiveCoachOf(resource.data.studentId) ||
+          isActivePrivateTutorOf(resource.data.studentId) ||
+          (resource.data.orgId != null && hasActiveMembership(resource.data.orgId))
+        )
+      );
+      allow create: if isValidExamResultDoc(request.resource.data) && (
+          isHqAdmin() ||
+          ((request.auth != null && request.auth.uid == request.resource.data.studentId) && request.resource.data.orgId == null) ||
+          isActiveCoachOf(request.resource.data.studentId) ||
+          (request.resource.data.orgId != null && hasOrgRole(request.resource.data.orgId, ['institution_admin', 'coach']))
+        );
+      allow update: if request.resource.data.studentId == resource.data.studentId &&
+        isValidExamResultDoc(request.resource.data) && (
+          isHqAdmin() ||
+          (
+            (request.auth != null && request.auth.uid == resource.data.studentId) &&
+            resource.data.orgId == null &&
+            request.resource.data.orgId == null
+          ) ||
+          (
+            (request.auth != null && request.auth.uid == resource.data.studentId) &&
+            resource.data.orgId != null &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isAnalyzed', 'updatedAt'])
+          ) ||
+          isActiveCoachOf(resource.data.studentId) ||
+          (resource.data.orgId != null && hasOrgRole(resource.data.orgId, ['institution_admin', 'coach']))
+        );
+      allow delete: if false;
+    }
+
+    // exam_analyses (analysis_{examResultId})
+    match /exam_analyses/{analysisId} {
+  function canReadExamData(data) {
+        return isHqAdmin() ||
+          (request.auth != null && request.auth.uid == data.studentId) ||
+          isVerifiedParentOf(data.studentId) ||
+          isActiveCoachOf(data.studentId) ||
+          isActivePrivateTutorOf(data.studentId) ||
+          (data.orgId != null && hasActiveMembership(data.orgId));
+      }
+
+  function isValidExamAnalysisDoc(data) {
+        return data.keys().hasOnly([
+          'id',
+          'examResultId',
+          'studentId',
+          'orgId',
+          'errorItems',
+          'aiSummary',
+          'updatedAt'
+        ]) &&
+        (data.examResultId is string && data.examResultId.size() > 0 && data.examResultId.size() <= 160) &&
+        (data.studentId is string && data.studentId.size() > 0 && data.studentId.size() <= 160) &&
+        (data.orgId == null || (data.orgId is string && data.orgId.size() > 0 && data.orgId.size() <= 160)) &&
+        data.errorItems is map &&
+        data.errorItems.size() <= 200 &&
+        (data.aiSummary == null || (data.aiSummary is string && data.aiSummary.size() <= 4000)) &&
+        data.updatedAt is timestamp;
+      }
+
+      allow get: if (
+        isHqAdmin() ||
+        (
+          resource == null &&
+          analysisId.size() > 9 &&
+          analysisId[0:9] == 'analysis_' &&
+          exists(/databases/$(database)/documents/exam_results/$(analysisId[9:analysisId.size()])) &&
+          canReadExamData(get(/databases/$(database)/documents/exam_results/$(analysisId[9:analysisId.size()])).data)
+        ) ||
+        (
+          resource != null &&
+          canReadExamData(resource.data)
+        )
+      );
+      allow list: if isHqAdmin() || (
+        (request.auth != null) && (
+          resource.data.studentId == request.auth.uid ||
+          isVerifiedParentOf(resource.data.studentId) ||
+          isActiveCoachOf(resource.data.studentId) ||
+          isActivePrivateTutorOf(resource.data.studentId) ||
+          (resource.data.orgId != null && hasActiveMembership(resource.data.orgId))
+        )
+      );
+      allow create: if analysisId == 'analysis_' + request.resource.data.examResultId &&
+        isValidExamAnalysisDoc(request.resource.data) &&
+        request.resource.data.aiSummary == null && (
+          isHqAdmin() ||
+          isActiveCoachOf(request.resource.data.studentId) ||
+          (request.auth != null && request.auth.uid == request.resource.data.studentId)
+        );
+      allow update: if request.resource.data.examResultId == resource.data.examResultId &&
+        request.resource.data.studentId == resource.data.studentId && (
+          isHqAdmin() ||
+          isActiveCoachOf(resource.data.studentId) ||
+          (request.auth != null && request.auth.uid == resource.data.studentId)
+        ) && (
+          (
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['aiSummary', 'studentId', 'examResultId']) &&
+            isValidExamAnalysisDoc(request.resource.data)
+          ) || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aiSummary', 'updatedAt'])
+        );
+      allow delete: if false;
+    }
+
+
+
+    // appointments — Faz 2.7 Tek İnsan = Tek Takvim Randevu Sistemi
+    match /appointments/{appointmentId} {
+  function isValidAppointmentDoc(data) {
+        return data.keys().hasOnly([
+          'id',
+          'orgId',
+          'contextType',
+          'linkId',
+          'serviceId',
+          'studentId',
+          'providerId',
+          'providerRole',
+          'requesterId',
+          'appointmentDate',
+          'startTime',
+          'endTime',
+          'isOnline',
+          'meetingUrl',
+          'roomId',
+          'sessionNotes',
+          'status',
+          'paymentStatus',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        (data.id is string && data.id.size() > 0 && data.id.size() <= 160) &&
+        (data.orgId == null || (data.orgId is string && data.orgId.size() > 0 && data.orgId.size() <= 160)) &&
+        data.contextType in ['independent', 'organization'] &&
+        (data.linkId == null || (data.linkId is string && data.linkId.size() > 0 && data.linkId.size() <= 160)) &&
+        (data.serviceId is string && data.serviceId.size() > 0 && data.serviceId.size() <= 160) &&
+        (data.studentId is string && data.studentId.size() > 0 && data.studentId.size() <= 160) &&
+        (data.providerId is string && data.providerId.size() > 0 && data.providerId.size() <= 160) &&
+        data.providerRole is string &&
+        data.providerRole.size() >= 2 &&
+        data.providerRole.size() <= 32 &&
+        (data.requesterId is string && data.requesterId.size() > 0 && data.requesterId.size() <= 160) &&
+        data.appointmentDate is string &&
+        data.appointmentDate.size() == 10 &&
+        data.startTime is string &&
+        data.startTime.size() == 5 &&
+        data.endTime is string &&
+        data.endTime.size() == 5 &&
+        data.startTime < data.endTime &&
+        data.isOnline is bool &&
+        (data.meetingUrl == null || (data.meetingUrl is string && data.meetingUrl.size() <= 512)) &&
+        (data.roomId == null || (data.roomId is string && data.roomId.size() <= 120)) &&
+        (data.sessionNotes == null || (data.sessionNotes is string && data.sessionNotes.size() <= 4000)) &&
+        data.status in ['pending', 'confirmed', 'completed', 'cancelled', 'no_show'] &&
+        data.paymentStatus is string &&
+        data.paymentStatus.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+      }
+
+  function isLinkedStudentReadingProviderSlots(providerId) {
+        return (request.auth != null) &&
+          (
+            hasActiveProviderLink(request.auth.uid, providerId, 'coach', 'independent') ||
+            hasActiveProviderLink(request.auth.uid, providerId, 'private_tutor', 'independent') ||
+            (
+              exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+              get(/databases/$(database)/documents/users/$(request.auth.uid)).data.activeCoachId == providerId
+            )
+          );
+      }
+
+      allow get: if (
+        isHqAdmin() ||
+        (request.auth != null && request.auth.uid == resource.data.studentId) ||
+        (request.auth != null && request.auth.uid == resource.data.providerId) ||
+        isVerifiedParentOf(resource.data.studentId) ||
+        isLinkedStudentReadingProviderSlots(resource.data.providerId) ||
+        (resource.data.orgId != null && hasOrgRole(resource.data.orgId, ['institution_admin']))
+      );
+      allow list: if isHqAdmin() || (
+        (request.auth != null) && (
+          resource.data.studentId == request.auth.uid ||
+          resource.data.providerId == request.auth.uid ||
+          isLinkedStudentReadingProviderSlots(resource.data.providerId) ||
+          isVerifiedParentOf(resource.data.studentId)
+        )
+      );
+      allow create: if request.resource.data.id == appointmentId &&
+        isValidAppointmentDoc(request.resource.data) && (
+          isHqAdmin() || (
+            request.resource.data.requesterId == request.auth.uid && (
+              (
+                request.resource.data.studentId == request.auth.uid &&
+                request.resource.data.status == 'pending' &&
+                isLinkedStudentReadingProviderSlots(request.resource.data.providerId)
+              ) || (
+                isVerifiedParentOf(request.resource.data.studentId) &&
+                exists(/databases/$(database)/documents/users/$(request.resource.data.studentId)) &&
+                get(/databases/$(database)/documents/users/$(request.resource.data.studentId)).data.activeCoachId == request.resource.data.providerId &&
+                request.resource.data.status == 'pending' &&
+                request.resource.data.sessionNotes == null
+              ) || (
+                request.resource.data.providerId == request.auth.uid &&
+                request.resource.data.status in ['pending', 'confirmed'] &&
+                (
+                  isActiveCoachOf(request.resource.data.studentId) ||
+                  hasActiveProviderLink(
+                    request.resource.data.studentId,
+                    request.auth.uid,
+                    request.resource.data.providerRole,
+                    request.resource.data.orgId == null ? 'independent' : request.resource.data.orgId
+                  )
+                )
+              )
+            )
+          )
+        );
+      allow update: if request.resource.data.id == resource.data.id &&
+        request.resource.data.studentId == resource.data.studentId &&
+        request.resource.data.providerId == resource.data.providerId &&
+        request.resource.data.appointmentDate == resource.data.appointmentDate &&
+        request.resource.data.startTime == resource.data.startTime &&
+        request.resource.data.endTime == resource.data.endTime &&
+        isValidAppointmentDoc(request.resource.data) && (
+          isHqAdmin() || (
+            (request.auth != null && request.auth.uid == resource.data.providerId) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'sessionNotes', 'meetingUrl', 'paymentStatus', 'updatedAt'])
+          ) || (
+            (request.auth != null && request.auth.uid == resource.data.studentId) &&
+            resource.data.status in ['pending', 'confirmed'] &&
+            request.resource.data.status == 'cancelled' &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) || (
+            isVerifiedParentOf(resource.data.studentId) &&
+            resource.data.requesterId == request.auth.uid &&
+            resource.data.status in ['pending', 'confirmed'] &&
+            request.resource.data.status == 'cancelled' &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+
+    // study_sessions — Faz 2.6 Pomodoro, Kronometre ve Sınav Metronomu oturumları
+    match /study_sessions/{sessionId} {
+  function isValidStudySessionDoc(data) {
+        return data.keys().hasOnly([
+          'id',
+          'orgId',
+          'studentId',
+          'subjectId',
+          'topicId',
+          'toolType',
+          'sessionDate',
+          'durationSeconds',
+          'focusScore',
+          'metadata',
+          'createdAt'
+        ]) &&
+        (data.id is string && data.id.size() > 0 && data.id.size() <= 160) &&
+        (data.orgId == null || (data.orgId is string && data.orgId.size() > 0 && data.orgId.size() <= 160)) &&
+        (data.studentId is string && data.studentId.size() > 0 && data.studentId.size() <= 160) &&
+        (data.subjectId == null || (data.subjectId is string && data.subjectId.size() > 0 && data.subjectId.size() <= 160)) &&
+        (data.topicId == null || (data.topicId is string && data.topicId.size() > 0 && data.topicId.size() <= 160)) &&
+        data.toolType in ['pomodoro', 'stopwatch', 'exam_metronome'] &&
+        data.sessionDate is string &&
+        data.sessionDate.size() == 10 &&
+        data.durationSeconds is number &&
+        data.durationSeconds >= 60 &&
+        data.durationSeconds <= 86400 &&
+        (data.focusScore == null || (data.focusScore is number && data.focusScore >= 0 && data.focusScore <= 100)) &&
+        data.metadata is map &&
+        data.metadata.size() <= 20 &&
+        data.createdAt is timestamp;
+      }
+
+      allow get: if (
+        isHqAdmin() ||
+        (request.auth != null && request.auth.uid == resource.data.studentId) ||
+        isVerifiedParentOf(resource.data.studentId) ||
+        isActiveCoachOf(resource.data.studentId)
+      );
+      allow list: if isHqAdmin() || (
+        (request.auth != null) && (
+          resource.data.studentId == request.auth.uid ||
+          isVerifiedParentOf(resource.data.studentId) ||
+          isActiveCoachOf(resource.data.studentId)
+        )
+      );
+      allow create: if request.resource.data.id == sessionId &&
+        (request.auth != null && request.auth.uid == request.resource.data.studentId) &&
+        isValidStudySessionDoc(request.resource.data);
+      allow update, delete: if false;
+    }
+
+
+    // academy_events — Faz 2.7 Seminer, Kamp & Etkinlik Yönetimi
+    match /academy_events/{eventId} {
+  function isValidAcademyEventDoc(data) {
+        return data.keys().hasOnly([
+          'id',
+          'orgId',
+          'organizerId',
+          'city',
+          'title',
+          'description',
+          'category',
+          'targetAudience',
+          'isOnline',
+          'locationText',
+          'meetingUrl',
+          'bannerUrl',
+          'startsAt',
+          'endsAt',
+          'capacity',
+          'registeredCount',
+          'ticketPrice',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        (data.id is string && data.id.size() > 0 && data.id.size() <= 160) &&
+        (data.orgId == null || (data.orgId is string && data.orgId.size() > 0 && data.orgId.size() <= 160)) &&
+        (data.organizerId is string && data.organizerId.size() > 0 && data.organizerId.size() <= 160) &&
+        (data.city == null || (data.city is string && data.city.size() <= 64)) &&
+        data.title is string &&
+        data.title.size() >= 3 &&
+        data.title.size() <= 200 &&
+        (data.description == null || (data.description is string && data.description.size() <= 2000)) &&
+        data.category is string &&
+        data.category.size() >= 2 &&
+        data.category.size() <= 40 &&
+        data.targetAudience is list &&
+        data.targetAudience.size() <= 10 &&
+        data.isOnline is bool &&
+        (data.locationText == null || (data.locationText is string && data.locationText.size() <= 500)) &&
+        (data.meetingUrl == null || (data.meetingUrl is string && data.meetingUrl.size() <= 512)) &&
+        (data.bannerUrl == null || (data.bannerUrl is string && data.bannerUrl.size() <= 512)) &&
+        data.startsAt is timestamp &&
+        data.endsAt is timestamp &&
+        data.startsAt < data.endsAt &&
+        (data.capacity == null || (data.capacity is number && data.capacity >= 1 && data.capacity <= 10000)) &&
+        data.registeredCount is number &&
+        data.registeredCount >= 0 &&
+        data.ticketPrice is number &&
+        data.ticketPrice >= 0 &&
+        data.status in ['draft', 'published', 'cancelled', 'completed'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+      }
+
+      allow get, list: if isHqAdmin() || (
+        (request.auth != null) && (
+          resource.data.status == 'published' ||
+          resource.data.organizerId == request.auth.uid ||
+          (resource.data.orgId != null && hasOrgRole(resource.data.orgId, ['institution_admin', 'coach', 'counselor', 'teacher', 'turnstile_desk', 'library_admin']))
+        )
+      );
+      allow create: if request.resource.data.id == eventId &&
+        request.resource.data.registeredCount == 0 &&
+        isValidAcademyEventDoc(request.resource.data) && (
+          isHqAdmin() ||
+          (request.auth != null && request.auth.uid == request.resource.data.organizerId)
+        );
+      allow update: if request.resource.data.id == resource.data.id &&
+        request.resource.data.organizerId == resource.data.organizerId &&
+        isValidAcademyEventDoc(request.resource.data) && (
+          isHqAdmin() ||
+          (request.auth != null && request.auth.uid == resource.data.organizerId) ||
+          (resource.data.orgId != null && hasOrgRole(resource.data.orgId, ['institution_admin'])) ||
+          (
+            (request.auth != null) &&
+            resource.data.status == 'published' &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['registeredCount', 'updatedAt']) &&
+            (
+              request.resource.data.registeredCount == resource.data.registeredCount + 1 ||
+              request.resource.data.registeredCount == resource.data.registeredCount - 1
+            ) &&
+            (resource.data.capacity == null || request.resource.data.registeredCount <= resource.data.capacity)
+          )
+        );
+      allow delete: if false;
+    }
+
+
+
+    // event_registrations — Faz 2.7 Turnike Uyumlu Dijital Bilet, Faz 3.4 Veli Gözlemi & Faz 6.5 1. Taraf Ödeme Kilidi
+    match /event_registrations/{regId} {
+  function isValidEventRegistrationDoc(data) {
+        return data.keys().hasOnly([
+          'id',
+          'eventId',
+          'userId',
+          'orgId',
+          'rsvpStatus',
+          'ticketCode',
+          'checkedInAt',
+          'paidAmount',
+          'paymentStatus',
+          'registeredAt'
+        ]) &&
+        (data.id is string && data.id.size() > 0 && data.id.size() <= 160) &&
+        (data.eventId is string && data.eventId.size() > 0 && data.eventId.size() <= 160) &&
+        (data.userId is string && data.userId.size() > 0 && data.userId.size() <= 160) &&
+        (data.orgId == null || (data.orgId is string && data.orgId.size() > 0 && data.orgId.size() <= 160)) &&
+        data.rsvpStatus in ['registered', 'checked_in', 'attended', 'cancelled'] &&
+        (data.ticketCode == null || (data.ticketCode is string && data.ticketCode.size() <= 32)) &&
+        (data.checkedInAt == null || data.checkedInAt is timestamp) &&
+        data.paidAmount is number &&
+        data.paidAmount >= 0 &&
+        (!('paymentStatus' in data) || data.paymentStatus in ['free', 'pay_at_venue']) &&
+        data.registeredAt is timestamp;
+      }
+
+  function isPaidFirstPartyEvent(eventId) {
+        return exists(/databases/$(database)/documents/academy_events/$(eventId)) &&
+          get(/databases/$(database)/documents/academy_events/$(eventId)).data.ticketPrice > 0 &&
+          get(/databases/$(database)/documents/academy_events/$(eventId)).data.orgId == null &&
+          exists(/databases/$(database)/documents/users/$(get(/databases/$(database)/documents/academy_events/$(eventId)).data.organizerId)) &&
+          (
+            get(/databases/$(database)/documents/users/$(get(/databases/$(database)/documents/academy_events/$(eventId)).data.organizerId)).data.get('activeRoleContext', {}).get('roleId', '') in ['super_admin', 'hq_admin'] ||
+            get(/databases/$(database)/documents/users/$(get(/databases/$(database)/documents/academy_events/$(eventId)).data.organizerId)).data.get('isSuperAdmin', false) == true ||
+            get(/databases/$(database)/documents/users/$(get(/databases/$(database)/documents/academy_events/$(eventId)).data.organizerId)).data.get('isHqAdmin', false) == true
+          );
+      }
+
+      allow get, list: if isHqAdmin() || (
+        (request.auth != null) && (
+          resource.data.userId == request.auth.uid ||
+          isVerifiedParentOf(resource.data.userId) ||
+          (
+            exists(/databases/$(database)/documents/academy_events/$(resource.data.eventId)) &&
+            get(/databases/$(database)/documents/academy_events/$(resource.data.eventId)).data.organizerId == request.auth.uid
+          ) ||
+          (resource.data.orgId != null && hasOrgRole(resource.data.orgId, ['institution_admin', 'coach', 'receptionist', 'turnstile_desk', 'library_admin']))
+        )
+      );
+      // Ücretli 1. taraf platform etkinliklerinde bilet YALNIZCA sunucu webhook (Admin SDK) ile kesilebilir.
+      allow create: if request.resource.data.id == regId &&
+        regId == request.resource.data.eventId + '_' + request.resource.data.userId &&
+        (request.auth != null && request.auth.uid == request.resource.data.userId) &&
+        request.resource.data.rsvpStatus == 'registered' &&
+        isValidEventRegistrationDoc(request.resource.data) &&
+        exists(/databases/$(database)/documents/academy_events/$(request.resource.data.eventId)) &&
+        !isPaidFirstPartyEvent(incoming().eventId);
+      allow update: if request.resource.data.id == resource.data.id &&
+        request.resource.data.eventId == resource.data.eventId &&
+        request.resource.data.userId == resource.data.userId &&
+        isValidEventRegistrationDoc(request.resource.data) && (
+          (
+            (request.auth != null && request.auth.uid == resource.data.userId) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rsvpStatus', 'ticketCode', 'checkedInAt']) &&
+            request.resource.data.rsvpStatus in ['registered', 'cancelled']
+          ) || (
+            (
+              isHqAdmin() ||
+              (
+                exists(/databases/$(database)/documents/academy_events/$(resource.data.eventId)) &&
+                get(/databases/$(database)/documents/academy_events/$(resource.data.eventId)).data.organizerId == request.auth.uid
+              ) ||
+              (resource.data.orgId != null && hasOrgRole(resource.data.orgId, ['institution_admin', 'receptionist']))
+            ) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rsvpStatus', 'checkedInAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+
+    // periodic_reports — Faz 2.8 Haftalık / Aylık Gelişim Raporları ve Veli Paylaşımı
+    match /periodic_reports/{reportId} {
+  function isValidPeriodicReportDoc(data) {
+        return data.keys().hasOnly([
+          'id',
+          'orgId',
+          'studentId',
+          'coachId',
+          'periodType',
+          'periodStart',
+          'periodEnd',
+          'metricsSnapshot',
+          'coachEvaluation',
+          'aiAnalysisText',
+          'pdfStoragePath',
+          'pdfDownloadUrl',
+          'sentToParentAt',
+          'createdAt'
+        ]) &&
+        (data.id is string && data.id.size() > 0 && data.id.size() <= 160) &&
+        (data.orgId == null || (data.orgId is string && data.orgId.size() > 0 && data.orgId.size() <= 160)) &&
+        (data.studentId is string && data.studentId.size() > 0 && data.studentId.size() <= 160) &&
+        (data.coachId == null || (data.coachId is string && data.coachId.size() > 0 && data.coachId.size() <= 160)) &&
+        data.periodType in ['weekly', 'monthly'] &&
+        data.periodStart is string &&
+        data.periodStart.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.periodEnd is string &&
+        data.periodEnd.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.periodStart <= data.periodEnd &&
+        data.metricsSnapshot is map &&
+        data.metricsSnapshot.size() <= 10 &&
+        (data.coachEvaluation == null || (data.coachEvaluation is string && data.coachEvaluation.size() <= 8000)) &&
+        (data.aiAnalysisText == null || (data.aiAnalysisText is string && data.aiAnalysisText.size() <= 8000)) &&
+        (data.pdfStoragePath == null || (data.pdfStoragePath is string && data.pdfStoragePath.size() <= 512)) &&
+        (data.pdfDownloadUrl == null || (data.pdfDownloadUrl is string && data.pdfDownloadUrl.size() <= 2048)) &&
+        (data.sentToParentAt == null || data.sentToParentAt is timestamp) &&
+        data.createdAt is timestamp;
+      }
+
+      allow get, list: if isHqAdmin() || (
+        (request.auth != null) && (
+          resource.data.studentId == request.auth.uid ||
+          isActiveCoachOf(resource.data.studentId) ||
+          (resource.data.sentToParentAt != null && isVerifiedParentOf(resource.data.studentId)) ||
+          (resource.data.orgId != null && hasOrgRole(resource.data.orgId, ['institution_admin', 'coach']))
+        )
+      );
+      allow create: if request.resource.data.id == reportId &&
+        isValidPeriodicReportDoc(request.resource.data) && (
+          isHqAdmin() || (
+            request.resource.data.coachId == request.auth.uid &&
+            isActiveCoachOf(request.resource.data.studentId)
+          )
+        );
+      allow update: if request.resource.data.id == resource.data.id &&
+        request.resource.data.studentId == resource.data.studentId &&
+        request.resource.data.coachId == resource.data.coachId &&
+        isValidPeriodicReportDoc(request.resource.data) && (
+          isHqAdmin() || (
+            resource.data.coachId == request.auth.uid &&
+            isActiveCoachOf(resource.data.studentId) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'coachEvaluation',
+              'sentToParentAt',
+              'metricsSnapshot',
+              'periodStart',
+              'periodEnd',
+              'periodType'
+            ])
+          )
+        );
+      allow delete: if false;
+    }
+
+
+
+    // community_posts & comments — Faz 2.8 Öğrenci Topluluk Akışı (Soft Delete + Moderasyon)
+    match /community_posts/{postId} {
+  function isValidCommunityPostDoc(data) {
+        return data.keys().hasOnly([
+          'id',
+          'orgId',
+          'authorId',
+          'postType',
+          'title',
+          'body',
+          'mediaUrls',
+          'tags',
+          'likesCount',
+          'commentsCount',
+          'moderationStatus',
+          'createdAt',
+          'updatedAt',
+          'isDeleted'
+        ]) &&
+        (data.id is string && data.id.size() > 0 && data.id.size() <= 160) &&
+        (data.orgId == null || (data.orgId is string && data.orgId.size() > 0 && data.orgId.size() <= 160)) &&
+        (data.authorId is string && data.authorId.size() > 0 && data.authorId.size() <= 160) &&
+        data.postType in ['question_help', 'motivation', 'exam_strategy', 'resource_review', 'discussion'] &&
+        (data.title == null || (data.title is string && data.title.size() <= 200)) &&
+        data.body is string &&
+        data.body.size() >= 2 &&
+        data.body.size() <= 4000 &&
+        data.mediaUrls is list &&
+        data.mediaUrls.size() <= 4 &&
+        data.tags is list &&
+        data.tags.size() <= 5 &&
+        data.likesCount is number &&
+        data.likesCount >= 0 &&
+        data.commentsCount is number &&
+        data.commentsCount >= 0 &&
+        data.moderationStatus in ['approved', 'pending', 'hidden', 'flagged'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.isDeleted is bool;
+      }
+
+      allow get, list: if isHqAdmin() || (
+        (request.auth != null) &&
+        resource.data.isDeleted == false &&
+        (resource.data.moderationStatus == 'approved' || resource.data.authorId == request.auth.uid)
+      );
+      allow create: if request.resource.data.id == postId &&
+        (request.auth != null && request.auth.uid == request.resource.data.authorId) &&
+        request.resource.data.isDeleted == false &&
+        request.resource.data.likesCount == 0 &&
+        request.resource.data.commentsCount == 0 &&
+        request.resource.data.moderationStatus == 'approved' &&
+        isValidCommunityPostDoc(request.resource.data) &&
+        (request.resource.data.orgId == null || hasActiveMembership(request.resource.data.orgId));
+      allow update: if request.resource.data.id == resource.data.id &&
+        request.resource.data.authorId == resource.data.authorId &&
+        isValidCommunityPostDoc(request.resource.data) && (
+          isHqAdmin() || (
+            (request.auth != null && request.auth.uid == resource.data.authorId) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'body', 'postType', 'tags', 'mediaUrls', 'isDeleted', 'updatedAt'])
+          ) || (
+            (request.auth != null) &&
+            resource.data.isDeleted == false &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likesCount', 'updatedAt']) &&
+            (request.resource.data.likesCount == resource.data.likesCount + 1 || request.resource.data.likesCount == resource.data.likesCount - 1) &&
+            request.resource.data.likesCount >= 0
+          ) || (
+            (request.auth != null) &&
+            resource.data.isDeleted == false &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['commentsCount', 'updatedAt']) &&
+            (request.resource.data.commentsCount == resource.data.commentsCount + 1 || request.resource.data.commentsCount == resource.data.commentsCount - 1) &&
+            request.resource.data.commentsCount >= 0
+          ) || (
+            (request.auth != null) &&
+            resource.data.isDeleted == false &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['moderationStatus', 'updatedAt']) &&
+            request.resource.data.moderationStatus == 'flagged'
+          )
+        );
+      allow delete: if false;
+
+      match /comments/{commentId} {
+  function isValidCommunityPostCommentDoc(data) {
+        return data.keys().hasOnly([
+          'id',
+          'postId',
+          'authorId',
+          'body',
+          'likesCount',
+          'createdAt',
+          'isDeleted'
+        ]) &&
+        (data.id is string && data.id.size() > 0 && data.id.size() <= 160) &&
+        (data.postId is string && data.postId.size() > 0 && data.postId.size() <= 160) &&
+        (data.authorId is string && data.authorId.size() > 0 && data.authorId.size() <= 160) &&
+        data.body is string &&
+        data.body.size() >= 1 &&
+        data.body.size() <= 2000 &&
+        data.likesCount is number &&
+        data.likesCount >= 0 &&
+        data.createdAt is timestamp &&
+        data.isDeleted is bool;
+      }
+
+        allow get, list: if isHqAdmin() || (
+          (request.auth != null) &&
+          resource.data.isDeleted == false
+        );
+        allow create: if request.resource.data.id == commentId &&
+          request.resource.data.postId == postId &&
+          (request.auth != null && request.auth.uid == request.resource.data.authorId) &&
+          request.resource.data.isDeleted == false &&
+          request.resource.data.likesCount == 0 &&
+          isValidCommunityPostCommentDoc(request.resource.data);
+        allow update: if request.resource.data.id == resource.data.id &&
+          request.resource.data.postId == resource.data.postId &&
+          request.resource.data.authorId == resource.data.authorId &&
+          isValidCommunityPostCommentDoc(request.resource.data) && (
+            isHqAdmin() || (
+              (request.auth != null && request.auth.uid == resource.data.authorId) &&
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['body', 'isDeleted'])
+            ) || (
+              (request.auth != null) &&
+              resource.data.isDeleted == false &&
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likesCount']) &&
+              request.resource.data.likesCount == resource.data.likesCount + 1
+            )
+          );
+        allow delete: if false;
+      }
+    }
+
+    // =========================================================================
+    // 11. FAZ 3.4: TURNİKE YOKLAMA GÖZLEMİ VE VELİ SİPARİŞ İZOLASYONU (SALT OKUNUR)
+    // =========================================================================
+
+    // turnstile_logs — İstemci yazması tamamen yasak (yalnızca Faz 5.4 turnike servisi / Admin SDK); kurum geneli okuma yalnızca yetkili rollere açıktır
+    match /turnstile_logs/{logId} {
+      allow get, list: if isHqAdmin() || (
+        (request.auth != null) && (
+          (resource.data.userId != null && resource.data.userId == request.auth.uid) ||
+          (resource.data.userId != null && isVerifiedParentOf(resource.data.userId)) ||
+          (resource.data.orgId != null && hasOrgRole(resource.data.orgId, ['turnstile_desk', 'institution_admin', 'library_admin']))
+        )
+      );
+      allow create: if isHqAdmin() || (
+        (request.auth != null) &&
+        request.resource.data.orgId is string &&
+        hasOrgRole(request.resource.data.orgId, ['turnstile_desk', 'institution_admin', 'library_admin'])
+      );
+      allow update, delete: if false;
+    }
+
+    // store_orders — Veli, alıcı öğrenci veya satıcı mağaza salt okunur izler; tüm oluşturma/güncelleme Cloud Functions Admin SDK üzerinden yapılır
+    match /store_orders/{orderId} {
+      allow get, list: if isHqAdmin() || (
+        (request.auth != null) && (
+          resource.data.buyerUserId == request.auth.uid ||
+          (resource.data.beneficiaryStudentId != null && resource.data.beneficiaryStudentId == request.auth.uid) ||
+          (resource.data.beneficiaryStudentId != null && isVerifiedParentOf(resource.data.beneficiaryStudentId)) ||
+          (resource.data.sellerOrgId != null && hasOrgRole(resource.data.sellerOrgId, ['store_admin', 'institution_admin']))
+        )
+      );
+      allow create: if (request.auth != null) &&
+        request.resource.data.buyerUserId == request.auth.uid &&
+        request.resource.data.commissionAmount == 0 &&
+        request.resource.data.paymentStatus in ['pay_on_delivery', 'pay_at_store'] &&
+        request.resource.data.status == 'pending';
+      allow update: if isHqAdmin() || (
+        (request.auth != null) && (
+          (resource.data.sellerOrgId is string && hasOrgRole(resource.data.sellerOrgId, ['store_admin', 'institution_admin'])) ||
+          (
+            resource.data.buyerUserId == request.auth.uid &&
+            resource.data.status in ['pending', 'confirmed'] &&
+            request.resource.data.status == 'cancelled' &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        )
+      );
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // 12. FAZ 4.1: YAPAY ZEKÂ & RBAC RAG YÖNETİMİ (ZERO-TRUST SUNUCU YAZMALI)
+    // =========================================================================
+
+    // ai_knowledge_index — Yalnızca SuperAdmin okuyabilir; tüm yazmalar Admin SDK / RAG işçisine aittir
+    match /ai_knowledge_index/{chunkId} {
+      allow get, list: if isSuperAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // ai_chats & ai_chats/{chatId}/messages — HQ/SuperAdmin tüm kullanım defterini okur; kullanıcı kendi sohbetini ve aktif koç hedef öğrencisinin sohbetini okur; istemci yazması kapalı
+    match /ai_chats/{chatId} {
+      allow get, list: if isHqAdmin() || (
+        (request.auth != null) && (
+          resource.data.userId == request.auth.uid ||
+          (resource.data.targetStudentId != null && isActiveCoachOf(resource.data.targetStudentId))
+        )
+      );
+      allow create: if (request.auth != null) && request.resource.data.userId == request.auth.uid;
+      allow update: if (request.auth != null) && resource.data.userId == request.auth.uid &&
+        request.resource.data.userId == resource.data.userId &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['messageCount', 'lastMessageAt', 'lastCoachViewedCount', 'title', 'updatedAt']);
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow get, list: if isHqAdmin() || (
+          (request.auth != null) &&
+          exists(/databases/$(database)/documents/ai_chats/$(chatId)) &&
+          (
+            get(/databases/$(database)/documents/ai_chats/$(chatId)).data.userId == request.auth.uid ||
+            (
+              get(/databases/$(database)/documents/ai_chats/$(chatId)).data.targetStudentId != null &&
+              isActiveCoachOf(get(/databases/$(database)/documents/ai_chats/$(chatId)).data.targetStudentId)
+            )
+          )
+        );
+        allow create: if (request.auth != null) &&
+          exists(/databases/$(database)/documents/ai_chats/$(chatId)) &&
+          get(/databases/$(database)/documents/ai_chats/$(chatId)).data.userId == request.auth.uid;
+        allow update, delete: if false;
+      }
+    }
+
+    // question_vault — Öğrenci kendi soru kasasını okur & tekrar durumunu/notunu günceller; atanan özel ders öğretmeni okur & tutorNotes/status günceller; aktif koç & HQ salt okunur; oluşturma yalnızca Cloud Functions (Admin SDK)
+    match /question_vault/{itemId} {
+      allow get: if (
+        isHqAdmin() ||
+        ((request.auth != null) && resource.data.studentId == request.auth.uid) ||
+        ((request.auth != null) && resource.data.assignedTutorId == request.auth.uid) ||
+        ((request.auth != null) && resource.data.studentId != null && isActiveCoachOf(resource.data.studentId)) ||
+        ((request.auth != null) && resource.data.studentId != null && isActivePrivateTutorOf(resource.data.studentId))
+      );
+      allow list: if isHqAdmin() || (
+        (request.auth != null) && (
+          resource.data.studentId == request.auth.uid ||
+          resource.data.assignedTutorId == request.auth.uid ||
+          (resource.data.studentId != null && isActiveCoachOf(resource.data.studentId)) ||
+          (resource.data.studentId != null && isActivePrivateTutorOf(resource.data.studentId))
+        )
+      );
+      allow create: if (request.auth != null) &&
+        request.resource.data.studentId == request.auth.uid &&
+        request.resource.data.id == itemId;
+      allow update: if (
+        (
+          (request.auth != null) &&
+          resource.data.studentId == request.auth.uid &&
+          request.resource.data.id == resource.data.id &&
+          request.resource.data.studentId == resource.data.studentId &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'questionText', 'updatedAt']) &&
+          request.resource.data.status in ['needs_review', 'practiced', 'mastered', 'archived'] &&
+          (request.resource.data.questionText == null || (request.resource.data.questionText is string && request.resource.data.questionText.size() <= 4000)) &&
+          request.resource.data.updatedAt is timestamp
+        ) || (
+          (request.auth != null) &&
+          resource.data.assignedTutorId == request.auth.uid &&
+          request.resource.data.id == resource.data.id &&
+          request.resource.data.studentId == resource.data.studentId &&
+          request.resource.data.assignedTutorId == resource.data.assignedTutorId &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['tutorNotes', 'status', 'updatedAt']) &&
+          request.resource.data.status in ['needs_review', 'practiced', 'mastered', 'archived', 'tutor_answered'] &&
+          (request.resource.data.tutorNotes == null || (request.resource.data.tutorNotes is string && request.resource.data.tutorNotes.size() <= 4000)) &&
+          request.resource.data.updatedAt is timestamp
+        )
+      );
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // 13. FAZ 5.1: KURUMSAL ŞUBELER, SINIFLAR VE GERİ BİLDİRİMLER
+    // =========================================================================
+
+    match /organization_branches/{branchId} {
+      allow get, list: if isHqAdmin() || (
+        (request.auth != null) &&
+        resource.data.orgId is string &&
+        hasActiveMembership(resource.data.orgId)
+      );
+      allow create, update: if (
+        isHqAdmin() ||
+        (
+          request.resource.data.orgId is string &&
+          hasOrgRole(request.resource.data.orgId, ['institution_admin']) &&
+          request.resource.data.name is string &&
+          request.resource.data.name.size() >= 1 &&
+          request.resource.data.name.size() <= 160
+        )
+      );
+      allow delete: if false;
+    }
+
+    match /organization_classes/{classId} {
+      allow get, list: if isHqAdmin() || (
+        (request.auth != null) &&
+        resource.data.orgId is string &&
+        hasActiveMembership(resource.data.orgId)
+      );
+      allow create, update: if (
+        isHqAdmin() ||
+        (
+          request.resource.data.orgId is string &&
+          hasOrgRole(request.resource.data.orgId, ['institution_admin']) &&
+          request.resource.data.name is string &&
+          request.resource.data.name.size() >= 1 &&
+          request.resource.data.name.size() <= 120
+        )
+      );
+      allow delete: if false;
+    }
+
+    match /organization_feedbacks/{feedbackId} {
+      allow get, list: if isHqAdmin() || (
+        (request.auth != null) &&
+        resource.data.orgId is string &&
+        hasOrgRole(resource.data.orgId, ['institution_admin'])
+      );
+      allow create: if (
+        isHqAdmin() ||
+        (
+          (request.auth != null) &&
+          request.resource.data.orgId is string &&
+          hasActiveMembership(request.resource.data.orgId) &&
+          request.resource.data.submittedByUserId == request.auth.uid
+        )
+      );
+      allow update: if (
+        isHqAdmin() ||
+        (
+          resource.data.orgId is string &&
+          hasOrgRole(resource.data.orgId, ['institution_admin']) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        )
+      );
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // 14. FAZ 5.2: ONLİNE EĞİTİMLER (courses, lessons, course_enrollments)
+    // =========================================================================
+
+
+
+
+
+    match /courses/{courseId} {
+  function isCourseInstructor(courseId) {
+        return (request.auth != null) &&
+          exists(/databases/$(database)/documents/courses/$(courseId)) &&
+          get(/databases/$(database)/documents/courses/$(courseId)).data.instructorId == request.auth.uid;
+      }
+
+  function isCourseOrgAdmin(courseId) {
+        return (request.auth != null) &&
+          exists(/databases/$(database)/documents/courses/$(courseId)) &&
+          get(/databases/$(database)/documents/courses/$(courseId)).data.orgId is string &&
+          hasOrgRole(get(/databases/$(database)/documents/courses/$(courseId)).data.orgId, ['institution_admin']);
+      }
+
+  function isValidCourseDoc(data) {
+        return data.keys().hasOnly([
+          'id',
+          'orgId',
+          'contextType',
+          'instructorId',
+          'title',
+          'description',
+          'thumbnailUrl',
+          'levelId',
+          'subjectId',
+          'courseType',
+          'price',
+          'totalLessons',
+          'totalDurationMinutes',
+          'status',
+          'isDeleted',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        (data.orgId == null || (data.orgId is string && data.orgId.size() > 0 && data.orgId.size() <= 160)) &&
+        data.contextType in ['independent', 'organization'] &&
+        (data.instructorId is string && data.instructorId.size() > 0 && data.instructorId.size() <= 160) &&
+        data.title is string &&
+        data.title.size() >= 2 &&
+        data.title.size() <= 200 &&
+        (data.description == null || (data.description is string && data.description.size() <= 5000)) &&
+        (data.thumbnailUrl == null || (data.thumbnailUrl is string && data.thumbnailUrl.size() <= 1024 && data.thumbnailUrl.matches('^https://.*'))) &&
+        (data.levelId == null || (data.levelId is string && data.levelId.size() > 0 && data.levelId.size() <= 160)) &&
+        (data.subjectId == null || (data.subjectId is string && data.subjectId.size() > 0 && data.subjectId.size() <= 160)) &&
+        data.courseType in ['recorded', 'live', 'hybrid'] &&
+        data.price is number &&
+        data.price >= 0 &&
+        data.totalLessons is number &&
+        data.totalLessons >= 0 &&
+        data.totalDurationMinutes is number &&
+        data.totalDurationMinutes >= 0 &&
+        data.status in ['draft', 'published', 'archived'] &&
+        data.isDeleted is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+      }
+
+      allow get, list: if isHqAdmin() || (
+        (request.auth != null) && (
+          (resource.data.isDeleted == false && resource.data.status == 'published') ||
+          resource.data.instructorId == request.auth.uid ||
+          (resource.data.orgId != null && hasActiveMembership(resource.data.orgId))
+        )
+      );
+      allow create: if isValidCourseDoc(request.resource.data) &&
+        request.resource.data.isDeleted == false && (
+          isHqAdmin() || (
+            (request.auth != null) &&
+            request.resource.data.instructorId == request.auth.uid && (
+              (request.resource.data.contextType == 'independent' && request.resource.data.orgId == null) ||
+              (request.resource.data.contextType == 'organization' && request.resource.data.orgId is string && hasActiveMembership(request.resource.data.orgId))
+            )
+          )
+        );
+      allow update: if request.resource.data.instructorId == resource.data.instructorId &&
+        isValidCourseDoc(request.resource.data) && (
+          isHqAdmin() ||
+          ((request.auth != null) && resource.data.instructorId == request.auth.uid) ||
+          (resource.data.orgId is string && hasOrgRole(resource.data.orgId, ['institution_admin']))
+        );
+      allow delete: if false;
+
+      match /lessons/{lessonId} {
+  function isValidCourseLessonDoc(data, courseId) {
+        return data.keys().hasOnly([
+          'id',
+          'courseId',
+          'title',
+          'description',
+          'videoUrl',
+          'liveMeetingUrl',
+          'attachments',
+          'durationSeconds',
+          'sortOrder',
+          'isFreePreview',
+          'updatedAt'
+        ]) &&
+        data.courseId == courseId &&
+        data.title is string &&
+        data.title.size() >= 2 &&
+        data.title.size() <= 200 &&
+        (data.description == null || (data.description is string && data.description.size() <= 3000)) &&
+        (data.videoUrl == null || (data.videoUrl is string && data.videoUrl.size() <= 1024 && data.videoUrl.matches('^https://.*'))) &&
+        (data.liveMeetingUrl == null || (data.liveMeetingUrl is string && data.liveMeetingUrl.size() <= 1024 && data.liveMeetingUrl.matches('^https://.*'))) &&
+        data.attachments is list &&
+        data.attachments.size() <= 20 &&
+        data.durationSeconds is number &&
+        data.durationSeconds >= 0 &&
+        data.durationSeconds <= 86400 &&
+        data.sortOrder is number &&
+        data.isFreePreview is bool &&
+        data.updatedAt is timestamp;
+      }
+
+        allow get, list: if (
+          isHqAdmin() ||
+          isCourseInstructor(courseId) ||
+          isCourseOrgAdmin(courseId) ||
+          ((request.auth != null) && resource.data.isFreePreview == true) ||
+          (
+            (request.auth != null) &&
+            exists(/databases/$(database)/documents/course_enrollments/$(courseId + '_' + request.auth.uid)) &&
+            (
+              !('status' in get(/databases/$(database)/documents/course_enrollments/$(courseId + '_' + request.auth.uid)).data) ||
+              get(/databases/$(database)/documents/course_enrollments/$(courseId + '_' + request.auth.uid)).data.status == 'active'
+            )
+          )
+        );
+        allow create, update: if isValidCourseLessonDoc(request.resource.data, courseId) && (
+            isHqAdmin() ||
+            isCourseInstructor(courseId) ||
+            isCourseOrgAdmin(courseId)
+          );
+        allow delete: if (
+            isHqAdmin() ||
+            isCourseInstructor(courseId) ||
+            isCourseOrgAdmin(courseId)
+          );
+      }
+    }
+
+    // course_enrollments ({courseId}_{studentId}) — İstemci yazması tamamen yasak (Cloud Functions Admin SDK zorunlu)
+    match /course_enrollments/{enrollmentId} {
+  function isCourseInstructor(courseId) {
+        return (request.auth != null) &&
+          exists(/databases/$(database)/documents/courses/$(courseId)) &&
+          get(/databases/$(database)/documents/courses/$(courseId)).data.instructorId == request.auth.uid;
+      }
+
+      allow get, list: if isHqAdmin() || (
+        (request.auth != null) && (
+          resource.data.studentId == request.auth.uid ||
+          isVerifiedParentOf(resource.data.studentId) ||
+          isCourseInstructor(resource.data.courseId) ||
+          (resource.data.orgId != null && hasOrgRole(resource.data.orgId, ['institution_admin']))
+        )
+      );
+      allow create: if isHqAdmin() || (
+        (request.auth != null) &&
+        request.resource.data.studentId == request.auth.uid &&
+        request.resource.data.courseId is string &&
+        enrollmentId == request.resource.data.courseId + '_' + request.auth.uid &&
+        request.resource.data.enrollmentStatus in ['active', 'pending_instructor_approval'] &&
+        request.resource.data.paymentStatus in ['free', 'pay_to_instructor', 'org_sponsored']
+      );
+      allow update: if isHqAdmin() || (
+        (request.auth != null) && (
+          isCourseInstructor(resource.data.courseId) ||
+          (resource.data.orgId != null && hasOrgRole(resource.data.orgId, ['institution_admin'])) ||
+          (
+            resource.data.studentId == request.auth.uid &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['completedLessonIds', 'progressPercent', 'isCompleted', 'completedAt', 'updatedAt'])
+          )
+        )
+      );
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // 20. FAZ 5.3: KÜTÜPHANE SALON / MASA, REZERVASYONLAR VE ÖDÜNÇ KİTAP
+    // =========================================================================
+
+
+
+    // library_seats (Oturumlu herkes aktif masaları okuyabilir; yalnızca library_admin veya HQ oluşturup güncelleyebilir; delete: false)
+    match /library_seats/{seatId} {
+  function isValidLibrarySeatDoc(data) {
+        return data.keys().hasOnly([
+          'id',
+          'orgId',
+          'branchId',
+          'city',
+          'district',
+          'zoneName',
+          'seatCode',
+          'features',
+          'hourlyPrice',
+          'dailyPrice',
+          'currentStatus',
+          'isActive',
+          'updatedAt'
+        ]) &&
+        (data.orgId is string && data.orgId.size() > 0 && data.orgId.size() <= 160) &&
+        (data.branchId == null || (data.branchId is string && data.branchId.size() > 0 && data.branchId.size() <= 160)) &&
+        data.city is string &&
+        data.city.size() >= 2 &&
+        data.city.size() <= 64 &&
+        (data.district == null || (data.district is string && data.district.size() <= 64)) &&
+        data.zoneName is string &&
+        data.zoneName.size() >= 1 &&
+        data.zoneName.size() <= 64 &&
+        data.seatCode is string &&
+        data.seatCode.size() >= 1 &&
+        data.seatCode.size() <= 32 &&
+        data.features is list &&
+        data.features.size() <= 20 &&
+        data.hourlyPrice is number &&
+        data.hourlyPrice >= 0 &&
+        data.hourlyPrice <= 50000 &&
+        data.dailyPrice is number &&
+        data.dailyPrice >= 0 &&
+        data.dailyPrice <= 50000 &&
+        data.currentStatus in ['available', 'occupied', 'maintenance'] &&
+        data.isActive is bool &&
+        data.updatedAt is timestamp;
+      }
+
+      allow get, list: if (
+        isHqAdmin() || (
+          (request.auth != null) && (
+            resource.data.isActive == true ||
+            hasOrgRole(resource.data.orgId, ['library_admin', 'turnstile_desk'])
+          )
+        )
+      );
+      allow create: if isValidLibrarySeatDoc(request.resource.data) && (
+          isHqAdmin() ||
+          hasOrgRole(request.resource.data.orgId, ['library_admin'])
+        );
+      allow update: if request.resource.data.orgId == resource.data.orgId && (
+          (isValidLibrarySeatDoc(request.resource.data) && (isHqAdmin() || hasOrgRole(resource.data.orgId, ['library_admin']))) ||
+          (
+            hasOrgRole(resource.data.orgId, ['library_admin', 'turnstile_desk']) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['currentStatus', 'updatedAt']) &&
+            request.resource.data.currentStatus in ['available', 'occupied', 'maintenance']
+          )
+        );
+      allow delete: if false;
+    }
+
+    // library_reservations (Zero-Trust: İstemci create/update/delete tamamen kapalı; tüm rezervasyon yazmaları Cloud Functions Admin SDK üzerinden yapılır; qrToken & studentId başka öğrencilere kapalı)
+    match /library_reservations/{reservationId} {
+      allow get, list: if isHqAdmin() || (
+        (request.auth != null) && (
+          resource.data.studentId == request.auth.uid ||
+          isVerifiedParentOf(resource.data.studentId) ||
+          hasOrgRole(resource.data.orgId, ['library_admin', 'turnstile_desk'])
+        )
+      );
+      allow create: if isHqAdmin() || (
+        (request.auth != null) &&
+        request.resource.data.paymentStatus in ['free', 'pay_at_venue'] &&
+        (
+          request.resource.data.studentId == request.auth.uid ||
+          (request.resource.data.orgId is string && hasOrgRole(request.resource.data.orgId, ['library_admin', 'turnstile_desk']))
+        )
+      );
+      allow update: if isHqAdmin() || (
+        (request.auth != null) && (
+          (resource.data.orgId is string && hasOrgRole(resource.data.orgId, ['library_admin', 'turnstile_desk'])) ||
+          (
+            resource.data.studentId == request.auth.uid &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+            request.resource.data.status == 'cancelled'
+          )
+        )
+      );
+      allow delete: if false;
+    }
+
+    // library_borrows (Kütüphane ödünç kitap takibi; library_admin kendi orgId'si için yönetir, öğrenci/veli kendi kayıtlarını salt okunur görür)
+    match /library_borrows/{borrowId} {
+  function isValidLibraryBorrowDoc(data) {
+        return data.keys().hasOnly([
+          'id',
+          'orgId',
+          'resourceId',
+          'barcode',
+          'studentId',
+          'issuedByUserId',
+          'borrowedAt',
+          'dueDate',
+          'returnedAt',
+          'lateFeeAmount',
+          'status',
+          'updatedAt'
+        ]) &&
+        (data.orgId is string && data.orgId.size() > 0 && data.orgId.size() <= 160) &&
+        (data.resourceId is string && data.resourceId.size() > 0 && data.resourceId.size() <= 160) &&
+        data.barcode is string &&
+        data.barcode.size() >= 1 &&
+        data.barcode.size() <= 64 &&
+        (data.studentId is string && data.studentId.size() > 0 && data.studentId.size() <= 160) &&
+        (data.issuedByUserId is string && data.issuedByUserId.size() > 0 && data.issuedByUserId.size() <= 160) &&
+        data.borrowedAt is timestamp &&
+        data.dueDate is string &&
+        data.dueDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        (data.returnedAt == null || data.returnedAt is timestamp) &&
+        data.lateFeeAmount is number &&
+        data.lateFeeAmount >= 0 &&
+        data.lateFeeAmount <= 50000 &&
+        data.status in ['borrowed', 'returned', 'overdue', 'lost'] &&
+        data.updatedAt is timestamp;
+      }
+
+      allow get, list: if (
+        isHqAdmin() || (
+          (request.auth != null) && (
+            resource.data.studentId == request.auth.uid ||
+            isVerifiedParentOf(resource.data.studentId) ||
+            hasOrgRole(resource.data.orgId, ['library_admin'])
+          )
+        )
+      );
+      allow create: if isValidLibraryBorrowDoc(request.resource.data) && (
+          isHqAdmin() ||
+          hasOrgRole(request.resource.data.orgId, ['library_admin'])
+        );
+      allow update: if request.resource.data.orgId == resource.data.orgId &&
+        isValidLibraryBorrowDoc(request.resource.data) && (
+          isHqAdmin() ||
+          hasOrgRole(resource.data.orgId, ['library_admin'])
+        );
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // 21. FAZ 5.5: YAYINCI (publisher_questions, publisher_drafts) & MAĞAZA (store_products, order_returns)
+    // =========================================================================
+
+
+
+
+    match /publisher_questions/{questionId} {
+  function isValidPublisherQuestionDoc(data) {
+        return data.keys().hasOnly([
+          'id',
+          'publisherOrgId',
+          'authorUserId',
+          'draftId',
+          'levelId',
+          'subjectId',
+          'topicId',
+          'difficulty',
+          'questionText',
+          'questionImageUrl',
+          'options',
+          'correctAnswer',
+          'solutionText',
+          'solutionVideoUrl',
+          'royaltyAmount',
+          'reviewStatus',
+          'reviewedBy',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        (data.publisherOrgId is string && data.publisherOrgId.size() > 0 && data.publisherOrgId.size() <= 160) &&
+        (data.authorUserId is string && data.authorUserId.size() > 0 && data.authorUserId.size() <= 160) &&
+        (data.draftId == null || (data.draftId is string && data.draftId.size() > 0 && data.draftId.size() <= 160)) &&
+        (data.levelId is string && data.levelId.size() > 0 && data.levelId.size() <= 160) &&
+        (data.subjectId is string && data.subjectId.size() > 0 && data.subjectId.size() <= 160) &&
+        (data.topicId is string && data.topicId.size() > 0 && data.topicId.size() <= 160) &&
+        data.difficulty in ['easy', 'medium', 'hard'] &&
+        (data.questionText == null || (data.questionText is string && data.questionText.size() <= 4000)) &&
+        (data.questionImageUrl == null || (data.questionImageUrl is string && data.questionImageUrl.size() <= 1024)) &&
+        data.options is list &&
+        data.options.size() >= 2 &&
+        data.options.size() <= 6 &&
+        data.correctAnswer in ['A', 'B', 'C', 'D', 'E'] &&
+        (data.solutionText == null || (data.solutionText is string && data.solutionText.size() <= 4000)) &&
+        (data.solutionVideoUrl == null || (data.solutionVideoUrl is string && data.solutionVideoUrl.size() <= 1024)) &&
+        data.royaltyAmount is number &&
+        data.royaltyAmount >= 0 &&
+        data.royaltyAmount <= 50000 &&
+        data.reviewStatus in ['draft', 'pending_review', 'approved', 'rejected'] &&
+        (data.reviewedBy == null || (data.reviewedBy is string && data.reviewedBy.size() > 0 && data.reviewedBy.size() <= 160)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+      }
+
+      allow get, list: if isHqAdmin() || (
+        (request.auth != null) &&
+        resource.data.publisherOrgId is string &&
+        hasOrgRole(resource.data.publisherOrgId, ['publisher'])
+      );
+      allow create: if request.resource.data.id == questionId &&
+        isValidPublisherQuestionDoc(request.resource.data) && (
+          isHqAdmin() ||
+          (request.resource.data.authorUserId == request.auth.uid && hasOrgRole(request.resource.data.publisherOrgId, ['publisher']))
+        );
+      allow update: if request.resource.data.id == resource.data.id &&
+        request.resource.data.publisherOrgId == resource.data.publisherOrgId &&
+        isValidPublisherQuestionDoc(request.resource.data) && (
+          isHqAdmin() ||
+          hasOrgRole(resource.data.publisherOrgId, ['publisher'])
+        );
+      allow delete: if false;
+    }
+
+    match /publisher_drafts/{draftId} {
+  function isValidPublisherDraftDoc(data) {
+        return data.keys().hasOnly([
+          'id',
+          'publisherOrgId',
+          'title',
+          'draftType',
+          'levelId',
+          'subjectId',
+          'questionIds',
+          'targetResourceId',
+          'status',
+          'createdBy',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        (data.publisherOrgId is string && data.publisherOrgId.size() > 0 && data.publisherOrgId.size() <= 160) &&
+        data.title is string &&
+        data.title.size() >= 2 &&
+        data.title.size() <= 200 &&
+        data.draftType in ['question_bank', 'topic_book', 'mock_exam'] &&
+        (data.levelId == null || (data.levelId is string && data.levelId.size() > 0 && data.levelId.size() <= 160)) &&
+        (data.subjectId == null || (data.subjectId is string && data.subjectId.size() > 0 && data.subjectId.size() <= 160)) &&
+        data.questionIds is list &&
+        data.questionIds.size() <= 500 &&
+        (data.targetResourceId == null || (data.targetResourceId is string && data.targetResourceId.size() > 0 && data.targetResourceId.size() <= 160)) &&
+        data.status in ['draft', 'in_review', 'submitted_to_catalog', 'published'] &&
+        (data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 160) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+      }
+
+      allow get, list: if isHqAdmin() || (
+        (request.auth != null) &&
+        resource.data.publisherOrgId is string &&
+        hasOrgRole(resource.data.publisherOrgId, ['publisher'])
+      );
+      allow create: if request.resource.data.id == draftId &&
+        isValidPublisherDraftDoc(request.resource.data) && (
+          isHqAdmin() ||
+          (request.resource.data.createdBy == request.auth.uid && hasOrgRole(request.resource.data.publisherOrgId, ['publisher']))
+        );
+      allow update: if request.resource.data.id == resource.data.id &&
+        request.resource.data.publisherOrgId == resource.data.publisherOrgId &&
+        isValidPublisherDraftDoc(request.resource.data) && (
+          isHqAdmin() ||
+          hasOrgRole(resource.data.publisherOrgId, ['publisher'])
+        );
+      allow delete: if false;
+    }
+
+    match /store_products/{productId} {
+  function isValidStoreProductDoc(data) {
+        return data.keys().hasOnly([
+          'id',
+          'sellerOrgId',
+          'sellerCity',
+          'sellerDistrict',
+          'shipsNationwide',
+          'resourceId',
+          'title',
+          'description',
+          'category',
+          'sku',
+          'price',
+          'compareAtPrice',
+          'stockQuantity',
+          'criticalStockThreshold',
+          'imageUrls',
+          'isCampaignFeatured',
+          'isActive',
+          'isDeleted',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        (data.sellerOrgId is string && data.sellerOrgId.size() > 0 && data.sellerOrgId.size() <= 160) &&
+        data.sellerCity is string &&
+        data.sellerCity.size() >= 2 &&
+        data.sellerCity.size() <= 64 &&
+        (data.sellerDistrict == null || (data.sellerDistrict is string && data.sellerDistrict.size() <= 64)) &&
+        data.shipsNationwide is bool &&
+        (data.resourceId == null || (data.resourceId is string && data.resourceId.size() > 0 && data.resourceId.size() <= 160)) &&
+        data.title is string &&
+        data.title.size() >= 2 &&
+        data.title.size() <= 200 &&
+        (data.description == null || (data.description is string && data.description.size() <= 4000)) &&
+        data.category in ['book', 'stationery', 'digital_product', 'coaching_package'] &&
+        (data.sku == null || (data.sku is string && data.sku.size() <= 64)) &&
+        data.price is number &&
+        data.price >= 0 &&
+        data.price <= 500000 &&
+        (data.compareAtPrice == null || (data.compareAtPrice is number && data.compareAtPrice >= 0 && data.compareAtPrice <= 500000)) &&
+        data.stockQuantity is number &&
+        data.stockQuantity >= 0 &&
+        data.stockQuantity <= 1000000 &&
+        data.criticalStockThreshold is number &&
+        data.criticalStockThreshold >= 0 &&
+        data.criticalStockThreshold <= 10000 &&
+        data.imageUrls is list &&
+        data.imageUrls.size() <= 8 &&
+        data.isCampaignFeatured is bool &&
+        data.isActive is bool &&
+        data.isDeleted is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+      }
+
+      allow get, list: if isHqAdmin() || (
+        (request.auth != null) && (
+          (resource.data.isDeleted == false && resource.data.isActive == true) ||
+          (resource.data.sellerOrgId is string && hasOrgRole(resource.data.sellerOrgId, ['store_admin']))
+        )
+      );
+      allow create: if request.resource.data.id == productId &&
+        request.resource.data.isDeleted == false &&
+        isValidStoreProductDoc(request.resource.data) && (
+          isHqAdmin() ||
+          hasOrgRole(request.resource.data.sellerOrgId, ['store_admin'])
+        );
+      allow update: if request.resource.data.id == resource.data.id &&
+        request.resource.data.sellerOrgId == resource.data.sellerOrgId && (
+          (isValidStoreProductDoc(request.resource.data) && (isHqAdmin() || hasOrgRole(resource.data.sellerOrgId, ['store_admin']))) ||
+          (
+            (request.auth != null) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stockQuantity', 'updatedAt']) &&
+            request.resource.data.stockQuantity is number &&
+            request.resource.data.stockQuantity >= 0 &&
+            request.resource.data.stockQuantity < resource.data.stockQuantity
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /order_returns/{returnId} {
+      allow get, list: if isHqAdmin() || (
+        (request.auth != null) && (
+          resource.data.buyerUserId == request.auth.uid ||
+          (resource.data.sellerOrgId is string && hasOrgRole(resource.data.sellerOrgId, ['store_admin']))
+        )
+      );
+      allow create: if (request.auth != null) &&
+        request.resource.data.keys().hasAll([
+          'id',
+          'orderId',
+          'buyerUserId',
+          'sellerOrgId',
+          'returnType',
+          'items',
+          'reason',
+          'refundAmount',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        request.resource.data.id == returnId &&
+        request.resource.data.buyerUserId == request.auth.uid &&
+        request.resource.data.status == 'requested' &&
+        request.resource.data.returnType in ['return', 'exchange'] &&
+        request.resource.data.items is list &&
+        request.resource.data.items.size() >= 1 &&
+        request.resource.data.items.size() <= 30 &&
+        request.resource.data.reason is string &&
+        request.resource.data.reason.size() >= 5 &&
+        request.resource.data.reason.size() <= 1000 &&
+        request.resource.data.refundAmount is number &&
+        request.resource.data.refundAmount >= 0 &&
+        (request.resource.data.orderId is string && request.resource.data.orderId.size() > 0 && request.resource.data.orderId.size() <= 160) &&
+        (request.resource.data.sellerOrgId is string && request.resource.data.sellerOrgId.size() > 0 && request.resource.data.sellerOrgId.size() <= 160) &&
+        exists(/databases/$(database)/documents/store_orders/$(request.resource.data.orderId)) &&
+        get(/databases/$(database)/documents/store_orders/$(request.resource.data.orderId)).data.buyerUserId == request.auth.uid &&
+        get(/databases/$(database)/documents/store_orders/$(request.resource.data.orderId)).data.sellerOrgId == request.resource.data.sellerOrgId &&
+        request.resource.data.createdAt is timestamp &&
+        request.resource.data.updatedAt is timestamp;
+      allow update: if (
+        isHqAdmin() || (
+          resource.data.sellerOrgId is string &&
+          hasOrgRole(resource.data.sellerOrgId, ['store_admin']) &&
+          request.resource.data.id == resource.data.id &&
+          request.resource.data.orderId == resource.data.orderId &&
+          request.resource.data.buyerUserId == resource.data.buyerUserId &&
+          request.resource.data.sellerOrgId == resource.data.sellerOrgId &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'refundAmount', 'updatedAt']) &&
+          request.resource.data.status in ['requested', 'approved', 'rejected', 'refunded'] &&
+          request.resource.data.refundAmount is number &&
+          request.resource.data.refundAmount >= 0 &&
+          request.resource.data.updatedAt is timestamp
+        )
+      );
+      allow delete: if false;
+    }
+
+    // abandoned_carts (Terk edilmiş sepetler; kullanıcı kendi sepetini okur/yazar, HQ ve ilgili mağaza yöneticisi okur, fiziksel delete yasak)
+    match /abandoned_carts/{cartId} {
+      allow get, list: if isHqAdmin() || (
+        (request.auth != null) && (
+          resource.data.userId == request.auth.uid ||
+          (resource.data.orgId is string && hasOrgRole(resource.data.orgId, ['store_admin']))
+        )
+      );
+      allow create: if (request.auth != null) &&
+        request.resource.data.id == cartId && (
+          isHqAdmin() || (
+            request.resource.data.userId == request.auth.uid &&
+            request.resource.data.status in ['abandoned', 'recovered', 'expired'] &&
+            request.resource.data.subtotalAmount is number &&
+            request.resource.data.subtotalAmount >= 0 &&
+            request.resource.data.expiresAt is timestamp
+          )
+        );
+      allow update: if (
+        isHqAdmin() || (
+          (request.auth != null) &&
+          resource.data.userId == request.auth.uid &&
+          request.resource.data.id == resource.data.id &&
+          request.resource.data.userId == resource.data.userId &&
+          request.resource.data.status in ['abandoned', 'recovered', 'expired'] &&
+          request.resource.data.expiresAt is timestamp
+        )
+      );
+      allow delete: if false;
+    }
+  }
+}

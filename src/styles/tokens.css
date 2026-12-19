@@ -1,0 +1,146 @@
+/* FILE: src/styles/tokens.css */
+
+/* ============================================================================
+   1. DESIGN TOKENS — VARSAYILAN DARK MODE (:root, [data-theme="dark"])
+   Derin antrasit/lacivert zemin + katmanlı glassmorphism + WCAG AA (4.5:1+)
+   ============================================================================ */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Tipografi Aileleri */
+  --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Zemin ve Yüzeyler */
+  --bg-canvas: #090d16;
+  --bg-surface: #111827;
+  --bg-surface-elevated: #1b2436;
+  --bg-surface-hover: #232f46;
+  --bg-glass: rgba(17, 24, 39, 0.76);
+  --bg-overlay: rgba(5, 8, 15, 0.72);
+  --glass-blur: 16px;
+
+  /* Kenarlıklar */
+  --border-subtle: rgba(148, 163, 184, 0.16);
+  --border-strong: rgba(148, 163, 184, 0.32);
+  --border-glass: rgba(255, 255, 255, 0.11);
+  --border-focus: #14b8a6;
+
+  /* Vurgu Renkleri (Turkuaz Birincil, Mavi İkincil, Amber Sıcak) */
+  --accent-primary: #14b8a6;
+  --accent-primary-hover: #0d9488;
+  --accent-primary-soft: rgba(20, 184, 166, 0.16);
+  --accent-secondary: #3b82f6;
+  --accent-secondary-hover: #2563eb;
+  --accent-secondary-soft: rgba(59, 130, 246, 0.16);
+  --accent-warm: #f59e0b;
+  --accent-warm-soft: rgba(245, 158, 11, 0.16);
+
+  /* Durum Renkleri */
+  --status-success: #22c55e;
+  --status-success-soft: rgba(34, 197, 94, 0.16);
+  --status-warning: #f59e0b;
+  --status-warning-soft: rgba(245, 158, 11, 0.16);
+  --status-danger: #f43f5e;
+  --status-danger-hover: #e11d48;
+  --status-danger-soft: rgba(244, 63, 94, 0.16);
+  --status-info: #38bdf8;
+  --status-info-soft: rgba(56, 189, 248, 0.16);
+
+  /* Metin Hiyerarşisi (WCAG AA >= 4.5:1 kontrast garantili) */
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --text-on-accent: #042f2e;
+  --text-on-danger: #ffffff;
+
+  /* Gölgeler */
+  --shadow-sm: 0 2px 8px rgba(2, 6, 23, 0.38);
+  --shadow-md: 0 10px 28px rgba(2, 6, 23, 0.52);
+  --shadow-glass: 0 16px 40px rgba(2, 6, 23, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+
+  /* Akıcı Tipografi Ölçeği (320px mobilden 4K ekranlara clamp) */
+  --text-xs: clamp(0.74rem, 0.71rem + 0.12vw, 0.8rem);
+  --text-sm: clamp(0.84rem, 0.81rem + 0.15vw, 0.92rem);
+  --text-base: clamp(0.95rem, 0.91rem + 0.18vw, 1.04rem);
+  --text-lg: clamp(1.08rem, 1.02rem + 0.28vw, 1.22rem);
+  --text-xl: clamp(1.25rem, 1.15rem + 0.45vw, 1.48rem);
+  --text-2xl: clamp(1.5rem, 1.35rem + 0.68vw, 1.88rem);
+  --text-3xl: clamp(1.85rem, 1.62rem + 1.05vw, 2.45rem);
+
+  /* Boşluk Ölçeği (--space-1 .. --space-10) */
+  --space-1: clamp(0.25rem, 0.22rem + 0.1vw, 0.32rem);
+  --space-2: clamp(0.5rem, 0.45rem + 0.15vw, 0.62rem);
+  --space-3: clamp(0.75rem, 0.68rem + 0.22vw, 0.9rem);
+  --space-4: clamp(1rem, 0.9rem + 0.32vw, 1.2rem);
+  --space-5: clamp(1.25rem, 1.12rem + 0.42vw, 1.5rem);
+  --space-6: clamp(1.5rem, 1.34rem + 0.55vw, 1.85rem);
+  --space-7: clamp(1.85rem, 1.65rem + 0.7vw, 2.25rem);
+  --space-8: clamp(2.25rem, 2rem + 0.9vw, 2.75rem);
+  --space-9: clamp(2.75rem, 2.4rem + 1.15vw, 3.5rem);
+  --space-10: clamp(3.5rem, 3rem + 1.5vw, 4.5rem);
+
+  /* Köşe Yuvarlaklıkları */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.35rem;
+  --radius-full: 9999px;
+
+  /* Z-Index Katmanları */
+  --z-dropdown: 1000;
+  --z-drawer: 1200;
+  --z-modal: 1300;
+  --z-toast: 1400;
+}
+
+/* ============================================================================
+   2. LIGHT MODE ([data-theme="light"]) — WCAG AA (4.5:1+) KONTRAST UYUMLU
+   ============================================================================ */
+[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-canvas: #f4f6fb;
+  --bg-surface: #ffffff;
+  --bg-surface-elevated: #f8fafc;
+  --bg-surface-hover: #eef2f9;
+  --bg-glass: rgba(255, 255, 255, 0.86);
+  --bg-overlay: rgba(15, 23, 42, 0.48);
+  --glass-blur: 16px;
+
+  --border-subtle: rgba(15, 23, 42, 0.11);
+  --border-strong: rgba(15, 23, 42, 0.24);
+  --border-glass: rgba(15, 23, 42, 0.1);
+  --border-focus: #0f766e;
+
+  --accent-primary: #0f766e;
+  --accent-primary-hover: #115e59;
+  --accent-primary-soft: rgba(15, 118, 110, 0.12);
+  --accent-secondary: #1d4ed8;
+  --accent-secondary-hover: #1e40af;
+  --accent-secondary-soft: rgba(29, 78, 216, 0.11);
+  --accent-warm: #b45309;
+  --accent-warm-soft: rgba(180, 83, 9, 0.12);
+
+  --status-success: #15803d;
+  --status-success-soft: rgba(21, 128, 61, 0.12);
+  --status-warning: #b45309;
+  --status-warning-soft: rgba(180, 83, 9, 0.12);
+  --status-danger: #be123c;
+  --status-danger-hover: #9f1239;
+  --status-danger-soft: rgba(190, 18, 60, 0.12);
+  --status-info: #0369a1;
+  --status-info-soft: rgba(3, 105, 161, 0.12);
+
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #475569;
+  --text-on-accent: #ffffff;
+  --text-on-danger: #ffffff;
+
+  --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 10px 28px rgba(15, 23, 42, 0.09);
+  --shadow-glass: 0 16px 36px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}

@@ -1,0 +1,26 @@
+User-agent: *
+Allow: /
+Allow: /kurumsal-basvuru
+Allow: /kariyer
+Allow: /yasal/
+
+Disallow: /ogrenci/
+Disallow: /koc/
+Disallow: /veli/
+Disallow: /yonetici/
+Disallow: /genel-merkez/
+Disallow: /kurum/
+Disallow: /ozel-ders/
+Disallow: /kutuphane/
+Disallow: /danisma/
+Disallow: /yayinci/
+Disallow: /magaza/
+Disallow: /demo/
+Disallow: /giris
+Disallow: /kayit
+Disallow: /egitimci-kayit
+Disallow: /kayit-tamamla
+Disallow: /dogrulama
+Disallow: /onay-bekleniyor
+
+Sitemap: https://omernasuhakademi.com/sitemap.xml

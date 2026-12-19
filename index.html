@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FocusON Akademi — 8 Panelli Eğitim Koçluğu ve Kurum Ekosistemi</title>
+    <meta
+      name="description"
+      content="Deneme analizinden ON Asistan’a, çalışma kütüphanesinden KVKK onaylı veli şeffaflığına kadar LGS, TYT, AYT ve KPSS için bütünleşik eğitim platformu."
+    />
+    <meta name="theme-color" content="#0f172a" />
+    <meta name="robots" content="index, follow" />
+    <meta property="og:site_name" content="FocusON Akademi" />
+    <meta property="og:locale" content="tr_TR" />
+    <meta
+      property="og:title"
+      content="FocusON Akademi — 8 Panelli Eğitim Koçluğu ve Kurum Ekosistemi"
+    />
+    <meta
+      property="og:description"
+      content="Öğrenciler için temel akademik araçlar %100 ücretsiz. Bireysel koçluk, çok kiracılı kurum yönetimi, çalışma kütüphanesi ve ON Asistan tek çatıda."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="FocusON Akademi — 8 Panelli Eğitim Koçluğu ve Kurum Ekosistemi"
+    />
+    <meta
+      name="twitter:description"
+      content="LGS, TYT, AYT ve KPSS için bütünleşik koçluk, kurum yönetimi, çalışma kütüphanesi ve KVKK onaylı veli şeffaflığı."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..600;1,9..40,400..600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('ui_theme_preference') || 'dark';
+          var resolved =
+            saved === 'system'
+              ? window.matchMedia('(prefers-color-scheme: light)').matches
+                ? 'light'
+                : 'dark'
+              : saved === 'light'
+                ? 'light'
+                : 'dark';
+          document.documentElement.dataset.theme = resolved;
+        } catch (_e) {
+          document.documentElement.dataset.theme = 'dark';
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

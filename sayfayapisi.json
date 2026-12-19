@@ -1,0 +1,3686 @@
+// ============================================================================
+// 1. ÖĞRENCİ PANELİ
+// ============================================================================
+
+// Page Mapping: [Öğrenci Paneli] Özet
+{
+  "category": "Öğrenci Paneli",
+  "route": "/ogrenci/ozet",
+  "section": "Ana Bölüm",
+  "items": [
+    "users",
+    "student_provider_links",
+    "daily_programs",
+    "exam_results",
+    "study_sessions",
+    "announcements",
+    "notifications"
+  ],
+  "directFields": [
+    "users.firstName",
+    "users.city",
+    "users.xp",
+    "users.streakInfo",
+    "users.studentProfile",
+    "users.activeCoachId",
+    "users.activeCourseOrgId",
+    "student_provider_links.accessStatus",
+    "student_provider_links.lockedFeatures",
+    "daily_programs.tasks",
+    "announcements.title"
+  ],
+  "computedValues": [
+    "todayTaskCompletionRate",
+    "weeklyStudyMinutes",
+    "lastExamTotalNet",
+    "unreadNotificationsCount",
+    "activeCoachRemainingDays"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'student' || rbac.roleId == 'demo_user'",
+    "users.status == 'active'"
+  ]
+}
+
+// Page Mapping: [Öğrenci Paneli] Yerel Keşif (Koç, Hoca, Kurum)
+{
+  "category": "Öğrenci Paneli",
+  "route": "/ogrenci/kesif",
+  "section": "Akademik & Eğitim",
+  "items": [
+    "users",
+    "provider_profiles",
+    "organizations",
+    "student_provider_links",
+    "conversations",
+    "conversations__messages"
+  ],
+  "directFields": [
+    "users.city",
+    "users.district",
+    "users.activeCourseOrgId",
+    "users.activeCoachId",
+    "provider_profiles.providerRoles",
+    "provider_profiles.city",
+    "provider_profiles.deliveryModes",
+    "provider_profiles.subjectIds",
+    "provider_profiles.displayMonthlyCoachingFee",
+    "provider_profiles.displayHourlyRate",
+    "provider_profiles.affiliatedOrgIds",
+    "provider_profiles.avgRating",
+    "organizations.name",
+    "organizations.orgType",
+    "organizations.city",
+    "organizations.antiPoachingEnabled",
+    "student_provider_links.accessStatus",
+    "student_provider_links.requestMessage",
+    "conversations.contactMaskingEnabled"
+  ],
+  "computedValues": [
+    "localCoachesCount",
+    "localTutorsCount",
+    "localInstitutionsCount",
+    "isAntiPoachingBlocked"
+  ],
+  "conditionalRules": [
+    "provider_profiles.isDiscoverable == true",
+    "organizations.isDiscoverable == true",
+    "!(organizations.antiPoachingEnabled == true && users.activeCourseOrgId in provider_profiles.affiliatedOrgIds)"
+  ]
+}
+
+// Page Mapping: [Öğrenci Paneli] Randevu Sistemi
+{
+  "category": "Öğrenci Paneli",
+  "route": "/ogrenci/randevular",
+  "section": "Akademik & Eğitim",
+  "items": [
+    "services",
+    "provider_schedules",
+    "appointments",
+    "student_provider_links"
+  ],
+  "directFields": [
+    "services.title",
+    "services.contextType",
+    "services.durationMinutes",
+    "services.basePrice",
+    "provider_schedules.weeklyHours",
+    "appointments.appointmentDate",
+    "appointments.startTime",
+    "appointments.meetingUrl",
+    "appointments.status",
+    "student_provider_links.accessStatus"
+  ],
+  "computedValues": [
+    "availableTimeSlots",
+    "upcomingAppointmentsCount",
+    "cancellationDeadlineRemaining"
+  ],
+  "conditionalRules": [
+    "student_provider_links.accessStatus == 'active'",
+    "appointments.status != 'cancelled'"
+  ]
+}
+
+// Page Mapping: [Öğrenci Paneli] Koçluk Sayfası
+{
+  "category": "Öğrenci Paneli",
+  "route": "/ogrenci/kocluk",
+  "section": "Akademik & Eğitim",
+  "items": [
+    "student_provider_links",
+    "daily_programs",
+    "student_books",
+    "resources_catalog",
+    "monthly_goals",
+    "curriculum_topics"
+  ],
+  "directFields": [
+    "student_provider_links.accessStatus",
+    "student_provider_links.currentPeriodEnd",
+    "student_provider_links.gracePeriodEnd",
+    "student_provider_links.lockedFeatures",
+    "daily_programs.tasks",
+    "daily_programs.providerNotes",
+    "daily_programs.participantProviderIds",
+    "daily_programs.studentNote",
+    "student_books.completedTopicIds",
+    "student_books.solvedCountsByTopic",
+    "monthly_goals.bookGoals",
+    "monthly_goals.topicGoals"
+  ],
+  "computedValues": [
+    "weeklySolvedQuestionTotal",
+    "bookCompletionPercentage",
+    "monthlyGoalProgressPercent",
+    "overdueTasksCount",
+    "isCoachingLocked"
+  ],
+  "conditionalRules": [
+    "daily_programs.isPublished == true",
+    "student_provider_links.accessStatus in ['active', 'grace_period'] || showLockedOverlay(student_provider_links.lockedFeatures)"
+  ]
+}
+
+// Page Mapping: [Öğrenci Paneli] Online Eğitimler
+{
+  "category": "Öğrenci Paneli",
+  "route": "/ogrenci/online-egitimler",
+  "section": "Akademik & Eğitim",
+  "items": [
+    "courses",
+    "courses__lessons",
+    "course_enrollments"
+  ],
+  "directFields": [
+    "courses.title",
+    "courses.contextType",
+    "courses.courseType",
+    "courses.thumbnailUrl",
+    "courses__lessons.title",
+    "courses__lessons.videoUrl",
+    "courses__lessons.liveMeetingUrl",
+    "course_enrollments.completedLessonIds",
+    "course_enrollments.progressPercent"
+  ],
+  "computedValues": [
+    "courseProgressPercent",
+    "remainingDurationMinutes",
+    "nextUnwatchedLessonId"
+  ],
+  "conditionalRules": [
+    "courses.status == 'published'"
+  ]
+}
+
+// Page Mapping: [Öğrenci Paneli] Etkinlikler
+{
+  "category": "Öğrenci Paneli",
+  "route": "/ogrenci/etkinlikler",
+  "section": "Akademik & Eğitim",
+  "items": [
+    "academy_events",
+    "event_registrations",
+    "users"
+  ],
+  "directFields": [
+    "academy_events.title",
+    "academy_events.city",
+    "academy_events.category",
+    "academy_events.startsAt",
+    "academy_events.ticketPrice",
+    "academy_events.meetingUrl",
+    "event_registrations.rsvpStatus",
+    "event_registrations.ticketCode"
+  ],
+  "computedValues": [
+    "remainingCapacity",
+    "isUserRegistered",
+    "daysUntilEvent"
+  ],
+  "conditionalRules": [
+    "academy_events.status == 'published'",
+    "academy_events.isOnline == true || academy_events.city == users.city"
+  ]
+}
+
+// Page Mapping: [Öğrenci Paneli] Masa Rezervasyonu
+{
+  "category": "Öğrenci Paneli",
+  "route": "/ogrenci/masa-rezervasyonu",
+  "section": "Akademik & Eğitim",
+  "items": [
+    "users",
+    "organizations",
+    "library_seats",
+    "library_reservations"
+  ],
+  "directFields": [
+    "users.city",
+    "organizations.name",
+    "organizations.city",
+    "library_seats.city",
+    "library_seats.zoneName",
+    "library_seats.seatCode",
+    "library_seats.features",
+    "library_seats.currentStatus",
+    "library_reservations.reservationDate",
+    "library_reservations.startTime",
+    "library_reservations.endTime",
+    "library_reservations.qrToken"
+  ],
+  "computedValues": [
+    "availableSeatsCount",
+    "reservationTotalPrice",
+    "activeQrCountdown"
+  ],
+  "conditionalRules": [
+    "organizations.orgType == 'library'",
+    "organizations.isDiscoverable == true",
+    "library_seats.city == users.city",
+    "library_seats.isActive == true"
+  ]
+}
+
+// Page Mapping: [Öğrenci Paneli] Denemeler
+{
+  "category": "Öğrenci Paneli",
+  "route": "/ogrenci/denemeler",
+  "section": "Araçlar & Analiz",
+  "items": [
+    "exam_results",
+    "exam_analyses",
+    "resources_catalog",
+    "curriculum_subjects",
+    "curriculum_topics"
+  ],
+  "directFields": [
+    "exam_results.examName",
+    "exam_results.examType",
+    "exam_results.examDate",
+    "exam_results.scores",
+    "exam_results.totalNet",
+    "exam_results.rankPosition",
+    "exam_analyses.errorItems",
+    "exam_analyses.aiSummary"
+  ],
+  "computedValues": [
+    "tytNetTrend",
+    "aytNetTrend",
+    "topWeakTopics",
+    "errorTypeDistribution"
+  ],
+  "conditionalRules": [
+    "rbac.permissions['exams.create'] == true"
+  ]
+}
+
+// Page Mapping: [Öğrenci Paneli] Zaman Yönetimi
+{
+  "category": "Öğrenci Paneli",
+  "route": "/ogrenci/zaman-yonetimi",
+  "section": "Araçlar & Analiz",
+  "items": [
+    "study_sessions",
+    "curriculum_subjects",
+    "curriculum_topics",
+    "users"
+  ],
+  "directFields": [
+    "study_sessions.toolType",
+    "study_sessions.subjectId",
+    "study_sessions.topicId",
+    "study_sessions.durationSeconds",
+    "study_sessions.focusScore",
+    "users.streakInfo"
+  ],
+  "computedValues": [
+    "dailyTotalFocusMinutes",
+    "subjectTimeDistribution",
+    "averageFocusDropMinute",
+    "examMetronomePacePerQuestion"
+  ],
+  "conditionalRules": [
+    "study_sessions.toolType in ['pomodoro', 'stopwatch', 'exam_metronome']"
+  ]
+}
+
+// Page Mapping: [Öğrenci Paneli] Yapay Zeka Asistan & Soru Çözümcü
+{
+  "category": "Öğrenci Paneli",
+  "route": "/ogrenci/yapay-zeka-asistan",
+  "section": "Araçlar & Analiz",
+  "items": [
+    "ai_chats",
+    "ai_chats__messages",
+    "question_vault",
+    "ai_knowledge_index",
+    "subscriptions",
+    "student_provider_links"
+  ],
+  "directFields": [
+    "ai_chats.title",
+    "ai_chats.userRoleId",
+    "ai_chats__messages.content",
+    "ai_chats__messages.retrievedChunkIds",
+    "question_vault.questionImageUrl",
+    "question_vault.learningStyleUsed",
+    "question_vault.aiSolutionText",
+    "question_vault.aiDiagramSvg",
+    "question_vault.aiAudioUrl",
+    "question_vault.assignedTutorId",
+    "question_vault.linkId",
+    "question_vault.status",
+    "subscriptions.aiQuestionQuota",
+    "subscriptions.aiQuestionUsed"
+  ],
+  "computedValues": [
+    "remainingAiQuestionQuota",
+    "flaggedForTutorCount",
+    "cachedSolutionMatchRate"
+  ],
+  "conditionalRules": [
+    "subscriptions.aiQuestionUsed < subscriptions.aiQuestionQuota",
+    "rag.preFilter(studentId == auth.uid || visibilityScope in ['system_shared', 'city_local'])"
+  ]
+}
+
+// Page Mapping: [Öğrenci Paneli] Kişilik Analizleri
+{
+  "category": "Öğrenci Paneli",
+  "route": "/ogrenci/kisilik-analizleri",
+  "section": "Araçlar & Analiz",
+  "items": [
+    "assessment_templates",
+    "assessment_responses"
+  ],
+  "directFields": [
+    "assessment_templates.title",
+    "assessment_templates.category",
+    "assessment_templates.questions",
+    "assessment_responses.answers",
+    "assessment_responses.dimensionScores",
+    "assessment_responses.resultLabel",
+    "assessment_responses.aiInsight"
+  ],
+  "computedValues": [
+    "completedAssessmentsCount",
+    "dominantLearningStyle",
+    "cabaSuitabilityScore"
+  ],
+  "conditionalRules": [
+    "assessment_templates.isActive == true"
+  ]
+}
+
+// Page Mapping: [Öğrenci Paneli] Topluluk
+{
+  "category": "Öğrenci Paneli",
+  "route": "/ogrenci/topluluk",
+  "section": "Araçlar & Analiz",
+  "items": [
+    "community_posts",
+    "community_posts__comments",
+    "users"
+  ],
+  "directFields": [
+    "community_posts.postType",
+    "community_posts.title",
+    "community_posts.body",
+    "community_posts.mediaUrls",
+    "community_posts.likesCount",
+    "community_posts__comments.body"
+  ],
+  "computedValues": [
+    "trendingTags",
+    "userContributionScore"
+  ],
+  "conditionalRules": [
+    "community_posts.moderationStatus == 'approved'"
+  ]
+}
+
+// Page Mapping: [Öğrenci Paneli] Mağaza
+{
+  "category": "Öğrenci Paneli",
+  "route": "/ogrenci/magaza",
+  "section": "Hesap & Finans",
+  "items": [
+    "users",
+    "store_products",
+    "resources_catalog",
+    "store_orders",
+    "abandoned_carts",
+    "coupons",
+    "wallets"
+  ],
+  "directFields": [
+    "users.city",
+    "store_products.title",
+    "store_products.sellerCity",
+    "store_products.shipsNationwide",
+    "store_products.price",
+    "store_products.compareAtPrice",
+    "store_products.stockQuantity",
+    "resources_catalog.topicQuestionCounts",
+    "store_orders.beneficiaryStudentId",
+    "store_orders.autoSyncToStudentBooks",
+    "store_orders.deliveryMethod",
+    "store_orders.orderStatus",
+    "store_orders.cargoTrackingCode"
+  ],
+  "computedValues": [
+    "cartTotalAmount",
+    "appliedCouponDiscount",
+    "coachRecommendedBooksMatch"
+  ],
+  "conditionalRules": [
+    "store_products.isActive == true && store_products.stockQuantity > 0",
+    "store_products.sellerCity == users.city || store_products.shipsNationwide == true"
+  ]
+}
+
+// Page Mapping: [Öğrenci Paneli] Haklarım & Sponsorlu AI Kotası
+{
+  "category": "Öğrenci Paneli",
+  "route": "/ogrenci/abonelikler",
+  "section": "Hesap & Finans",
+  "items": [
+    "subscriptions",
+    "student_provider_links",
+    "wallets",
+    "wallet_transactions"
+  ],
+  "directFields": [
+    "subscriptions.billingType",
+    "subscriptions.planCode",
+    "subscriptions.status",
+    "subscriptions.aiQuestionQuota",
+    "subscriptions.aiQuestionUsed",
+    "student_provider_links.accessStatus",
+    "student_provider_links.currentPeriodEnd",
+    "wallets.bonusBalance"
+  ],
+  "computedValues": [
+    "remainingCoachPeriodDays",
+    "aiQuotaUsagePercent"
+  ],
+  "conditionalRules": [
+    "users.isDemo == false"
+  ]
+}
+
+// Page Mapping: [Öğrenci Paneli] Profilim
+{
+  "category": "Öğrenci Paneli",
+  "route": "/ogrenci/profilim",
+  "section": "Hesap & Finans",
+  "items": [
+    "users",
+    "memberships",
+    "student_provider_links",
+    "family_links",
+    "referrals"
+  ],
+  "directFields": [
+    "users.firstName",
+    "users.lastName",
+    "users.city",
+    "users.district",
+    "users.avatarUrl",
+    "users.phone",
+    "users.studentProfile",
+    "users.activeCourseOrgId",
+    "users.activeCoachId",
+    "users.activeCoachOrgId",
+    "users.referralCode",
+    "family_links.status"
+  ],
+  "computedValues": [
+    "profileCompletionPercent",
+    "totalSuccessfulReferrals",
+    "activeTutorsCount"
+  ],
+  "conditionalRules": [
+    "auth.uid == users.uid"
+  ]
+}
+
+// Page Mapping: [Öğrenci Paneli] Ayarlar
+{
+  "category": "Öğrenci Paneli",
+  "route": "/ogrenci/ayarlar",
+  "section": "Hesap & Finans",
+  "items": [
+    "users",
+    "user_devices",
+    "notifications"
+  ],
+  "directFields": [
+    "users.locale",
+    "users.completedTours",
+    "user_devices.fcmToken",
+    "user_devices.isActive"
+  ],
+  "computedValues": [
+    "activeDevicesCount"
+  ],
+  "conditionalRules": [
+    "auth.uid == users.uid"
+  ]
+}
+
+// ============================================================================
+// 2. KOÇ PANELİ
+// ============================================================================
+
+// Page Mapping: [Koç Paneli] Genel Özet
+{
+  "category": "Koç Paneli",
+  "route": "/koc/ozet",
+  "section": "Ana Bölüm",
+  "items": [
+    "analytics_rollups",
+    "risk_alerts",
+    "appointments",
+    "student_provider_links",
+    "wallets"
+  ],
+  "directFields": [
+    "analytics_rollups.academic",
+    "analytics_rollups.operations",
+    "risk_alerts.title",
+    "risk_alerts.severity",
+    "appointments.startTime",
+    "wallets.cashBalance"
+  ],
+  "computedValues": [
+    "activeStudentsCount",
+    "pendingApprovalRequestsCount",
+    "expiring28dStudentsCount",
+    "todayAppointmentsCount",
+    "openRiskAlertsCount"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'coach'",
+    "analytics_rollups.scopeType == 'coach'"
+  ]
+}
+
+// Page Mapping: [Koç Paneli] Koçluk Talepleri (Bu Koçu Seç)
+{
+  "category": "Koç Paneli",
+  "route": "/koc/talepler",
+  "section": "Ana Bölüm",
+  "items": [
+    "student_provider_links",
+    "users",
+    "wallets",
+    "wallet_transactions",
+    "conversations"
+  ],
+  "directFields": [
+    "student_provider_links.studentId",
+    "student_provider_links.requestMessage",
+    "student_provider_links.accessStatus",
+    "student_provider_links.prepaidTierCode",
+    "student_provider_links.studentSnapshot",
+    "wallets.cashBalance",
+    "conversations.contactMaskingEnabled"
+  ],
+  "computedValues": [
+    "pendingRequestsCount",
+    "requiredWalletBalanceForActivation"
+  ],
+  "conditionalRules": [
+    "student_provider_links.providerId == auth.uid",
+    "student_provider_links.providerRole == 'coach'",
+    "student_provider_links.accessStatus == 'pending_approval'"
+  ]
+}
+
+// Page Mapping: [Koç Paneli] Öğrencilerim
+{
+  "category": "Koç Paneli",
+  "route": "/koc/ogrencilerim",
+  "section": "Ana Bölüm",
+  "items": [
+    "student_provider_links",
+    "users",
+    "risk_alerts",
+    "daily_programs"
+  ],
+  "directFields": [
+    "student_provider_links.studentId",
+    "student_provider_links.contextType",
+    "student_provider_links.orgId",
+    "student_provider_links.accessStatus",
+    "student_provider_links.currentPeriodEnd",
+    "student_provider_links.gracePeriodEnd",
+    "student_provider_links.studentSnapshot",
+    "users.streakInfo",
+    "risk_alerts.severity"
+  ],
+  "computedValues": [
+    "studentLast7DaysCompletion",
+    "remainingDaysIn28dPeriod",
+    "daysSinceLastMeeting",
+    "unreadAiChatCount"
+  ],
+  "conditionalRules": [
+    "student_provider_links.providerId == auth.uid",
+    "student_provider_links.providerRole == 'coach'"
+  ]
+}
+
+// Page Mapping: [Koç Paneli] Öğrenci Genel Özet
+{
+  "category": "Koç Paneli",
+  "route": "/koc/ogrenciler/:studentId/ozet",
+  "section": "Öğrenci Yönetimi",
+  "items": [
+    "student_provider_links",
+    "users",
+    "daily_programs",
+    "exam_results",
+    "study_sessions",
+    "risk_alerts"
+  ],
+  "directFields": [
+    "student_provider_links.accessStatus",
+    "users.studentProfile",
+    "users.xp",
+    "users.streakInfo",
+    "exam_results.totalNet",
+    "risk_alerts.summary"
+  ],
+  "computedValues": [
+    "weeklyComplianceScore",
+    "monthlyNetDelta",
+    "totalStudyHoursThisWeek"
+  ],
+  "conditionalRules": [
+    "student_provider_links.providerId == auth.uid",
+    "student_provider_links.accessStatus in ['active', 'grace_period']"
+  ]
+}
+
+// Page Mapping: [Koç Paneli] Kitap Takibi
+{
+  "category": "Koç Paneli",
+  "route": "/koc/ogrenciler/:studentId/kitap-takibi",
+  "section": "Öğrenci Yönetimi",
+  "items": [
+    "student_provider_links",
+    "student_books",
+    "resources_catalog",
+    "store_products"
+  ],
+  "directFields": [
+    "student_books.resourceId",
+    "student_books.assignedByProviderId",
+    "student_books.completedTopicIds",
+    "student_books.solvedCountsByTopic",
+    "student_books.completionPercentage",
+    "resources_catalog.title",
+    "resources_catalog.topicQuestionCounts"
+  ],
+  "computedValues": [
+    "remainingQuestionsByBook",
+    "estimatedFinishDate"
+  ],
+  "conditionalRules": [
+    "student_provider_links.accessStatus == 'active'",
+    "rbac.permissions['books.assign'] == true"
+  ]
+}
+
+// Page Mapping: [Koç Paneli] Öğrenci Randevuları
+{
+  "category": "Koç Paneli",
+  "route": "/koc/ogrenciler/:studentId/randevular",
+  "section": "Öğrenci Yönetimi",
+  "items": [
+    "appointments",
+    "services",
+    "student_provider_links"
+  ],
+  "directFields": [
+    "appointments.contextType",
+    "appointments.appointmentDate",
+    "appointments.startTime",
+    "appointments.endTime",
+    "appointments.sessionNotes",
+    "appointments.status"
+  ],
+  "computedValues": [
+    "completedSessionsTotal",
+    "noShowRate"
+  ],
+  "conditionalRules": [
+    "appointments.providerId == auth.uid"
+  ]
+}
+
+// Page Mapping: [Koç Paneli] Haftalık Program
+{
+  "category": "Koç Paneli",
+  "route": "/koc/ogrenciler/:studentId/haftalik-program",
+  "section": "Öğrenci Yönetimi",
+  "items": [
+    "student_provider_links",
+    "daily_programs",
+    "curriculum_subjects",
+    "curriculum_topics",
+    "student_books",
+    "system_settings"
+  ],
+  "directFields": [
+    "daily_programs.programDate",
+    "daily_programs.participantProviderIds",
+    "daily_programs.providerNotes",
+    "daily_programs.draftTasks",
+    "daily_programs.tasks",
+    "daily_programs.hasDraft",
+    "daily_programs.isPublished"
+  ],
+  "computedValues": [
+    "weeklyTargetQuestions",
+    "weeklyCompletedQuestions",
+    "subjectLoadBalance"
+  ],
+  "conditionalRules": [
+    "student_provider_links.accessStatus == 'active'",
+    "rbac.permissions['programs.publish'] == true"
+  ]
+}
+
+// Page Mapping: [Koç Paneli] Sınav Sonuçları
+{
+  "category": "Koç Paneli",
+  "route": "/koc/ogrenciler/:studentId/sinav-sonuclari",
+  "section": "Öğrenci Yönetimi",
+  "items": [
+    "student_provider_links",
+    "exam_results",
+    "curriculum_subjects"
+  ],
+  "directFields": [
+    "exam_results.examName",
+    "exam_results.examType",
+    "exam_results.examDate",
+    "exam_results.scores",
+    "exam_results.totalNet",
+    "exam_results.rankPosition",
+    "exam_results.percentile"
+  ],
+  "computedValues": [
+    "subjectNetAverages",
+    "targetNetGap"
+  ],
+  "conditionalRules": [
+    "student_provider_links.providerId == auth.uid",
+    "student_provider_links.accessStatus == 'active'"
+  ]
+}
+
+// Page Mapping: [Koç Paneli] Sınav Analizleri
+{
+  "category": "Koç Paneli",
+  "route": "/koc/ogrenciler/:studentId/sinav-analizleri",
+  "section": "Öğrenci Yönetimi",
+  "items": [
+    "student_provider_links",
+    "exam_analyses",
+    "exam_results",
+    "curriculum_topics"
+  ],
+  "directFields": [
+    "exam_analyses.errorItems",
+    "exam_analyses.aiSummary",
+    "exam_results.examName"
+  ],
+  "computedValues": [
+    "errorCountByTopic",
+    "carelessVsKnowledgeErrorRatio"
+  ],
+  "conditionalRules": [
+    "student_provider_links.providerId == auth.uid",
+    "student_provider_links.accessStatus == 'active'"
+  ]
+}
+
+// Page Mapping: [Koç Paneli] Derin Analiz
+{
+  "category": "Koç Paneli",
+  "route": "/koc/ogrenciler/:studentId/derin-analiz",
+  "section": "Öğrenci Yönetimi",
+  "items": [
+    "student_provider_links",
+    "exam_results",
+    "exam_analyses",
+    "study_sessions",
+    "daily_programs",
+    "ai_knowledge_index"
+  ],
+  "directFields": [
+    "ai_knowledge_index.structuredSummary",
+    "study_sessions.durationSeconds",
+    "exam_results.totalNet"
+  ],
+  "computedValues": [
+    "studyEfficiencyPerNet",
+    "topicMasteryHeatmap",
+    "projectedExamRank"
+  ],
+  "conditionalRules": [
+    "student_provider_links.providerId == auth.uid",
+    "student_provider_links.accessStatus == 'active'"
+  ]
+}
+
+// Page Mapping: [Koç Paneli] Yapay Zeka Sohbetleri
+{
+  "category": "Koç Paneli",
+  "route": "/koc/ogrenciler/:studentId/ai-sohbetleri",
+  "section": "Öğrenci Yönetimi",
+  "items": [
+    "student_provider_links",
+    "ai_chats",
+    "ai_chats__messages",
+    "question_vault"
+  ],
+  "directFields": [
+    "ai_chats.title",
+    "ai_chats.messageCount",
+    "ai_chats.lastCoachViewedCount",
+    "ai_chats__messages.content",
+    "question_vault.questionText",
+    "question_vault.status"
+  ],
+  "computedValues": [
+    "unreadStudentAiMessages",
+    "mostAskedSubjectsInAi"
+  ],
+  "conditionalRules": [
+    "student_provider_links.providerId == auth.uid",
+    "ai_chats.assistantType == 'student_assistant'"
+  ]
+}
+
+// Page Mapping: [Koç Paneli] Öğrenci Profili
+{
+  "category": "Koç Paneli",
+  "route": "/koc/ogrenciler/:studentId/profil",
+  "section": "Öğrenci Yönetimi",
+  "items": [
+    "student_provider_links",
+    "users",
+    "family_links"
+  ],
+  "directFields": [
+    "users.firstName",
+    "users.lastName",
+    "users.city",
+    "users.phone",
+    "users.email",
+    "users.studentProfile",
+    "family_links.parentUserId",
+    "family_links.kvkkConsent"
+  ],
+  "computedValues": [
+    "studentTenureDays"
+  ],
+  "conditionalRules": [
+    "student_provider_links.providerId == auth.uid"
+  ]
+}
+
+// Page Mapping: [Koç Paneli] Kişilik Analizi
+{
+  "category": "Koç Paneli",
+  "route": "/koc/ogrenciler/:studentId/kisilik-analizi",
+  "section": "Öğrenci Yönetimi",
+  "items": [
+    "student_provider_links",
+    "assessment_responses",
+    "assessment_templates"
+  ],
+  "directFields": [
+    "assessment_templates.title",
+    "assessment_responses.dimensionScores",
+    "assessment_responses.resultLabel",
+    "assessment_responses.aiInsight",
+    "assessment_responses.coachEvaluation"
+  ],
+  "computedValues": [
+    "latestAssessmentDate",
+    "psychologicalRiskIndicators"
+  ],
+  "conditionalRules": [
+    "student_provider_links.providerId == auth.uid",
+    "student_provider_links.accessStatus == 'active'"
+  ]
+}
+
+// Page Mapping: [Koç Paneli] Hedefler & Takip
+{
+  "category": "Koç Paneli",
+  "route": "/koc/ogrenciler/:studentId/hedefler",
+  "section": "Öğrenci Yönetimi",
+  "items": [
+    "student_provider_links",
+    "monthly_goals",
+    "users"
+  ],
+  "directFields": [
+    "monthly_goals.monthKey",
+    "monthly_goals.coachNote",
+    "monthly_goals.bookGoals",
+    "monthly_goals.topicGoals",
+    "monthly_goals.questionTarget",
+    "users.studentProfile"
+  ],
+  "computedValues": [
+    "monthlyGoalAchievementRate"
+  ],
+  "conditionalRules": [
+    "student_provider_links.providerId == auth.uid",
+    "student_provider_links.accessStatus == 'active'"
+  ]
+}
+
+// Page Mapping: [Koç Paneli] 28 Günlük Aktivasyon & Kişisel Cari
+{
+  "category": "Koç Paneli",
+  "route": "/koc/ogrenciler/:studentId/cuzdan",
+  "section": "Öğrenci Yönetimi",
+  "items": [
+    "student_provider_links",
+    "wallets",
+    "wallet_transactions",
+    "provider_client_ledgers"
+  ],
+  "directFields": [
+    "student_provider_links.accessStatus",
+    "student_provider_links.prepaidTierCode",
+    "student_provider_links.currentPeriodEnd",
+    "student_provider_links.lastPrepaidDeductionTxId",
+    "wallets.cashBalance",
+    "provider_client_ledgers.agreedAmount",
+    "provider_client_ledgers.paidAmount",
+    "provider_client_ledgers.dueDate",
+    "provider_client_ledgers.status"
+  ],
+  "computedValues": [
+    "remainingDaysIn28dCycle",
+    "clientUnpaidBalance"
+  ],
+  "conditionalRules": [
+    "student_provider_links.providerId == auth.uid"
+  ]
+}
+
+// Page Mapping: [Koç Paneli] Etkinlikler & Kamplar
+{
+  "category": "Koç Paneli",
+  "route": "/koc/etkinlikler",
+  "section": "Koçluk & İşletme",
+  "items": [
+    "academy_events",
+    "event_registrations"
+  ],
+  "directFields": [
+    "academy_events.title",
+    "academy_events.city",
+    "academy_events.startsAt",
+    "academy_events.capacity",
+    "academy_events.registeredCount",
+    "academy_events.ticketPrice",
+    "event_registrations.rsvpStatus"
+  ],
+  "computedValues": [
+    "eventOccupancyPercent",
+    "estimatedEventRevenue"
+  ],
+  "conditionalRules": [
+    "rbac.permissions['events.manage'] == true"
+  ]
+}
+
+// Page Mapping: [Koç Paneli] ON Asistan
+{
+  "category": "Koç Paneli",
+  "route": "/koc/on-asistan",
+  "section": "Koçluk & İşletme",
+  "items": [
+    "ai_chats",
+    "ai_chats__messages",
+    "ai_knowledge_index"
+  ],
+  "directFields": [
+    "ai_chats.targetStudentId",
+    "ai_chats__messages.content",
+    "ai_chats__messages.retrievedChunkIds",
+    "ai_chats__messages.toolCallsSummary",
+    "ai_knowledge_index.structuredSummary"
+  ],
+  "computedValues": [
+    "coachMonthlyAiUsage"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'coach'",
+    "ai_chats.assistantType == 'coach_on_assistant'",
+    "rag.preFilter(auth.uid in allowedUserIds)"
+  ]
+}
+
+// Page Mapping: [Koç Paneli] Randevular & Tekil Takvim
+{
+  "category": "Koç Paneli",
+  "route": "/koc/randevular",
+  "section": "Koçluk & İşletme",
+  "items": [
+    "appointments",
+    "provider_schedules",
+    "services"
+  ],
+  "directFields": [
+    "provider_schedules.contextType",
+    "provider_schedules.weeklyHours",
+    "provider_schedules.blockedDates",
+    "appointments.contextType",
+    "appointments.appointmentDate",
+    "appointments.startTime",
+    "appointments.status"
+  ],
+  "computedValues": [
+    "weeklyBookedHours",
+    "pendingAppointmentRequestsCount"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'coach'",
+    "appointments.providerId == auth.uid"
+  ]
+}
+
+// Page Mapping: [Koç Paneli] Genel Değerlendirme & Raporlar
+{
+  "category": "Koç Paneli",
+  "route": "/koc/genel-degerlendirme",
+  "section": "Koçluk & İşletme",
+  "items": [
+    "periodic_reports",
+    "communication_logs",
+    "student_provider_links"
+  ],
+  "directFields": [
+    "periodic_reports.periodStart",
+    "periodic_reports.periodEnd",
+    "periodic_reports.coachEvaluation",
+    "periodic_reports.aiAnalysisText",
+    "periodic_reports.pdfStoragePath",
+    "periodic_reports.pdfDownloadUrl",
+    "periodic_reports.sentToParentAt"
+  ],
+  "computedValues": [
+    "reportsGeneratedThisWeek",
+    "parentDeliverySuccessRate"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'coach'"
+  ]
+}
+
+// Page Mapping: [Koç Paneli] Profil & Keşif Ayarları
+{
+  "category": "Koç Paneli",
+  "route": "/koc/profil-ayarlari",
+  "section": "Koçluk & İşletme",
+  "items": [
+    "users",
+    "provider_profiles",
+    "provider_schedules",
+    "services"
+  ],
+  "directFields": [
+    "users.firstName",
+    "users.lastName",
+    "users.city",
+    "users.avatarUrl",
+    "provider_profiles.city",
+    "provider_profiles.district",
+    "provider_profiles.deliveryModes",
+    "provider_profiles.displayMonthlyCoachingFee",
+    "provider_profiles.isDiscoverable",
+    "provider_profiles.acceptingNewStudents",
+    "provider_profiles.affiliatedOrgIds",
+    "services.basePrice",
+    "services.cancellationPolicy"
+  ],
+  "computedValues": [
+    "averageFeedbackRating",
+    "capacityUtilizationPercent"
+  ],
+  "conditionalRules": [
+    "auth.uid == users.uid"
+  ]
+}
+
+// Page Mapping: [Koç Paneli] Ön Ödemeli Sistem Cüzdanı & Kişisel Cari Defter
+{
+  "category": "Koç Paneli",
+  "route": "/koc/cuzdan-kazanc",
+  "section": "Koçluk & İşletme",
+  "items": [
+    "wallets",
+    "wallet_transactions",
+    "provider_client_ledgers",
+    "payout_accruals",
+    "referrals"
+  ],
+  "directFields": [
+    "wallets.cashBalance",
+    "wallets.bonusBalance",
+    "wallet_transactions.transactionType",
+    "wallet_transactions.amount",
+    "wallet_transactions.balanceAfter",
+    "provider_client_ledgers.title",
+    "provider_client_ledgers.agreedAmount",
+    "provider_client_ledgers.paidAmount",
+    "provider_client_ledgers.dueDate",
+    "provider_client_ledgers.paymentMethod",
+    "provider_client_ledgers.status",
+    "payout_accruals.netPayableAmount"
+  ],
+  "computedValues": [
+    "monthlySystemPrepaidSpend",
+    "personalLedgerTotalReceivables",
+    "personalLedgerOverdueTotal",
+    "referralBonusEarnings"
+  ],
+  "conditionalRules": [
+    "wallets.ownerUserId == auth.uid",
+    "provider_client_ledgers.providerId == auth.uid"
+  ]
+}
+
+// ============================================================================
+// 3. VELİ PANELİ
+// ============================================================================
+
+// Page Mapping: [Veli Paneli] Genel Bakış
+{
+  "category": "Veli Paneli",
+  "route": "/veli/genel-bakis",
+  "section": "Ana Bölüm",
+  "items": [
+    "family_links",
+    "daily_programs",
+    "exam_results",
+    "turnstile_logs",
+    "notifications"
+  ],
+  "directFields": [
+    "family_links.studentSnapshot",
+    "family_links.permissions",
+    "exam_results.totalNet",
+    "turnstile_logs.entryCategory",
+    "turnstile_logs.direction",
+    "turnstile_logs.occurredAt"
+  ],
+  "computedValues": [
+    "selectedStudentWeeklyCompletion",
+    "lastTurnstileStatus",
+    "upcomingAppointmentSummary"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'parent'",
+    "family_links.status == 'active'"
+  ]
+}
+
+// Page Mapping: [Veli Paneli] Randevular
+{
+  "category": "Veli Paneli",
+  "route": "/veli/randevular",
+  "section": "Akademik & Eğitim",
+  "items": [
+    "appointments",
+    "services",
+    "family_links"
+  ],
+  "directFields": [
+    "appointments.appointmentDate",
+    "appointments.startTime",
+    "appointments.providerRole",
+    "appointments.status",
+    "appointments.isOnline"
+  ],
+  "computedValues": [
+    "nextParentCoachMeetingCountdown"
+  ],
+  "conditionalRules": [
+    "family_links.status == 'active'"
+  ]
+}
+
+// Page Mapping: [Veli Paneli] Çalışma Programları
+{
+  "category": "Veli Paneli",
+  "route": "/veli/calisma-programlari",
+  "section": "Akademik & Eğitim",
+  "items": [
+    "daily_programs",
+    "study_sessions",
+    "family_links"
+  ],
+  "directFields": [
+    "daily_programs.programDate",
+    "daily_programs.tasks",
+    "daily_programs.providerNotes",
+    "study_sessions.durationSeconds"
+  ],
+  "computedValues": [
+    "weeklyProgramAdherenceRate",
+    "dailyAverageStudyMinutes"
+  ],
+  "conditionalRules": [
+    "family_links.permissions.canViewPrograms == true"
+  ]
+}
+
+// Page Mapping: [Veli Paneli] Hedefler ve İlerleme
+{
+  "category": "Veli Paneli",
+  "route": "/veli/hedefler-ilerleme",
+  "section": "Akademik & Eğitim",
+  "items": [
+    "monthly_goals",
+    "student_books",
+    "users",
+    "family_links"
+  ],
+  "directFields": [
+    "monthly_goals.bookGoals",
+    "monthly_goals.topicGoals",
+    "student_books.completionPercentage",
+    "users.studentProfile"
+  ],
+  "computedValues": [
+    "overallBookCompletionAvg",
+    "targetUniversityReadinessIndex"
+  ],
+  "conditionalRules": [
+    "family_links.permissions.canViewPrograms == true"
+  ]
+}
+
+// Page Mapping: [Veli Paneli] Akademik Takvim
+{
+  "category": "Veli Paneli",
+  "route": "/veli/akademik-takvim",
+  "section": "Akademik & Eğitim",
+  "items": [
+    "academic_calendar",
+    "academy_events"
+  ],
+  "directFields": [
+    "academic_calendar.title",
+    "academic_calendar.category",
+    "academic_calendar.startDate",
+    "academic_calendar.endDate"
+  ],
+  "computedValues": [
+    "daysToMainExam"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'parent'"
+  ]
+}
+
+// Page Mapping: [Veli Paneli] Devam & Turnike Geçmişi
+{
+  "category": "Veli Paneli",
+  "route": "/veli/devam-turnike",
+  "section": "Akademik & Eğitim",
+  "items": [
+    "turnstile_logs",
+    "family_links"
+  ],
+  "directFields": [
+    "turnstile_logs.entryCategory",
+    "turnstile_logs.direction",
+    "turnstile_logs.isLate",
+    "turnstile_logs.occurredAt"
+  ],
+  "computedValues": [
+    "monthlyAttendanceRate",
+    "lateArrivalsThisMonth"
+  ],
+  "conditionalRules": [
+    "family_links.permissions.canViewTurnstileLogs == true"
+  ]
+}
+
+// Page Mapping: [Veli Paneli] Deneme Sonuçları
+{
+  "category": "Veli Paneli",
+  "route": "/veli/deneme-sonuclari",
+  "section": "Gelişim & Analiz",
+  "items": [
+    "exam_results",
+    "exam_analyses",
+    "family_links"
+  ],
+  "directFields": [
+    "exam_results.examName",
+    "exam_results.examDate",
+    "exam_results.scores",
+    "exam_results.totalNet",
+    "exam_results.percentile",
+    "exam_analyses.aiSummary"
+  ],
+  "computedValues": [
+    "last5ExamsNetTrend",
+    "strongestAndWeakestSubjects"
+  ],
+  "conditionalRules": [
+    "family_links.permissions.canViewExams == true"
+  ]
+}
+
+// Page Mapping: [Veli Paneli] Kişilik Analizi
+{
+  "category": "Veli Paneli",
+  "route": "/veli/kisilik-analizi",
+  "section": "Gelişim & Analiz",
+  "items": [
+    "assessment_responses",
+    "assessment_templates",
+    "family_links"
+  ],
+  "directFields": [
+    "assessment_templates.title",
+    "assessment_responses.resultLabel",
+    "assessment_responses.aiInsight",
+    "assessment_responses.coachEvaluation"
+  ],
+  "computedValues": [
+    "completedEnvanterCount"
+  ],
+  "conditionalRules": [
+    "family_links.permissions.canViewPsychologyReports == true",
+    "family_links.kvkkConsent.accepted == true"
+  ]
+}
+
+// Page Mapping: [Veli Paneli] Veli Asistanı
+{
+  "category": "Veli Paneli",
+  "route": "/veli/veli-asistani",
+  "section": "Gelişim & Analiz",
+  "items": [
+    "ai_chats",
+    "ai_chats__messages",
+    "ai_knowledge_index",
+    "family_links"
+  ],
+  "directFields": [
+    "ai_chats.targetStudentId",
+    "ai_chats__messages.content",
+    "ai_chats__messages.retrievedChunkIds",
+    "ai_knowledge_index.structuredSummary"
+  ],
+  "computedValues": [
+    "remainingParentAiMessages"
+  ],
+  "conditionalRules": [
+    "family_links.status == 'active'",
+    "ai_chats.assistantType == 'parent_assistant'",
+    "rag.preFilter(studentId in verifiedChildrenIds)"
+  ]
+}
+
+// Page Mapping: [Veli Paneli] Öğrenci Raporları
+{
+  "category": "Veli Paneli",
+  "route": "/veli/ogrenci-raporlari",
+  "section": "Gelişim & Analiz",
+  "items": [
+    "periodic_reports",
+    "family_links"
+  ],
+  "directFields": [
+    "periodic_reports.periodStart",
+    "periodic_reports.periodEnd",
+    "periodic_reports.metricsSnapshot",
+    "periodic_reports.coachEvaluation",
+    "periodic_reports.pdfDownloadUrl"
+  ],
+  "computedValues": [
+    "monthlyAverageCompletionRate"
+  ],
+  "conditionalRules": [
+    "family_links.status == 'active'"
+  ]
+}
+
+// Page Mapping: [Veli Paneli] Aktif Bağlantılar & Koçluk Durumu
+{
+  "category": "Veli Paneli",
+  "route": "/veli/abonelikler",
+  "section": "Kurumsal & Finans",
+  "items": [
+    "student_provider_links",
+    "subscriptions",
+    "family_links"
+  ],
+  "directFields": [
+    "student_provider_links.providerRole",
+    "student_provider_links.accessStatus",
+    "student_provider_links.currentPeriodEnd",
+    "subscriptions.planCode",
+    "subscriptions.aiQuestionQuota"
+  ],
+  "computedValues": [
+    "activeProvidersCount"
+  ],
+  "conditionalRules": [
+    "family_links.status == 'active'"
+  ]
+}
+
+// Page Mapping: [Veli Paneli] Kitap Siparişleri & Ödemeler
+{
+  "category": "Veli Paneli",
+  "route": "/veli/cuzdan-odemeler",
+  "section": "Kurumsal & Finans",
+  "items": [
+    "store_orders",
+    "store_products",
+    "wallets",
+    "wallet_transactions",
+    "family_links"
+  ],
+  "directFields": [
+    "store_orders.orderNumber",
+    "store_orders.beneficiaryStudentId",
+    "store_orders.autoSyncToStudentBooks",
+    "store_orders.totalAmount",
+    "store_orders.paymentStatus",
+    "store_orders.orderStatus",
+    "wallets.cashBalance"
+  ],
+  "computedValues": [
+    "monthlyTotalEducationSpend"
+  ],
+  "conditionalRules": [
+    "family_links.permissions.canManagePayments == true"
+  ]
+}
+
+// Page Mapping: [Veli Paneli] Profil & KVKK Ayarları
+{
+  "category": "Veli Paneli",
+  "route": "/veli/profil-ayarlar",
+  "section": "Kurumsal & Finans",
+  "items": [
+    "users",
+    "family_links",
+    "user_devices"
+  ],
+  "directFields": [
+    "users.firstName",
+    "users.lastName",
+    "users.city",
+    "users.phone",
+    "family_links.kvkkConsent",
+    "user_devices.isActive"
+  ],
+  "computedValues": [
+    "linkedStudentsCount"
+  ],
+  "conditionalRules": [
+    "auth.uid == users.uid"
+  ]
+}
+
+// ============================================================================
+// 4. ÖĞRETMEN (ÖZEL DERS) PANELİ
+// ============================================================================
+
+// Page Mapping: [Öğretmen Paneli] Genel Özet
+{
+  "category": "Öğretmen Paneli",
+  "route": "/ogretmen/ozet",
+  "section": "Ana Bölüm",
+  "items": [
+    "appointments",
+    "question_vault",
+    "student_provider_links",
+    "subscriptions",
+    "provider_client_ledgers"
+  ],
+  "directFields": [
+    "appointments.appointmentDate",
+    "appointments.startTime",
+    "question_vault.status",
+    "subscriptions.activeStudentQuota",
+    "provider_client_ledgers.agreedAmount"
+  ],
+  "computedValues": [
+    "activePrivateStudentsCount",
+    "remainingStudentQuotaSlots",
+    "todayLessonsCount",
+    "pendingTutorQuestionsCount",
+    "monthlyLedgerCollections"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'private_tutor'"
+  ]
+}
+
+// Page Mapping: [Öğretmen Paneli] Ders Takvimi
+{
+  "category": "Öğretmen Paneli",
+  "route": "/ogretmen/ders-takvimi",
+  "section": "Ana Bölüm",
+  "items": [
+    "provider_schedules",
+    "appointments",
+    "services"
+  ],
+  "directFields": [
+    "provider_schedules.contextType",
+    "provider_schedules.weeklyHours",
+    "provider_schedules.blockedDates",
+    "appointments.contextType",
+    "appointments.appointmentDate",
+    "appointments.startTime",
+    "appointments.meetingUrl",
+    "appointments.sessionNotes"
+  ],
+  "computedValues": [
+    "weeklyScheduledLessonHours",
+    "openSlotCount"
+  ],
+  "conditionalRules": [
+    "appointments.providerId == auth.uid",
+    "appointments.providerRole == 'private_tutor'"
+  ]
+}
+
+// Page Mapping: [Öğretmen Paneli] Öğrenci Listesi & Talepler
+{
+  "category": "Öğretmen Paneli",
+  "route": "/ogretmen/ogrenciler",
+  "section": "Ana Bölüm",
+  "items": [
+    "student_provider_links",
+    "users",
+    "question_vault",
+    "subscriptions"
+  ],
+  "directFields": [
+    "student_provider_links.studentSnapshot",
+    "student_provider_links.contextType",
+    "student_provider_links.subjectIds",
+    "student_provider_links.accessStatus",
+    "users.studentProfile",
+    "subscriptions.activeStudentQuota"
+  ],
+  "computedValues": [
+    "studentOpenQuestionsCount",
+    "completedLessonsPerStudent",
+    "quotaUsagePercent"
+  ],
+  "conditionalRules": [
+    "student_provider_links.providerId == auth.uid",
+    "student_provider_links.providerRole == 'private_tutor'"
+  ]
+}
+
+// Page Mapping: [Öğretmen Paneli] Soru Havuzu
+{
+  "category": "Öğretmen Paneli",
+  "route": "/ogretmen/soru-havuzu",
+  "section": "Eğitim & Takip",
+  "items": [
+    "question_vault",
+    "student_provider_links",
+    "curriculum_subjects",
+    "curriculum_topics"
+  ],
+  "directFields": [
+    "question_vault.studentId",
+    "question_vault.linkId",
+    "question_vault.sourceType",
+    "question_vault.questionImageUrl",
+    "question_vault.aiSolutionText",
+    "question_vault.aiDiagramSvg",
+    "question_vault.tutorNotes",
+    "question_vault.status"
+  ],
+  "computedValues": [
+    "flaggedQuestionsByStudent",
+    "mostFrequentWeakTopic"
+  ],
+  "conditionalRules": [
+    "question_vault.assignedTutorId == auth.uid"
+  ]
+}
+
+// Page Mapping: [Öğretmen Paneli] Ödev Takibi
+{
+  "category": "Öğretmen Paneli",
+  "route": "/ogretmen/odev-takibi",
+  "section": "Eğitim & Takip",
+  "items": [
+    "daily_programs",
+    "student_provider_links",
+    "student_books",
+    "curriculum_topics"
+  ],
+  "directFields": [
+    "daily_programs.programDate",
+    "daily_programs.participantProviderIds",
+    "daily_programs.providerNotes",
+    "daily_programs.tasks"
+  ],
+  "computedValues": [
+    "tutorHomeworkCompletionRate",
+    "overdueHomeworkCount"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'private_tutor'",
+    "auth.uid in daily_programs.participantProviderIds"
+  ]
+}
+
+// Page Mapping: [Öğretmen Paneli] Deneme Sınav Sonuçları
+{
+  "category": "Öğretmen Paneli",
+  "route": "/ogretmen/deneme-sonuclari",
+  "section": "Eğitim & Takip",
+  "items": [
+    "exam_results",
+    "exam_analyses",
+    "student_provider_links"
+  ],
+  "directFields": [
+    "exam_results.examName",
+    "exam_results.scores",
+    "exam_analyses.errorItems",
+    "student_provider_links.subjectIds"
+  ],
+  "computedValues": [
+    "tutorSubjectNetProgress",
+    "subjectErrorFrequency"
+  ],
+  "conditionalRules": [
+    "student_provider_links.providerId == auth.uid",
+    "student_provider_links.accessStatus == 'active'"
+  ]
+}
+
+// Page Mapping: [Öğretmen Paneli] Veli İletişimi
+{
+  "category": "Öğretmen Paneli",
+  "route": "/ogretmen/veli-iletisimi",
+  "section": "Eğitim & Takip",
+  "items": [
+    "conversations",
+    "conversations__messages",
+    "family_links"
+  ],
+  "directFields": [
+    "conversations.participantMeta",
+    "conversations.unreadCounts",
+    "conversations__messages.messageText",
+    "conversations__messages.attachmentUrl"
+  ],
+  "computedValues": [
+    "totalUnreadParentMessages"
+  ],
+  "conditionalRules": [
+    "auth.uid in conversations.participantIds"
+  ]
+}
+
+// Page Mapping: [Öğretmen Paneli] Kişisel Cari Defter & Aylık Kota Paketi
+{
+  "category": "Öğretmen Paneli",
+  "route": "/ogretmen/kazanc-takibi",
+  "section": "Finans & Profil",
+  "items": [
+    "provider_client_ledgers",
+    "subscriptions",
+    "wallets",
+    "wallet_transactions",
+    "payout_accruals"
+  ],
+  "directFields": [
+    "provider_client_ledgers.title",
+    "provider_client_ledgers.agreedAmount",
+    "provider_client_ledgers.paidAmount",
+    "provider_client_ledgers.dueDate",
+    "provider_client_ledgers.paymentMethod",
+    "provider_client_ledgers.status",
+    "subscriptions.billingType",
+    "subscriptions.planCode",
+    "subscriptions.activeStudentQuota",
+    "subscriptions.endsAt"
+  ],
+  "computedValues": [
+    "monthlyPersonalLedgerIncome",
+    "overdueClientPaymentsTotal",
+    "remainingQuotaDays"
+  ],
+  "conditionalRules": [
+    "provider_client_ledgers.providerId == auth.uid",
+    "subscriptions.billingType == 'monthly_quota'"
+  ]
+}
+
+// Page Mapping: [Öğretmen Paneli] Profil & Keşif Ayarları
+{
+  "category": "Öğretmen Paneli",
+  "route": "/ogretmen/profil-ayarlari",
+  "section": "Finans & Profil",
+  "items": [
+    "users",
+    "provider_profiles",
+    "services",
+    "provider_schedules"
+  ],
+  "directFields": [
+    "users.firstName",
+    "users.lastName",
+    "users.city",
+    "users.avatarUrl",
+    "provider_profiles.subjectIds",
+    "provider_profiles.levelIds",
+    "provider_profiles.deliveryModes",
+    "provider_profiles.displayHourlyRate",
+    "provider_profiles.isDiscoverable",
+    "provider_profiles.affiliatedOrgIds",
+    "services.basePrice",
+    "services.durationMinutes"
+  ],
+  "computedValues": [
+    "studentSatisfactionScore"
+  ],
+  "conditionalRules": [
+    "auth.uid == users.uid"
+  ]
+}
+
+// ============================================================================
+// 5. KURUM PANELİ
+// ============================================================================
+
+// Page Mapping: [Kurum Paneli] Kurum & Koçluk Özeti
+{
+  "category": "Kurum Paneli",
+  "route": "/kurum/ozet",
+  "section": "Ana Bölüm",
+  "items": [
+    "analytics_rollups",
+    "organizations",
+    "risk_alerts"
+  ],
+  "directFields": [
+    "analytics_rollups.academic",
+    "analytics_rollups.operations",
+    "organizations.license",
+    "risk_alerts.severity"
+  ],
+  "computedValues": [
+    "seatUtilizationRate",
+    "orgWeeklyAvgCompletion",
+    "criticalRiskStudentCount"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'institution_admin'",
+    "organizations.orgType == 'institution'"
+  ]
+}
+
+// Page Mapping: [Kurum Paneli] Kampüs & Şube Karnesi
+{
+  "category": "Kurum Paneli",
+  "route": "/kurum/kampus-karnesi",
+  "section": "Ana Bölüm",
+  "items": [
+    "organization_branches",
+    "analytics_rollups"
+  ],
+  "directFields": [
+    "organization_branches.name",
+    "organization_branches.city",
+    "analytics_rollups.academic",
+    "analytics_rollups.operations"
+  ],
+  "computedValues": [
+    "branchRankingByNet",
+    "branchAttendanceRate",
+    "coachWorkloadPerBranch"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'institution_admin'",
+    "analytics_rollups.scopeType == 'branch'"
+  ]
+}
+
+// Page Mapping: [Kurum Paneli] Şubeler & Sınıflar
+{
+  "category": "Kurum Paneli",
+  "route": "/kurum/subeler-siniflar",
+  "section": "Koçluk & Öğrenci",
+  "items": [
+    "organization_branches",
+    "organization_classes",
+    "memberships"
+  ],
+  "directFields": [
+    "organization_branches.name",
+    "organization_branches.rooms",
+    "organization_classes.name",
+    "organization_classes.gradeId",
+    "organization_classes.branchCode",
+    "organization_classes.advisorCoachId",
+    "organization_classes.studentCount"
+  ],
+  "computedValues": [
+    "totalBranchesCount",
+    "averageClassSize"
+  ],
+  "conditionalRules": [
+    "rbac.permissions['org.classes.manage'] == true"
+  ]
+}
+
+// Page Mapping: [Kurum Paneli] Kurum Öğrenci Havuzu
+{
+  "category": "Kurum Paneli",
+  "route": "/kurum/ogrenci-havuzu",
+  "section": "Koçluk & Öğrenci",
+  "items": [
+    "memberships",
+    "student_provider_links",
+    "users",
+    "family_links",
+    "organization_classes"
+  ],
+  "directFields": [
+    "memberships.userSnapshot",
+    "memberships.branchId",
+    "memberships.classId",
+    "memberships.status",
+    "student_provider_links.providerId",
+    "student_provider_links.providerRole",
+    "student_provider_links.accessStatus"
+  ],
+  "computedValues": [
+    "unassignedStudentsCount",
+    "activeVsSuspendedRatio"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'institution_admin'",
+    "memberships.orgId == currentOrgId"
+  ]
+}
+
+// Page Mapping: [Kurum Paneli] Etkinlik Yönetimi
+{
+  "category": "Kurum Paneli",
+  "route": "/kurum/etkinlik-yonetimi",
+  "section": "Koçluk & Öğrenci",
+  "items": [
+    "academy_events",
+    "event_registrations",
+    "announcements"
+  ],
+  "directFields": [
+    "academy_events.title",
+    "academy_events.category",
+    "academy_events.startsAt",
+    "academy_events.capacity",
+    "academy_events.registeredCount"
+  ],
+  "computedValues": [
+    "avgEventAttendanceRate"
+  ],
+  "conditionalRules": [
+    "organizations.enabledModules.events == true"
+  ]
+}
+
+// Page Mapping: [Kurum Paneli] Koç & Özel Ders Eşleşmeleri
+{
+  "category": "Kurum Paneli",
+  "route": "/kurum/koc-eslesmeleri",
+  "section": "Koçluk & Öğrenci",
+  "items": [
+    "student_provider_links",
+    "memberships",
+    "organization_classes",
+    "organizations"
+  ],
+  "directFields": [
+    "student_provider_links.studentId",
+    "student_provider_links.providerId",
+    "student_provider_links.providerRole",
+    "student_provider_links.contextType",
+    "student_provider_links.subjectIds",
+    "student_provider_links.accessStatus",
+    "memberships.secondaryRoleIds",
+    "organizations.antiPoachingEnabled"
+  ],
+  "computedValues": [
+    "studentsPerCoachCount",
+    "coachCapacityAlerts"
+  ],
+  "conditionalRules": [
+    "rbac.permissions['org.assignments.manage'] == true",
+    "student_provider_links.orgId == currentOrgId"
+  ]
+}
+
+// Page Mapping: [Kurum Paneli] Rehberlik & Seans Takibi
+{
+  "category": "Kurum Paneli",
+  "route": "/kurum/rehberlik-seans-takibi",
+  "section": "Koçluk & Öğrenci",
+  "items": [
+    "appointments",
+    "periodic_reports",
+    "assessment_responses"
+  ],
+  "directFields": [
+    "appointments.providerId",
+    "appointments.studentId",
+    "appointments.status",
+    "periodic_reports.sentToParentAt"
+  ],
+  "computedValues": [
+    "monthlyCompletedSessionsByCoach",
+    "unreportedStudentsCount"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'institution_admin'",
+    "appointments.orgId == currentOrgId"
+  ]
+}
+
+// Page Mapping: [Kurum Paneli] Erken Uyarı & Risk Havuzu
+{
+  "category": "Kurum Paneli",
+  "route": "/kurum/risk-havuzu",
+  "section": "Analiz & Takip",
+  "items": [
+    "risk_alerts",
+    "memberships"
+  ],
+  "directFields": [
+    "risk_alerts.targetName",
+    "risk_alerts.category",
+    "risk_alerts.severity",
+    "risk_alerts.metricsSnapshot",
+    "risk_alerts.aiRecommendation",
+    "risk_alerts.status",
+    "risk_alerts.handledBy",
+    "risk_alerts.resolutionNote"
+  ],
+  "computedValues": [
+    "openAlertsByCategory",
+    "avgAlertResolutionHours"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'institution_admin'",
+    "risk_alerts.orgId == currentOrgId"
+  ]
+}
+
+// Page Mapping: [Kurum Paneli] Toplu Deneme Karneleri
+{
+  "category": "Kurum Paneli",
+  "route": "/kurum/toplu-deneme-karneleri",
+  "section": "Analiz & Takip",
+  "items": [
+    "exam_results",
+    "exam_analyses",
+    "organization_classes",
+    "analytics_rollups"
+  ],
+  "directFields": [
+    "exam_results.examName",
+    "exam_results.examType",
+    "exam_results.totalNet",
+    "exam_results.scores",
+    "organization_classes.name"
+  ],
+  "computedValues": [
+    "classNetAverages",
+    "institutionTopPerformers",
+    "institutionWeakestTopics"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'institution_admin'",
+    "exam_results.orgId == currentOrgId"
+  ]
+}
+
+// Page Mapping: [Kurum Paneli] AI Başarı Tahminleri
+{
+  "category": "Kurum Paneli",
+  "route": "/kurum/ai-basari-tahminleri",
+  "section": "Analiz & Takip",
+  "items": [
+    "ai_knowledge_index",
+    "exam_results",
+    "risk_alerts",
+    "analytics_rollups"
+  ],
+  "directFields": [
+    "ai_knowledge_index.structuredSummary",
+    "risk_alerts.aiRecommendation",
+    "analytics_rollups.academic"
+  ],
+  "computedValues": [
+    "predictedTargetAchievementRate",
+    "atRiskTargetStudentsCount"
+  ],
+  "conditionalRules": [
+    "organizations.enabledModules.aiSolver == true",
+    "rbac.roleId == 'institution_admin'",
+    "rag.preFilter(orgId == currentOrgId)"
+  ]
+}
+
+// Page Mapping: [Kurum Paneli] Kurumsal Lisans & Kota Paketi
+{
+  "category": "Kurum Paneli",
+  "route": "/kurum/lisans-koltuklar",
+  "section": "Lisans & Ayarlar",
+  "items": [
+    "organizations",
+    "subscriptions",
+    "wallets"
+  ],
+  "directFields": [
+    "organizations.license",
+    "organizations.enabledModules",
+    "subscriptions.billingType",
+    "subscriptions.planCode",
+    "subscriptions.activeStudentQuota",
+    "subscriptions.seatQuota",
+    "subscriptions.aiQuestionQuota",
+    "subscriptions.endsAt"
+  ],
+  "computedValues": [
+    "remainingLicenseSeats",
+    "aiPoolConsumptionPercent"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'institution_admin'"
+  ]
+}
+
+// Page Mapping: [Kurum Paneli] Veli & Öğrenci Memnuniyeti
+{
+  "category": "Kurum Paneli",
+  "route": "/kurum/memnuniyet",
+  "section": "Lisans & Ayarlar",
+  "items": [
+    "organization_feedbacks",
+    "memberships"
+  ],
+  "directFields": [
+    "organization_feedbacks.submitterRole",
+    "organization_feedbacks.targetCoachId",
+    "organization_feedbacks.rating",
+    "organization_feedbacks.category",
+    "organization_feedbacks.comment",
+    "organization_feedbacks.status"
+  ],
+  "computedValues": [
+    "npsScore",
+    "avgRatingByCoach",
+    "unresolvedFeedbackCount"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'institution_admin'"
+  ]
+}
+
+// Page Mapping: [Kurum Paneli] Kurum Profil & Koruma Ayarları
+{
+  "category": "Kurum Paneli",
+  "route": "/kurum/profil-ayarlari",
+  "section": "Lisans & Ayarlar",
+  "items": [
+    "organizations"
+  ],
+  "directFields": [
+    "organizations.name",
+    "organizations.city",
+    "organizations.district",
+    "organizations.isDiscoverable",
+    "organizations.antiPoachingEnabled",
+    "organizations.branding",
+    "organizations.contact"
+  ],
+  "computedValues": [],
+  "conditionalRules": [
+    "rbac.roleId == 'institution_admin'"
+  ]
+}
+
+// ============================================================================
+// 6. KÜTÜPHANE (ÇALIŞMA SALONU) PANELİ
+// ============================================================================
+
+// Page Mapping: [Kütüphane Paneli] Kütüphane Kataloğu & Envanter
+{
+  "category": "Kütüphane Paneli",
+  "route": "/kutuphane/katalog-envanter",
+  "section": "Ana Bölüm",
+  "items": [
+    "resources_catalog",
+    "library_borrows"
+  ],
+  "directFields": [
+    "resources_catalog.title",
+    "resources_catalog.isbn",
+    "resources_catalog.subjectId",
+    "resources_catalog.resourceType",
+    "library_borrows.barcode",
+    "library_borrows.status"
+  ],
+  "computedValues": [
+    "totalPhysicalBooksCount",
+    "availableInventoryCount"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'library_admin'",
+    "organizations.orgType == 'library'"
+  ]
+}
+
+// Page Mapping: [Kütüphane Paneli] Çalışma Salonu & Koltuk Durumu
+{
+  "category": "Kütüphane Paneli",
+  "route": "/kutuphane/salon-koltuk-durumu",
+  "section": "Ana Bölüm",
+  "items": [
+    "library_seats",
+    "library_reservations",
+    "turnstile_logs"
+  ],
+  "directFields": [
+    "library_seats.city",
+    "library_seats.zoneName",
+    "library_seats.seatCode",
+    "library_seats.features",
+    "library_seats.currentStatus",
+    "library_seats.hourlyPrice",
+    "library_seats.dailyPrice"
+  ],
+  "computedValues": [
+    "liveOccupancyPercent",
+    "occupiedSeatsCount",
+    "availableSeatsByZone"
+  ],
+  "conditionalRules": [
+    "organizations.enabledModules.librarySeats == true"
+  ]
+}
+
+// Page Mapping: [Kütüphane Paneli] Ödünç Alınan Kitaplar
+{
+  "category": "Kütüphane Paneli",
+  "route": "/kutuphane/odunc-kitaplar",
+  "section": "Ödünç & Üye Yönetimi",
+  "items": [
+    "library_borrows",
+    "resources_catalog",
+    "users"
+  ],
+  "directFields": [
+    "library_borrows.barcode",
+    "library_borrows.studentId",
+    "library_borrows.borrowedAt",
+    "library_borrows.dueDate",
+    "library_borrows.returnedAt",
+    "library_borrows.status"
+  ],
+  "computedValues": [
+    "activeBorrowsCount",
+    "dueTodayCount"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'library_admin'"
+  ]
+}
+
+// Page Mapping: [Kütüphane Paneli] Salon & Masa Rezervasyonları
+{
+  "category": "Kütüphane Paneli",
+  "route": "/kutuphane/rezervasyonlar",
+  "section": "Ödünç & Üye Yönetimi",
+  "items": [
+    "library_reservations",
+    "library_seats",
+    "users"
+  ],
+  "directFields": [
+    "library_reservations.seatId",
+    "library_reservations.studentId",
+    "library_reservations.reservationDate",
+    "library_reservations.startTime",
+    "library_reservations.endTime",
+    "library_reservations.qrToken",
+    "library_reservations.status",
+    "library_reservations.paymentStatus"
+  ],
+  "computedValues": [
+    "todayReservationsCount",
+    "noShowRate"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'library_admin'"
+  ]
+}
+
+// Page Mapping: [Kütüphane Paneli] Kütüphane Üye Listesi
+{
+  "category": "Kütüphane Paneli",
+  "route": "/kutuphane/uyeler",
+  "section": "Ödünç & Üye Yönetimi",
+  "items": [
+    "memberships",
+    "users",
+    "subscriptions"
+  ],
+  "directFields": [
+    "memberships.userSnapshot",
+    "memberships.status",
+    "memberships.expiresAt",
+    "subscriptions.planCode"
+  ],
+  "computedValues": [
+    "activeLibraryMembersCount",
+    "expiringMembershipsThisWeek"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'library_admin'"
+  ]
+}
+
+// Page Mapping: [Kütüphane Paneli] E-Kitap & PDF Arşivi
+{
+  "category": "Kütüphane Paneli",
+  "route": "/kutuphane/dijital-arsiv",
+  "section": "Dijital & Arşiv",
+  "items": [
+    "resources_catalog",
+    "media_assets"
+  ],
+  "directFields": [
+    "resources_catalog.title",
+    "resources_catalog.digitalFileUrl",
+    "resources_catalog.subjectId",
+    "media_assets.sizeBytes"
+  ],
+  "computedValues": [
+    "totalDigitalAssetsCount"
+  ],
+  "conditionalRules": [
+    "resources_catalog.resourceType == 'ebook_pdf'"
+  ]
+}
+
+// Page Mapping: [Kütüphane Paneli] Geçmiş Yıl Sınav Arşivi (YKS)
+{
+  "category": "Kütüphane Paneli",
+  "route": "/kutuphane/gecmis-sinav-arsivi",
+  "section": "Dijital & Arşiv",
+  "items": [
+    "resources_catalog",
+    "curriculum_levels"
+  ],
+  "directFields": [
+    "resources_catalog.title",
+    "resources_catalog.levelId",
+    "resources_catalog.digitalFileUrl"
+  ],
+  "computedValues": [
+    "pastExamsByYearCount"
+  ],
+  "conditionalRules": [
+    "resources_catalog.resourceType == 'past_exam'"
+  ]
+}
+
+// Page Mapping: [Kütüphane Paneli] Okuma & Ödünç İstatistikleri
+{
+  "category": "Kütüphane Paneli",
+  "route": "/kutuphane/istatistikler",
+  "section": "Raporlar & İstatistik",
+  "items": [
+    "analytics_rollups",
+    "library_borrows",
+    "library_reservations"
+  ],
+  "directFields": [
+    "analytics_rollups.operations",
+    "analytics_rollups.finance"
+  ],
+  "computedValues": [
+    "mostBorrowedBooksTop10",
+    "peakOccupancyHours",
+    "monthlyReservationRevenue"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'library_admin'"
+  ]
+}
+
+// Page Mapping: [Kütüphane Paneli] Geciken Kitaplar & Cezalar
+{
+  "category": "Kütüphane Paneli",
+  "route": "/kutuphane/geciken-kitaplar",
+  "section": "Raporlar & İstatistik",
+  "items": [
+    "library_borrows",
+    "risk_alerts",
+    "wallet_transactions"
+  ],
+  "directFields": [
+    "library_borrows.dueDate",
+    "library_borrows.lateFeeAmount",
+    "library_borrows.status",
+    "risk_alerts.summary"
+  ],
+  "computedValues": [
+    "totalUnpaidLateFees",
+    "overdueDaysCount"
+  ],
+  "conditionalRules": [
+    "library_borrows.status == 'overdue'"
+  ]
+}
+
+// Page Mapping: [Kütüphane Paneli] Katalog & Barkod Yönetimi
+{
+  "category": "Kütüphane Paneli",
+  "route": "/kutuphane/barkod-yonetimi",
+  "section": "Ayarlar & Katalog",
+  "items": [
+    "resources_catalog",
+    "library_borrows"
+  ],
+  "directFields": [
+    "resources_catalog.isbn",
+    "resources_catalog.title",
+    "library_borrows.barcode"
+  ],
+  "computedValues": [
+    "unbarcodedItemsCount"
+  ],
+  "conditionalRules": [
+    "rbac.permissions['library.catalog.edit'] == true"
+  ]
+}
+
+// Page Mapping: [Kütüphane Paneli] Kütüphane Profil & Kota Ayarları
+{
+  "category": "Kütüphane Paneli",
+  "route": "/kutuphane/profil-ayarlari",
+  "section": "Ayarlar & Katalog",
+  "items": [
+    "organizations",
+    "subscriptions",
+    "library_seats"
+  ],
+  "directFields": [
+    "organizations.name",
+    "organizations.city",
+    "organizations.district",
+    "organizations.isDiscoverable",
+    "organizations.branding",
+    "organizations.contact",
+    "subscriptions.seatQuota",
+    "subscriptions.endsAt"
+  ],
+  "computedValues": [
+    "seatQuotaUsagePercent"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'library_admin'"
+  ]
+}
+
+// ============================================================================
+// 7. MAĞAZA (KIRTASİYE) PANELİ
+// ============================================================================
+
+// Page Mapping: [Mağaza Paneli] Mağaza Ürünleri & Envanter
+{
+  "category": "Mağaza Paneli",
+  "route": "/magaza/urunler-envanter",
+  "section": "Ana Bölüm",
+  "items": [
+    "store_products",
+    "resources_catalog",
+    "subscriptions"
+  ],
+  "directFields": [
+    "store_products.title",
+    "store_products.sellerCity",
+    "store_products.shipsNationwide",
+    "store_products.resourceId",
+    "store_products.sku",
+    "store_products.price",
+    "store_products.stockQuantity",
+    "store_products.criticalStockThreshold",
+    "resources_catalog.topicQuestionCounts",
+    "resources_catalog.verificationStatus",
+    "subscriptions.productQuota"
+  ],
+  "computedValues": [
+    "activeProductsCount",
+    "productQuotaUsagePercent",
+    "catalogLinkedProductsRatio"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'store_admin'",
+    "organizations.orgType == 'bookstore'"
+  ]
+}
+
+// Page Mapping: [Mağaza Paneli] Master Kataloğa Kitap Önerisi
+{
+  "category": "Mağaza Paneli",
+  "route": "/magaza/katalog-ekle",
+  "section": "Ana Bölüm",
+  "items": [
+    "resources_catalog",
+    "curriculum_subjects",
+    "curriculum_topics",
+    "media_assets"
+  ],
+  "directFields": [
+    "resources_catalog.isbn",
+    "resources_catalog.title",
+    "resources_catalog.subjectId",
+    "resources_catalog.coveredTopicIds",
+    "resources_catalog.topicQuestionCounts",
+    "resources_catalog.verificationStatus"
+  ],
+  "computedValues": [
+    "totalBookQuestionsCount",
+    "pendingApprovalBooksCount"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'store_admin'"
+  ]
+}
+
+// Page Mapping: [Mağaza Paneli] Satış & Ciro Analitiği
+{
+  "category": "Mağaza Paneli",
+  "route": "/magaza/satis-analitigi",
+  "section": "Ana Bölüm",
+  "items": [
+    "analytics_rollups",
+    "store_orders"
+  ],
+  "directFields": [
+    "analytics_rollups.finance",
+    "store_orders.totalAmount",
+    "store_orders.deliveryMethod"
+  ],
+  "computedValues": [
+    "dailyGrossRevenue",
+    "monthlyNetRevenue",
+    "averageOrderValue",
+    "topSellingProducts"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'store_admin'"
+  ]
+}
+
+// Page Mapping: [Mağaza Paneli] Müşteri Siparişleri
+{
+  "category": "Mağaza Paneli",
+  "route": "/magaza/siparisler",
+  "section": "Sipariş & Müşteri Yönetimi",
+  "items": [
+    "store_orders",
+    "users"
+  ],
+  "directFields": [
+    "store_orders.orderNumber",
+    "store_orders.buyerUserId",
+    "store_orders.beneficiaryStudentId",
+    "store_orders.autoSyncToStudentBooks",
+    "store_orders.items",
+    "store_orders.totalAmount",
+    "store_orders.deliveryMethod",
+    "store_orders.paymentStatus",
+    "store_orders.orderStatus",
+    "store_orders.shippingAddress"
+  ],
+  "computedValues": [
+    "pendingPreparationOrdersCount",
+    "storePickupReadyCount",
+    "todayOrderVolume"
+  ],
+  "conditionalRules": [
+    "store_orders.sellerOrgId == currentOrgId"
+  ]
+}
+
+// Page Mapping: [Mağaza Paneli] Kargo & Teslimat Takibi
+{
+  "category": "Mağaza Paneli",
+  "route": "/magaza/kargo-takibi",
+  "section": "Sipariş & Müşteri Yönetimi",
+  "items": [
+    "store_orders"
+  ],
+  "directFields": [
+    "store_orders.orderNumber",
+    "store_orders.deliveryMethod",
+    "store_orders.cargoCompany",
+    "store_orders.cargoTrackingCode",
+    "store_orders.orderStatus"
+  ],
+  "computedValues": [
+    "inTransitShipmentsCount",
+    "avgDeliveryDays"
+  ],
+  "conditionalRules": [
+    "store_orders.sellerOrgId == currentOrgId",
+    "store_orders.orderStatus in ['preparing', 'shipped', 'delivered']"
+  ]
+}
+
+// Page Mapping: [Mağaza Paneli] İade & Değişim Talepleri
+{
+  "category": "Mağaza Paneli",
+  "route": "/magaza/iade-degisim",
+  "section": "Sipariş & Müşteri Yönetimi",
+  "items": [
+    "order_returns",
+    "store_orders"
+  ],
+  "directFields": [
+    "order_returns.orderId",
+    "order_returns.returnType",
+    "order_returns.items",
+    "order_returns.reason",
+    "order_returns.refundAmount",
+    "order_returns.status"
+  ],
+  "computedValues": [
+    "openReturnRequestsCount",
+    "returnRatePercent"
+  ],
+  "conditionalRules": [
+    "order_returns.sellerOrgId == currentOrgId"
+  ]
+}
+
+// Page Mapping: [Mağaza Paneli] İndirimler & Kupon Kodları
+{
+  "category": "Mağaza Paneli",
+  "route": "/magaza/kuponlar",
+  "section": "Pazarlama & Kampanyalar",
+  "items": [
+    "coupons"
+  ],
+  "directFields": [
+    "coupons.code",
+    "coupons.name",
+    "coupons.discountType",
+    "coupons.discountValue",
+    "coupons.maxUsage",
+    "coupons.currentUsage",
+    "coupons.endsAt",
+    "coupons.isActive"
+  ],
+  "computedValues": [
+    "couponRedemptionRate",
+    "totalDiscountGiven"
+  ],
+  "conditionalRules": [
+    "coupons.orgId == currentOrgId"
+  ]
+}
+
+// Page Mapping: [Mağaza Paneli] Fırsat Ürünleri & Kampanyalar
+{
+  "category": "Mağaza Paneli",
+  "route": "/magaza/kampanyalar",
+  "section": "Pazarlama & Kampanyalar",
+  "items": [
+    "store_products"
+  ],
+  "directFields": [
+    "store_products.title",
+    "store_products.price",
+    "store_products.compareAtPrice",
+    "store_products.isCampaignFeatured"
+  ],
+  "computedValues": [
+    "discountPercentage",
+    "campaignConversionLift"
+  ],
+  "conditionalRules": [
+    "store_products.sellerOrgId == currentOrgId"
+  ]
+}
+
+// Page Mapping: [Mağaza Paneli] Mağaza Kota Paketi & Hakedişler
+{
+  "category": "Mağaza Paneli",
+  "route": "/magaza/hakedis-odemeler",
+  "section": "Raporlar & Finans",
+  "items": [
+    "subscriptions",
+    "payout_accruals",
+    "organizations"
+  ],
+  "directFields": [
+    "subscriptions.billingType",
+    "subscriptions.planCode",
+    "subscriptions.productQuota",
+    "subscriptions.endsAt",
+    "payout_accruals.grossAmount",
+    "payout_accruals.platformCommission",
+    "payout_accruals.netPayableAmount",
+    "payout_accruals.payoutStatus",
+    "organizations.financialConfig"
+  ],
+  "computedValues": [
+    "nextSettlementAmount",
+    "remainingQuotaDays"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'store_admin'"
+  ]
+}
+
+// Page Mapping: [Mağaza Paneli] Kritik Stok Uyarıları
+{
+  "category": "Mağaza Paneli",
+  "route": "/magaza/kritik-stok",
+  "section": "Raporlar & Finans",
+  "items": [
+    "store_products",
+    "risk_alerts"
+  ],
+  "directFields": [
+    "store_products.title",
+    "store_products.sku",
+    "store_products.stockQuantity",
+    "store_products.criticalStockThreshold",
+    "risk_alerts.status"
+  ],
+  "computedValues": [
+    "outOfStockProductsCount",
+    "criticalLowStockCount"
+  ],
+  "conditionalRules": [
+    "store_products.stockQuantity <= store_products.criticalStockThreshold"
+  ]
+}
+
+// Page Mapping: [Mağaza Paneli] Mağaza Profil & Gönderim Ayarları
+{
+  "category": "Mağaza Paneli",
+  "route": "/magaza/profil-ayarlari",
+  "section": "Ayarlar & Mağaza",
+  "items": [
+    "organizations"
+  ],
+  "directFields": [
+    "organizations.name",
+    "organizations.city",
+    "organizations.district",
+    "organizations.isDiscoverable",
+    "organizations.shipsNationwide",
+    "organizations.branding",
+    "organizations.contact"
+  ],
+  "computedValues": [],
+  "conditionalRules": [
+    "rbac.roleId == 'store_admin'"
+  ]
+}
+
+// ============================================================================
+// 8. YAYINCI PANELİ
+// ============================================================================
+
+// Page Mapping: [Yayıncı Paneli] Genel Özet
+{
+  "category": "Yayıncı Paneli",
+  "route": "/yayinci/ozet",
+  "section": "Ana Bölüm",
+  "items": [
+    "publisher_questions",
+    "publisher_drafts",
+    "payout_accruals"
+  ],
+  "directFields": [
+    "publisher_questions.reviewStatus",
+    "publisher_drafts.status",
+    "payout_accruals.netPayableAmount"
+  ],
+  "computedValues": [
+    "publishedQuestionsTotal",
+    "pendingReviewQuestionsCount",
+    "monthlyRoyaltyTotal"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'publisher'",
+    "organizations.orgType == 'publisher'"
+  ]
+}
+
+// Page Mapping: [Yayıncı Paneli] Soru Üretim Stüdyosu
+{
+  "category": "Yayıncı Paneli",
+  "route": "/yayinci/soru-studyosu",
+  "section": "İçerik Üretimi",
+  "items": [
+    "publisher_questions",
+    "curriculum_levels",
+    "curriculum_subjects",
+    "curriculum_topics",
+    "media_assets"
+  ],
+  "directFields": [
+    "publisher_questions.levelId",
+    "publisher_questions.subjectId",
+    "publisher_questions.topicId",
+    "publisher_questions.difficulty",
+    "publisher_questions.questionText",
+    "publisher_questions.questionImageUrl",
+    "publisher_questions.options",
+    "publisher_questions.correctAnswer",
+    "publisher_questions.solutionText",
+    "publisher_questions.solutionVideoUrl"
+  ],
+  "computedValues": [
+    "questionsByDifficultyChart",
+    "topicCoveragePercent"
+  ],
+  "conditionalRules": [
+    "rbac.permissions['publisher.questions.write'] == true"
+  ]
+}
+
+// Page Mapping: [Yayıncı Paneli] Kitap & Deneme Taslakları
+{
+  "category": "Yayıncı Paneli",
+  "route": "/yayinci/taslaklar",
+  "section": "İçerik Üretimi",
+  "items": [
+    "publisher_drafts",
+    "publisher_questions",
+    "resources_catalog"
+  ],
+  "directFields": [
+    "publisher_drafts.title",
+    "publisher_drafts.draftType",
+    "publisher_drafts.questionIds",
+    "publisher_drafts.targetResourceId",
+    "publisher_drafts.status"
+  ],
+  "computedValues": [
+    "draftQuestionCount",
+    "readyForPublishPercent"
+  ],
+  "conditionalRules": [
+    "publisher_drafts.publisherOrgId == currentOrgId"
+  ]
+}
+
+// Page Mapping: [Yayıncı Paneli] Redaksiyon & Onay Havuzu
+{
+  "category": "Yayıncı Paneli",
+  "route": "/yayinci/redaksiyon-onay",
+  "section": "İçerik Üretimi",
+  "items": [
+    "publisher_questions"
+  ],
+  "directFields": [
+    "publisher_questions.authorUserId",
+    "publisher_questions.reviewStatus",
+    "publisher_questions.reviewedBy",
+    "publisher_questions.updatedAt"
+  ],
+  "computedValues": [
+    "approvalRatePercent",
+    "avgReviewTurnaroundHours"
+  ],
+  "conditionalRules": [
+    "rbac.permissions['publisher.questions.review'] == true"
+  ]
+}
+
+// Page Mapping: [Yayıncı Paneli] Yazar Hakediş & Telif
+{
+  "category": "Yayıncı Paneli",
+  "route": "/yayinci/hakedis-telif",
+  "section": "Finans",
+  "items": [
+    "payout_accruals",
+    "publisher_questions"
+  ],
+  "directFields": [
+    "publisher_questions.royaltyAmount",
+    "payout_accruals.grossAmount",
+    "payout_accruals.netPayableAmount",
+    "payout_accruals.payoutStatus"
+  ],
+  "computedValues": [
+    "approvedQuestionRoyaltiesSum",
+    "royaltiesByAuthor"
+  ],
+  "conditionalRules": [
+    "payout_accruals.sourceType == 'question_royalty'"
+  ]
+}
+
+// Page Mapping: [Yayıncı Paneli] Yayıncı Profil Ayarları
+{
+  "category": "Yayıncı Paneli",
+  "route": "/yayinci/profil-ayarlari",
+  "section": "Finans",
+  "items": [
+    "organizations"
+  ],
+  "directFields": [
+    "organizations.name",
+    "organizations.branding",
+    "organizations.contact"
+  ],
+  "computedValues": [],
+  "conditionalRules": [
+    "rbac.roleId == 'publisher'"
+  ]
+}
+
+// ============================================================================
+// 9. TURNİKE & DANIŞMA PANELİ (EVRENSEL FİZİKSEL GEÇİŞ & BİLET MOTORU)
+// ============================================================================
+
+// Page Mapping: [Turnike & Danışma Paneli] Evrensel Canlı QR / Kart Geçiş Ekranı
+{
+  "category": "Turnike & Danışma Paneli",
+  "route": "/danisma/canli-gecis",
+  "section": "Ana Bölüm",
+  "items": [
+    "turnstile_logs",
+    "memberships",
+    "library_reservations",
+    "event_registrations",
+    "family_links",
+    "communication_logs"
+  ],
+  "directFields": [
+    "turnstile_logs.gateId",
+    "turnstile_logs.entryCategory",
+    "turnstile_logs.referenceType",
+    "turnstile_logs.referenceId",
+    "turnstile_logs.qrTokenUsed",
+    "turnstile_logs.userId",
+    "turnstile_logs.direction",
+    "turnstile_logs.accessMethod",
+    "turnstile_logs.isLate",
+    "turnstile_logs.parentNotified",
+    "turnstile_logs.occurredAt"
+  ],
+  "computedValues": [
+    "currentlyInsideHeadcount",
+    "todayTotalCheckIns"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'turnstile_desk' || rbac.permissions['turnstile.scan'] == true"
+  ]
+}
+
+// Page Mapping: [Turnike & Danışma Paneli] Yoklama & Gecikme Kayıtları
+{
+  "category": "Turnike & Danışma Paneli",
+  "route": "/danisma/yoklama-gecikme",
+  "section": "Ana Bölüm",
+  "items": [
+    "turnstile_logs",
+    "organization_classes",
+    "memberships"
+  ],
+  "directFields": [
+    "turnstile_logs.userId",
+    "turnstile_logs.entryCategory",
+    "turnstile_logs.isLate",
+    "turnstile_logs.parentNotified",
+    "turnstile_logs.occurredAt"
+  ],
+  "computedValues": [
+    "todayLateArrivalsCount",
+    "absentStudentsCount"
+  ],
+  "conditionalRules": [
+    "turnstile_logs.entryCategory == 'institution_attendance'"
+  ]
+}
+
+// Page Mapping: [Turnike & Danışma Paneli] Kütüphane Rezervasyon Kontrolü
+{
+  "category": "Turnike & Danışma Paneli",
+  "route": "/danisma/rezervasyon-kontrol",
+  "section": "Ana Bölüm",
+  "items": [
+    "library_reservations",
+    "library_seats",
+    "turnstile_logs"
+  ],
+  "directFields": [
+    "library_reservations.qrToken",
+    "library_reservations.seatId",
+    "library_reservations.startTime",
+    "library_reservations.endTime",
+    "library_reservations.status",
+    "turnstile_logs.referenceId"
+  ],
+  "computedValues": [
+    "checkedInReservationsToday"
+  ],
+  "conditionalRules": [
+    "turnstile_logs.entryCategory == 'library_seat_checkin'"
+  ]
+}
+
+// Page Mapping: [Turnike & Danışma Paneli] Etkinlik Bilet Kabulü
+{
+  "category": "Turnike & Danışma Paneli",
+  "route": "/danisma/etkinlik-bilet",
+  "section": "Ana Bölüm",
+  "items": [
+    "academy_events",
+    "event_registrations",
+    "turnstile_logs"
+  ],
+  "directFields": [
+    "academy_events.title",
+    "event_registrations.ticketCode",
+    "event_registrations.rsvpStatus",
+    "event_registrations.checkedInAt",
+    "turnstile_logs.referenceId"
+  ],
+  "computedValues": [
+    "checkedInAttendeesCount",
+    "remainingExpectedGuests"
+  ],
+  "conditionalRules": [
+    "turnstile_logs.entryCategory == 'event_ticket_checkin'"
+  ]
+}
+
+// Page Mapping: [Turnike & Danışma Paneli] Ziyaretçi Defteri
+{
+  "category": "Turnike & Danışma Paneli",
+  "route": "/danisma/ziyaretci-defteri",
+  "section": "Ana Bölüm",
+  "items": [
+    "turnstile_logs"
+  ],
+  "directFields": [
+    "turnstile_logs.visitorName",
+    "turnstile_logs.entryCategory",
+    "turnstile_logs.direction",
+    "turnstile_logs.scannedByUserId",
+    "turnstile_logs.occurredAt"
+  ],
+  "computedValues": [
+    "activeVisitorsInsideCount"
+  ],
+  "conditionalRules": [
+    "turnstile_logs.entryCategory == 'visitor_pass'"
+  ]
+}
+
+// ============================================================================
+// 10. GENEL MERKEZ (HQ) PANELİ
+// ============================================================================
+
+// Page Mapping: [Genel Merkez Paneli] Ekosistem Genel Bakış
+{
+  "category": "Genel Merkez Paneli",
+  "route": "/genel-merkez/ozet",
+  "section": "Ana Bölüm",
+  "items": [
+    "analytics_rollups",
+    "organizations",
+    "subscriptions"
+  ],
+  "directFields": [
+    "analytics_rollups.academic",
+    "analytics_rollups.finance",
+    "analytics_rollups.operations"
+  ],
+  "computedValues": [
+    "mrrTotal",
+    "arrTotal",
+    "totalActiveStudentsEcosystem",
+    "activeOrganizationsByType"
+  ],
+  "conditionalRules": [
+    "auth.token.isHqAdmin == true",
+    "analytics_rollups.scopeType == 'global'"
+  ]
+}
+
+// Page Mapping: [Genel Merkez Paneli] Kurum & Kiracı Yönetimi
+{
+  "category": "Genel Merkez Paneli",
+  "route": "/genel-merkez/kurumlar",
+  "section": "Ekosistem Yönetimi",
+  "items": [
+    "organizations",
+    "subscriptions",
+    "memberships"
+  ],
+  "directFields": [
+    "organizations.name",
+    "organizations.orgType",
+    "organizations.city",
+    "organizations.status",
+    "organizations.enabledModules",
+    "organizations.license",
+    "organizations.financialConfig"
+  ],
+  "computedValues": [
+    "pendingOrgApprovalsCount",
+    "expiringContracts30d"
+  ],
+  "conditionalRules": [
+    "auth.token.isHqAdmin == true"
+  ]
+}
+
+// Page Mapping: [Genel Merkez Paneli] Finansal Ciro, Ön Ödemeli Cüzdan & Kota Merkezi
+{
+  "category": "Genel Merkez Paneli",
+  "route": "/genel-merkez/finans-merkezi",
+  "section": "Finans & Büyüme",
+  "items": [
+    "analytics_rollups",
+    "wallets",
+    "wallet_transactions",
+    "subscriptions",
+    "payout_accruals",
+    "store_orders"
+  ],
+  "directFields": [
+    "analytics_rollups.finance",
+    "wallet_transactions.transactionType",
+    "wallet_transactions.amount",
+    "subscriptions.billingType",
+    "payout_accruals.netPayableAmount",
+    "payout_accruals.payoutStatus"
+  ],
+  "computedValues": [
+    "coach28dPrepaidRevenueMonthly",
+    "saasQuotaPackagesRevenueMonthly",
+    "pendingGlobalPayoutsTotal"
+  ],
+  "conditionalRules": [
+    "auth.token.isHqAdmin == true"
+  ]
+}
+
+// Page Mapping: [Genel Merkez Paneli] Abonelik Kotaları & AI Maliyet Analizi
+{
+  "category": "Genel Merkez Paneli",
+  "route": "/genel-merkez/abonelik-ai-maliyet",
+  "section": "Finans & Büyüme",
+  "items": [
+    "subscriptions",
+    "ai_chats__messages",
+    "analytics_rollups"
+  ],
+  "directFields": [
+    "subscriptions.subscriberType",
+    "subscriptions.billingType",
+    "subscriptions.planCode",
+    "subscriptions.aiQuestionQuota",
+    "subscriptions.aiQuestionUsed",
+    "ai_chats__messages.tokenUsage",
+    "analytics_rollups.finance"
+  ],
+  "computedValues": [
+    "aiCostPerActiveStudentUsd",
+    "ragTokenSavingsPercent",
+    "grossMarginAfterAiCost",
+    "churnRateMonthly"
+  ],
+  "conditionalRules": [
+    "auth.token.isHqAdmin == true"
+  ]
+}
+
+// Page Mapping: [Genel Merkez Paneli] Ekosistem Risk & Büyüme Raporları
+{
+  "category": "Genel Merkez Paneli",
+  "route": "/genel-merkez/risk-buyume",
+  "section": "Finans & Büyüme",
+  "items": [
+    "risk_alerts",
+    "analytics_rollups",
+    "referrals"
+  ],
+  "directFields": [
+    "risk_alerts.orgId",
+    "risk_alerts.category",
+    "risk_alerts.severity",
+    "referrals.rewardAmount"
+  ],
+  "computedValues": [
+    "highRiskOrgsCount",
+    "viralReferralCoefficient",
+    "demoToPaidConversionRate"
+  ],
+  "conditionalRules": [
+    "auth.token.isHqAdmin == true"
+  ]
+}
+
+// ============================================================================
+// 11. YÖNETİCİ MODÜLÜ (SÜPER ADMİN)
+// ============================================================================
+
+// Page Mapping: [Yönetici Modülü] Ana Sayfa & Sistem Özeti
+{
+  "category": "Yönetici Modülü",
+  "route": "/yonetici/ozet",
+  "section": "Genel Bakış",
+  "items": [
+    "analytics_rollups",
+    "announcements",
+    "risk_alerts",
+    "error_logs"
+  ],
+  "directFields": [
+    "analytics_rollups.academic",
+    "analytics_rollups.finance",
+    "analytics_rollups.operations",
+    "announcements.title",
+    "error_logs.severity"
+  ],
+  "computedValues": [
+    "totalActiveUsersNow",
+    "criticalErrors24h",
+    "openSystemAlerts"
+  ],
+  "conditionalRules": [
+    "auth.token.isSuperAdmin == true"
+  ]
+}
+
+// Page Mapping: [Yönetici Modülü] Gelen Kutusu & İletişim Merkezi
+{
+  "category": "Yönetici Modülü",
+  "route": "/yonetici/gelen-kutusu",
+  "section": "Genel Bakış",
+  "items": [
+    "communication_logs",
+    "conversations",
+    "conversations__messages",
+    "crm_forms__submissions",
+    "hr_applications"
+  ],
+  "directFields": [
+    "communication_logs.channel",
+    "communication_logs.direction",
+    "communication_logs.deliveryStatus",
+    "crm_forms__submissions.answers",
+    "hr_applications.applicationType",
+    "hr_applications.status"
+  ],
+  "computedValues": [
+    "unreadWhatsappMessagesCount",
+    "pendingHrApplicationsCount",
+    "newFormSubmissionsToday"
+  ],
+  "conditionalRules": [
+    "auth.token.isSuperAdmin == true"
+  ]
+}
+
+// Page Mapping: [Yönetici Modülü] Kullanıcılar, Eğitimci Profilleri & Bağlar
+{
+  "category": "Yönetici Modülü",
+  "route": "/yonetici/kullanicilar",
+  "section": "Kullanıcılar & Yetki",
+  "items": [
+    "users",
+    "memberships",
+    "provider_profiles",
+    "student_provider_links",
+    "family_links"
+  ],
+  "directFields": [
+    "users.uid",
+    "users.email",
+    "users.phone",
+    "users.city",
+    "users.firstName",
+    "users.lastName",
+    "users.status",
+    "users.isDemo",
+    "users.isDeleted",
+    "memberships.roleId",
+    "memberships.orgId",
+    "provider_profiles.isVerified",
+    "student_provider_links.accessStatus"
+  ],
+  "computedValues": [
+    "totalUsersCount",
+    "activeOnlineUsersCount",
+    "unverifiedProvidersCount"
+  ],
+  "conditionalRules": [
+    "auth.token.isSuperAdmin == true"
+  ]
+}
+
+// Page Mapping: [Yönetici Modülü] Dinamik Yetki Matrisi (RBAC)
+{
+  "category": "Yönetici Modülü",
+  "route": "/yonetici/rbac-yetkiler",
+  "section": "Kullanıcılar & Yetki",
+  "items": [
+    "rbac_roles",
+    "memberships"
+  ],
+  "directFields": [
+    "rbac_roles.id",
+    "rbac_roles.name",
+    "rbac_roles.hierarchyLevel",
+    "rbac_roles.allowedPanels",
+    "rbac_roles.allowedRoutes",
+    "rbac_roles.permissions",
+    "rbac_roles.version"
+  ],
+  "computedValues": [
+    "activeRolesCount",
+    "usersPerRoleDistribution"
+  ],
+  "conditionalRules": [
+    "auth.token.isSuperAdmin == true"
+  ]
+}
+
+// Page Mapping: [Yönetici Modülü] Müfredat & Master Kaynak Kataloğu
+{
+  "category": "Yönetici Modülü",
+  "route": "/yonetici/mufredat-katalog",
+  "section": "Akademi & Motorlar",
+  "items": [
+    "curriculum_levels",
+    "curriculum_subjects",
+    "curriculum_topics",
+    "curriculum_task_types",
+    "resources_catalog",
+    "academic_calendar"
+  ],
+  "directFields": [
+    "curriculum_levels.name",
+    "curriculum_subjects.name",
+    "curriculum_topics.name",
+    "curriculum_topics.subtopics",
+    "curriculum_topics.outcomes",
+    "curriculum_task_types.code",
+    "resources_catalog.title",
+    "resources_catalog.topicQuestionCounts",
+    "resources_catalog.verificationStatus",
+    "academic_calendar.title"
+  ],
+  "computedValues": [
+    "totalTopicsCount",
+    "pendingCatalogVerificationCount"
+  ],
+  "conditionalRules": [
+    "auth.token.isSuperAdmin == true"
+  ]
+}
+
+// Page Mapping: [Yönetici Modülü] Dinamik Test & Kişilik Motoru
+{
+  "category": "Yönetici Modülü",
+  "route": "/yonetici/dinamik-test-motoru",
+  "section": "Akademi & Motorlar",
+  "items": [
+    "assessment_templates",
+    "assessment_responses"
+  ],
+  "directFields": [
+    "assessment_templates.code",
+    "assessment_templates.title",
+    "assessment_templates.category",
+    "assessment_templates.scoringMode",
+    "assessment_templates.questions",
+    "assessment_templates.resultRules",
+    "assessment_templates.aiPromptTemplate",
+    "assessment_templates.isActive"
+  ],
+  "computedValues": [
+    "responsesCountPerTemplate"
+  ],
+  "conditionalRules": [
+    "auth.token.isSuperAdmin == true"
+  ]
+}
+
+// Page Mapping: [Yönetici Modülü] Yapay Zekâ & RBAC RAG Yönetimi
+{
+  "category": "Yönetici Modülü",
+  "route": "/yonetici/ai-rag-yonetimi",
+  "section": "Yapay Zekâ Ops",
+  "items": [
+    "ai_knowledge_index",
+    "ai_sync_queue",
+    "question_vault",
+    "ai_chats",
+    "ai_chats__messages"
+  ],
+  "directFields": [
+    "ai_knowledge_index.sourceCollection",
+    "ai_knowledge_index.visibilityScope",
+    "ai_knowledge_index.allowedRoles",
+    "ai_knowledge_index.tokenCount",
+    "ai_knowledge_index.contentHash",
+    "ai_sync_queue.eventType",
+    "ai_sync_queue.status",
+    "ai_sync_queue.retryCount",
+    "question_vault.status"
+  ],
+  "computedValues": [
+    "indexedChunksTotal",
+    "pendingRagSyncItems",
+    "hashDeduplicationSavingsRate"
+  ],
+  "conditionalRules": [
+    "auth.token.isSuperAdmin == true"
+  ]
+}
+
+// Page Mapping: [Yönetici Modülü] Ticaret, Cüzdanlar, Terk Edilmiş Sepetler & Kuponlar
+{
+  "category": "Yönetici Modülü",
+  "route": "/yonetici/ticaret-finans",
+  "section": "Ticaret & Finans",
+  "items": [
+    "store_products",
+    "store_orders",
+    "order_returns",
+    "abandoned_carts",
+    "subscriptions",
+    "wallets",
+    "wallet_transactions",
+    "payout_accruals",
+    "coupons"
+  ],
+  "directFields": [
+    "store_orders.orderNumber",
+    "store_orders.totalAmount",
+    "store_orders.orderStatus",
+    "abandoned_carts.subtotalAmount",
+    "abandoned_carts.reminderCount",
+    "abandoned_carts.status",
+    "wallets.cashBalance",
+    "wallets.bonusBalance",
+    "coupons.code",
+    "coupons.currentUsage"
+  ],
+  "computedValues": [
+    "abandonedCartRecoveryRate",
+    "totalSystemWalletLiability",
+    "activeQuotaSubscriptionsCount"
+  ],
+  "conditionalRules": [
+    "auth.token.isSuperAdmin == true"
+  ]
+}
+
+// Page Mapping: [Yönetici Modülü] CRM Takip Hatları, Formlar & Kişiler
+{
+  "category": "Yönetici Modülü",
+  "route": "/yonetici/crm",
+  "section": "Pazarlama & CRM",
+  "items": [
+    "crm_pipelines",
+    "crm_forms",
+    "crm_forms__submissions",
+    "crm_leads",
+    "referrals"
+  ],
+  "directFields": [
+    "crm_pipelines.name",
+    "crm_pipelines.stages",
+    "crm_forms.title",
+    "crm_forms.formType",
+    "crm_forms.submissionCount",
+    "crm_leads.leadType",
+    "crm_leads.firstName",
+    "crm_leads.city",
+    "crm_leads.stageId",
+    "crm_leads.leadScore",
+    "crm_leads.status"
+  ],
+  "computedValues": [
+    "pipelineConversionRate",
+    "hotLeadsCount",
+    "monthlyLeadVelocity"
+  ],
+  "conditionalRules": [
+    "auth.token.isSuperAdmin == true"
+  ]
+}
+
+// Page Mapping: [Yönetici Modülü] İK & Eğitimci Başvuru Onayları
+{
+  "category": "Yönetici Modülü",
+  "route": "/yonetici/ik-basvurular",
+  "section": "Pazarlama & CRM",
+  "items": [
+    "hr_applications",
+    "provider_profiles",
+    "users"
+  ],
+  "directFields": [
+    "hr_applications.applicationType",
+    "hr_applications.firstName",
+    "hr_applications.lastName",
+    "hr_applications.city",
+    "hr_applications.subjects",
+    "hr_applications.cvStorageUrl",
+    "hr_applications.interviewScore",
+    "hr_applications.status"
+  ],
+  "computedValues": [
+    "pendingCoachApplications",
+    "pendingTutorApplications",
+    "approvalConversionRate"
+  ],
+  "conditionalRules": [
+    "auth.token.isSuperAdmin == true"
+  ]
+}
+
+// Page Mapping: [Yönetici Modülü] Medya, Çoklu Dil (i18n) & Pazarlama Stüdyosu
+{
+  "category": "Yönetici Modülü",
+  "route": "/yonetici/medya-i18n-pazarlama",
+  "section": "İçerik & Dil",
+  "items": [
+    "media_assets",
+    "i18n_translations",
+    "marketing_assets"
+  ],
+  "directFields": [
+    "media_assets.fileName",
+    "media_assets.mimeType",
+    "media_assets.sizeBytes",
+    "media_assets.storagePath",
+    "i18n_translations.locale",
+    "i18n_translations.namespace",
+    "i18n_translations.entries",
+    "marketing_assets.assetType",
+    "marketing_assets.title",
+    "marketing_assets.copyPack",
+    "marketing_assets.imageRecipes",
+    "marketing_assets.storyboardScenes"
+  ],
+  "computedValues": [
+    "totalStorageUsedMb",
+    "missingTranslationKeysCount",
+    "savedCampaignAssetsCount"
+  ],
+  "conditionalRules": [
+    "auth.token.isSuperAdmin == true"
+  ]
+}
+
+// Page Mapping: [Yönetici Modülü] Site Planı (Blueprint) & Geliştirici Notları
+{
+  "category": "Yönetici Modülü",
+  "route": "/yonetici/site-plani-notlar",
+  "section": "Sistem & DevOps",
+  "items": [
+    "system_site_blueprint",
+    "admin_dev_notes",
+    "ai_sync_queue"
+  ],
+  "directFields": [
+    "system_site_blueprint.panelKey",
+    "system_site_blueprint.routePath",
+    "system_site_blueprint.connectedCollections",
+    "system_site_blueprint.dataBindings",
+    "system_site_blueprint.ragSummary",
+    "admin_dev_notes.title",
+    "admin_dev_notes.noteBody",
+    "admin_dev_notes.status"
+  ],
+  "computedValues": [
+    "mappedRoutesCount",
+    "openDevNotesCount",
+    "pendingRagSyncItems"
+  ],
+  "conditionalRules": [
+    "auth.token.isSuperAdmin == true"
+  ]
+}
+
+// Page Mapping: [Yönetici Modülü] Sistem Ayarları & Bildirim Motoru
+{
+  "category": "Yönetici Modülü",
+  "route": "/yonetici/sistem-ayarlari",
+  "section": "Sistem & DevOps",
+  "items": [
+    "system_settings",
+    "communication_logs",
+    "notifications"
+  ],
+  "directFields": [
+    "system_settings.id",
+    "system_settings.config",
+    "communication_logs.channel",
+    "communication_logs.deliveryStatus"
+  ],
+  "computedValues": [
+    "dailyNotificationDeliveryRate",
+    "whatsappDeliveryFailureRate"
+  ],
+  "conditionalRules": [
+    "auth.token.isSuperAdmin == true"
+  ]
+}
+
+// Page Mapping: [Yönetici Modülü] Denetim, Hata & İletişim Logları
+{
+  "category": "Yönetici Modülü",
+  "route": "/yonetici/denetim-hata-loglari",
+  "section": "Sistem & DevOps",
+  "items": [
+    "audit_logs",
+    "error_logs",
+    "communication_logs"
+  ],
+  "directFields": [
+    "audit_logs.performedBy",
+    "audit_logs.actionType",
+    "audit_logs.targetCollection",
+    "audit_logs.changesDiff",
+    "error_logs.severity",
+    "error_logs.errorCode",
+    "error_logs.errorMessage",
+    "error_logs.status"
+  ],
+  "computedValues": [
+    "criticalErrorsLast24h",
+    "softDeletedDocsRecoverableCount"
+  ],
+  "conditionalRules": [
+    "auth.token.isSuperAdmin == true"
+  ]
+}
+
+// ============================================================================
+// 12. DEMO MODÜLÜ (SANDBOX)
+// ============================================================================
+
+// Page Mapping: [Demo Modülü] Demo Rol Seçici & Sandbox Kontrolü
+{
+  "category": "Demo Modülü",
+  "route": "/demo/baslat",
+  "section": "Ana Bölüm",
+  "items": [
+    "users",
+    "memberships",
+    "rbac_roles",
+    "organizations"
+  ],
+  "directFields": [
+    "users.isDemo",
+    "users.demoExpiresAt",
+    "memberships.roleId",
+    "memberships.isDemo",
+    "memberships.expiresAt"
+  ],
+  "computedValues": [
+    "demoRemainingHours",
+    "availableDemoPersonasCount"
+  ],
+  "conditionalRules": [
+    "users.isDemo == true",
+    "users.demoExpiresAt > request.time"
+  ]
+}
+
+// Page Mapping: [Demo Modülü] Demo Süre & Gerçek Hesaba Geçiş
+{
+  "category": "Demo Modülü",
+  "route": "/demo/paket-gecis",
+  "section": "Ana Bölüm",
+  "items": [
+    "users",
+    "subscriptions",
+    "coupons",
+    "crm_leads"
+  ],
+  "directFields": [
+    "users.demoExpiresAt",
+    "subscriptions.planCode",
+    "coupons.code",
+    "crm_leads.status"
+  ],
+  "computedValues": [
+    "exploredFeaturesPercent",
+    "recommendedPlanCode"
+  ],
+  "conditionalRules": [
+    "users.isDemo == true"
+  ]
+}

@@ -1,0 +1,220 @@
+// FILE: storage.rules
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Yardımcı Fonksiyonlar (Null-Safe .get() — eksik token claim'lerinde CEL hatasını önler)
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() && (
+        request.auth.token.get('isSuperAdmin', false) == true ||
+        request.auth.token.get('role', '') == 'super_admin' ||
+        request.auth.token.get('super_admin', false) == true ||
+        (
+          request.auth.token.get('email', '') == 'omernasuhagir2@gmail.com' &&
+          request.auth.token.get('email_verified', false) == true
+        )
+      );
+    }
+
+    function isHqAdmin() {
+      return isSuperAdmin() || (
+        isSignedIn() && (
+          request.auth.token.get('isHqAdmin', false) == true ||
+          request.auth.token.get('role', '') == 'hq_admin' ||
+          request.auth.token.get('hq_admin', false) == true
+        )
+      );
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function hasValidContentType(pattern) {
+      return request.resource != null &&
+        request.resource.contentType != null &&
+        request.resource.contentType.matches(pattern);
+    }
+
+    // Named Firestore DB (omernasuhakademi2) uyumlu Custom Claims kurum rolü kontrolü.
+    // Firebase Storage cross-service firestore.exists() yalnızca (default) veritabanını destekler;
+    // bu nedenle önce Custom Claims kontrol edilir, ardından Emulator/(default) fallback çalışır.
+    function hasOrgRoleClaim(orgId, allowedRoles) {
+      return isSignedIn() && (
+        (
+          request.auth.token.get('orgId', '') == orgId &&
+          request.auth.token.get('roleId', '') in allowedRoles
+        ) ||
+        (
+          'orgRoles' in request.auth.token &&
+          request.auth.token.orgRoles is map &&
+          orgId in request.auth.token.orgRoles &&
+          request.auth.token.orgRoles[orgId] in allowedRoles
+        )
+      );
+    }
+
+    function hasDefaultDbOrgRole(orgId, allowedRoles) {
+      return isSignedIn() &&
+        firestore.exists(/databases/(default)/documents/memberships/$(orgId + '_' + request.auth.uid)) &&
+        firestore.get(/databases/(default)/documents/memberships/$(orgId + '_' + request.auth.uid)).data.status == 'active' &&
+        firestore.get(/databases/(default)/documents/memberships/$(orgId + '_' + request.auth.uid)).data.isDeleted == false &&
+        firestore.get(/databases/(default)/documents/memberships/$(orgId + '_' + request.auth.uid)).data.roleId in allowedRoles;
+    }
+
+    function canManageOrgMedia(orgId, allowedRoles) {
+      return isSuperAdmin() ||
+        isHqAdmin() ||
+        hasOrgRoleClaim(orgId, allowedRoles) ||
+        hasDefaultDbOrgRole(orgId, allowedRoles);
+    }
+
+    function isVerifiedParentOf(studentId) {
+      return isSignedIn() &&
+        firestore.exists(/databases/(default)/documents/family_links/$(request.auth.uid + '_' + studentId)) &&
+        firestore.get(/databases/(default)/documents/family_links/$(request.auth.uid + '_' + studentId)).data.status == 'active' &&
+        firestore.get(/databases/(default)/documents/family_links/$(request.auth.uid + '_' + studentId)).data.isDeleted == false;
+    }
+
+    function isAssignedCoachOf(studentId) {
+      return isSignedIn() &&
+        firestore.exists(/databases/(default)/documents/student_provider_links/$(studentId + '_' + request.auth.uid + '_coach_independent')) &&
+        firestore.get(/databases/(default)/documents/student_provider_links/$(studentId + '_' + request.auth.uid + '_coach_independent')).data.isDeleted == false &&
+        firestore.get(/databases/(default)/documents/student_provider_links/$(studentId + '_' + request.auth.uid + '_coach_independent')).data.accessStatus in ['active', 'grace_period'];
+    }
+
+    // 1. Kullanıcı Avatarları: Maksimum 2 MB, yalnızca image/jpeg | image/png | image/webp
+    match /avatars/{userId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isOwner(userId) &&
+        request.resource != null &&
+        request.resource.size <= 2 * 1024 * 1024 &&
+        hasValidContentType('image/(jpeg|png|webp)');
+    }
+
+    // 2. Rapor PDF'leri: İstemci yazması kapalı (yalnızca Cloud Functions); öğrenci, veli, koç veya HQ okuyabilir
+    match /reports/{studentId}/{fileName} {
+      allow read: if isOwner(studentId) ||
+        isHqAdmin() ||
+        isVerifiedParentOf(studentId) ||
+        isAssignedCoachOf(studentId);
+      allow write: if false;
+    }
+
+    // 3. Soru Çözüm Görselleri: Maksimum 5 MB, yalnızca image/jpeg | image/png | image/webp, yalnızca sahip öğrenci yükleyebilir
+    match /question_vault/{studentId}/{fileName} {
+      allow read: if isOwner(studentId) ||
+        isHqAdmin() ||
+        isAssignedCoachOf(studentId);
+      allow write: if isOwner(studentId) &&
+        request.resource != null &&
+        request.resource.size <= 5 * 1024 * 1024 &&
+        hasValidContentType('image/(jpeg|png|webp)');
+    }
+
+    // 4. Master Kaynak Kataloğu Kapak Görselleri (Maks. 3 MB, jpg/png/webp)
+    match /catalog/covers/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isSuperAdmin() &&
+        request.resource != null &&
+        request.resource.size <= 3 * 1024 * 1024 &&
+        hasValidContentType('image/(jpeg|png|webp)');
+    }
+
+    // 5. Master Kaynak Kataloğu Dijital PDF'leri (Maks. 25 MB, application/pdf)
+    match /catalog/pdfs/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isSuperAdmin() &&
+        request.resource != null &&
+        request.resource.size <= 25 * 1024 * 1024 &&
+        request.resource.contentType == 'application/pdf';
+    }
+
+    // 6. Genel Medya Kütüphanesi & Pazarlama Görselleri (Maks. 10 MB, görseller + SVG + PDF)
+    match /media/general/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isHqAdmin() &&
+        request.resource != null &&
+        request.resource.size <= 10 * 1024 * 1024 &&
+        (
+          hasValidContentType('image/(jpeg|png|webp|svg\\+xml)') ||
+          request.resource.contentType == 'application/pdf'
+        );
+    }
+
+    match /media/marketing/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isHqAdmin() &&
+        request.resource != null &&
+        request.resource.size <= 10 * 1024 * 1024 &&
+        (
+          hasValidContentType('image/(jpeg|png|webp|svg\\+xml)') ||
+          request.resource.contentType == 'application/pdf'
+        );
+    }
+
+    // 7. Kurumsal Marka & Logo Görselleri (Faz 5.1 & 5.5: Maks. 5 MB, yalnızca image/jpeg | image/png | image/webp)
+    match /organizations/{orgId}/branding/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if canManageOrgMedia(orgId, ['institution_admin', 'library_admin', 'store_admin', 'publisher']) &&
+        request.resource != null &&
+        request.resource.size <= 5 * 1024 * 1024 &&
+        hasValidContentType('image/(jpeg|png|webp)');
+    }
+
+    // 8. Online Eğitim Kapak Görseli ve Ders Ekleri (Faz 5.2: Maks. 15 MB, jpg/png/webp/pdf, yalnızca eğitmen veya HQ)
+    match /courses/{instructorId}/{courseId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if (isOwner(instructorId) || isHqAdmin()) &&
+        request.resource != null &&
+        request.resource.size <= 15 * 1024 * 1024 &&
+        (
+          hasValidContentType('image/(jpeg|png|webp)') ||
+          request.resource.contentType == 'application/pdf'
+        );
+    }
+
+    // 8b. Kütüphane Vitrin & Salon Görselleri (Faz 5.3: Maks. 3 MB, image/jpeg|png|webp, yalnızca library_admin veya HQ)
+    match /organizations/{orgId}/library/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if canManageOrgMedia(orgId, ['library_admin']) &&
+        request.resource != null &&
+        request.resource.size <= 3 * 1024 * 1024 &&
+        hasValidContentType('image/(jpeg|png|webp)');
+    }
+
+    // 8c. Yayıncı & Mağaza Katalog Önerisi Kapakları ve Soru Görselleri (Faz 5.5: Maks. 3 MB, jpg/png/webp)
+    match /organizations/{orgId}/catalog/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if canManageOrgMedia(orgId, ['publisher', 'store_admin']) &&
+        request.resource != null &&
+        request.resource.size <= 3 * 1024 * 1024 &&
+        hasValidContentType('image/(jpeg|png|webp)');
+    }
+
+    // 8d. Mağaza Ürün Görselleri (Faz 5.5: Maks. 3 MB, jpg/png/webp)
+    match /organizations/{orgId}/store/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if canManageOrgMedia(orgId, ['store_admin']) &&
+        request.resource != null &&
+        request.resource.size <= 3 * 1024 * 1024 &&
+        hasValidContentType('image/(jpeg|png|webp)');
+    }
+
+    // 8e. Kamusal Kariyer Başvuru CV PDF'leri (Faz 6.1: İstemci yazması tamamen kapalı — yalnızca 5 dk V4 imzalı URL ile yüklenir, yalnızca HQ/SuperAdmin okur)
+    match /careers/incoming/{fileName} {
+      allow read: if isHqAdmin();
+      allow write: if false;
+    }
+
+    // 9. Varsayılan Kural (Default Deny-All)
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

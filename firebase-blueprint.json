@@ -1,0 +1,177 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Signed-in user profile synchronized from Firebase Auth.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth user ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified email address of the user.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional avatar URL.",
+          "maxLength": 512
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "Workspace or Maps item saved by the user into Firestore.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Display title of the saved item.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "source": {
+          "type": "string",
+          "description": "Origin integration name.",
+          "enum": [
+            "drive",
+            "sheets",
+            "gmail",
+            "calendar",
+            "docs",
+            "slides",
+            "tasks",
+            "chat",
+            "forms",
+            "meet",
+            "contacts",
+            "classroom",
+            "maps"
+          ],
+          "maxLength": 32
+        },
+        "externalId": {
+          "type": "string",
+          "description": "ID of the item in the external service.",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "url": {
+          "type": "string",
+          "description": "Optional direct URL.",
+          "maxLength": 512
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["userId", "title", "source", "externalId", "createdAt"]
+    },
+    "IntegrationLog": {
+      "title": "IntegrationLog",
+      "description": "Immutable activity record for user integration checks.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "integration": {
+          "type": "string",
+          "description": "Integration identifier.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "action": {
+          "type": "string",
+          "description": "Action summary.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["userId", "integration", "action", "createdAt"]
+    },
+    "MailQueueItem": {
+      "title": "MailQueueItem",
+      "description": "Server-only transactional notification email queued for Firebase Trigger Email from Firestore extension.",
+      "type": "object",
+      "properties": {
+        "to": {
+          "type": "string",
+          "format": "email",
+          "description": "Recipient email address.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "message": {
+          "type": "object",
+          "description": "Email subject, plain text, and HTML payload."
+        },
+        "metadata": {
+          "type": "object",
+          "description": "Event type, idempotency key, and creation timestamp."
+        }
+      },
+      "required": ["to", "message", "metadata"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile documents restricted to the verified owner."
+    },
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "User-saved Google Workspace and Maps bookmarks."
+    },
+    "/users/{userId}/logs/{logId}": {
+      "schema": { "$ref": "#/entities/IntegrationLog" },
+      "description": "User integration activity logs."
+    },
+    "/mail/{mailId}": {
+      "schema": { "$ref": "#/entities/MailQueueItem" },
+      "description": "Server-only Firebase Trigger Email queue collection (client access completely denied)."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Giriş Paneli",
+  "description": "Kullanıcı adı ve şifre alanlarına sahip sade giriş paneli.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
