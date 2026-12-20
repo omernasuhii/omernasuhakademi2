@@ -54,7 +54,7 @@ interface LocationSnapshot {
 
 function readWindowLocation(): LocationSnapshot {
   if (typeof window === 'undefined') {
-    return { pathname: '/giris', search: '' };
+    return { pathname: '/', search: '' };
   }
   return {
     pathname: window.location.pathname || '/',
@@ -223,7 +223,7 @@ export default function App() {
     mod.resetGrantedGoogleScopes();
     setFirebaseUser(null);
     setAccessToken(null);
-    navigate('/giris', { replace: true });
+    navigate('/', { replace: true });
   };
 
   const wrapWithResilience = (content: React.ReactNode) => (
@@ -231,7 +231,7 @@ export default function App() {
       <OfflineStatusBanner />
       <RouteErrorBoundary
         resetKey={locationState.pathname}
-        onNavigateHome={() => navigate('/giris')}
+        onNavigateHome={() => navigate('/')}
       >
         {content}
       </RouteErrorBoundary>
@@ -301,8 +301,8 @@ export default function App() {
     );
   }
 
-  // Kimlik doğrulama kapıları (/giris, /kayit, /egitimci-kayit)
-  const cleanAuthPath = locationState.pathname.replace(/\/+$/, '') || '/giris';
+  // Kimlik doğrulama kapıları (/, /kayit, /egitimci-kayit)
+  const cleanAuthPath = locationState.pathname.replace(/\/+$/, '') || '/';
   return wrapWithResilience(
     <>
       {cleanAuthPath === '/kayit' ? (

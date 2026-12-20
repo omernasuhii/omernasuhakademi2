@@ -145,7 +145,7 @@ export function PanelRouteView({
         onNavigate('/ogrenci/abonelikler');
         break;
       case 'unauthenticated':
-        onNavigate('/giris');
+        onNavigate('/');
         break;
       default:
         if (activePanelDef) {

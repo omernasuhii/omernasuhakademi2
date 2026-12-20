@@ -86,7 +86,7 @@ export function VerificationGatePage({
     setIsSigningOut(true);
     try {
       await signOutAndClearStores();
-      onNavigate('/giris', { replace: true });
+      onNavigate('/', { replace: true });
     } finally {
       setIsSigningOut(false);
     }

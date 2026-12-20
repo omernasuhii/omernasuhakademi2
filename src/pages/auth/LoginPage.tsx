@@ -84,7 +84,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
       <SeoHead
         title="Giriş Yap | FocusON Akademi"
         description="FocusON Akademi eğitim, koçluk ve kurum yönetim platformuna güvenle giriş yapın."
-        pathname="/giris"
+        pathname="/"
         noIndex
       />
       <div className="flex flex-col gap-6">

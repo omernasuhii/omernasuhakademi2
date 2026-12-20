@@ -442,7 +442,7 @@ export function EducatorRegisterPage({
         <div className="pt-2 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[length:var(--text-xs)] text-[var(--text-secondary)]">
           <button
             type="button"
-            onClick={() => onNavigate('/giris')}
+            onClick={() => onNavigate('/')}
             disabled={isBusy}
             className="font-semibold text-[var(--accent-primary)] hover:underline cursor-pointer"
           >

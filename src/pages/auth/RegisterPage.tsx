@@ -492,7 +492,7 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
           <span>{t('auth.hasAccountPrompt')} </span>
           <button
             type="button"
-            onClick={() => onNavigate('/giris')}
+            onClick={() => onNavigate('/')}
             disabled={isBusy}
             className="font-semibold text-[var(--accent-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)] rounded cursor-pointer"
           >

@@ -75,6 +75,7 @@ function extractQueryString(rawPath: string, explicitSearch?: string): string {
 export function isPublicAuthPath(pathname: string): boolean {
   const clean = normalizePathname(pathname);
   return (
+    clean === '/' ||
     clean === '/giris' ||
     clean === '/kayit' ||
     clean === '/egitimci-kayit' ||
@@ -186,10 +187,11 @@ function resolveDefaultAuthenticatedRoute(searchQuery: string): string {
 
 /**
  * Merkezi Rota Koruyucu (Route Guard — Kapalı Portal Modu)
- * Halka açık hiçbir sayfa yoktur; oturumsuz tüm girişler yalnızca /giris, /kayit ve /egitimci-kayit ekranlarına açılır.
+ * Halka açık hiçbir sayfa yoktur; kök URL ('/') doğrudan giriş ekranıdır.
+ * Oturumsuz girişler yalnızca '/', '/kayit' ve '/egitimci-kayit' ekranlarına açılır.
  * Karar Öncelik Sırası:
  * 1. Oturum yükleniyorsa -> loading
- * 2. Giriş yapılmamışsa -> auth rotalarındaysa allow, değilse /giris (veya korumalı panel rotasıysa /giris?redirect=...)
+ * 2. Giriş yapılmamışsa -> '/giris' -> '/', auth rotalarındaysa allow, değilse '/' (veya korumalı panel rotasıysa '/?redirect=...')
  * 3. Giriş yapılmış ve '/', auth veya kaldırılmış kamusal rotadaysa -> demo süresi dolmuşsa /demo/paket-gecis, değilse aktif panelin defaultRoute'u
  * 4. Demo süresi dolmuşsa ve rota '/demo/paket-gecis' değilse -> /demo/paket-gecis
  * 5. Blueprint eşleşmesi yoksa -> not_found
@@ -213,8 +215,15 @@ export function resolveRouteGuard(input: RouteGuardInput): RouteGuardResult {
   const needsOnboarding = input.needsOnboarding ?? authState.needsOnboarding;
   const isDemoExpired = input.isDemoExpired ?? authState.isDemoExpired;
 
-  // 2. Giriş Yapılmamışsa — Yalnızca Giriş / Kayıt Ekranlarına İzin Ver
+  // 2. Giriş Yapılmamışsa — Doğrudan Kök ('/') Giriş Ekranı ve Kayıt Ekranları
   if (!isAuthenticated) {
+    if (cleanPath === '/giris') {
+      return {
+        type: 'redirect',
+        to: searchQuery ? `/${searchQuery}` : '/',
+      };
+    }
+
     if (isPublicAuthPath(cleanPath)) {
       return {
         type: 'allow',
@@ -223,23 +232,16 @@ export function resolveRouteGuard(input: RouteGuardInput): RouteGuardResult {
       };
     }
 
-    if (cleanPath === '/') {
-      return {
-        type: 'redirect',
-        to: searchQuery ? `/giris${searchQuery}` : '/giris',
-      };
-    }
-
     if (isLegacyRemovedPublicPath(cleanPath) || !findBlueprintByPath(cleanPath)) {
       return {
         type: 'redirect',
-        to: '/giris',
+        to: '/',
       };
     }
 
     return {
       type: 'redirect',
-      to: `/giris?redirect=${encodeURIComponent(fullTarget)}`,
+      to: `/?redirect=${encodeURIComponent(fullTarget)}`,
     };
   }
 

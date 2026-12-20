@@ -277,7 +277,7 @@ export async function signOutAndClearStores(): Promise<void> {
     await errorService.capture(err, {
       source: 'client',
       severity: 'warning',
-      routePath: '/giris',
+      routePath: '/',
       operation: 'signOutAndClearStores',
     });
   }

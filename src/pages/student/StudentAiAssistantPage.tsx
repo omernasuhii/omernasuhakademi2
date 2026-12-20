@@ -119,7 +119,7 @@ export function StudentAiAssistantPage({ onNavigate }: PageComponentProps) {
     return (
       <LockedState
         decision={{ allowed: false, reason: 'unauthenticated' }}
-        onAction={() => onNavigate('/giris')}
+        onAction={() => onNavigate('/')}
       />
     );
   }

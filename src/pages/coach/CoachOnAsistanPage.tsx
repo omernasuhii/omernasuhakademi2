@@ -231,7 +231,7 @@ export const CoachOnAsistanPage: React.FC<PageComponentProps> = ({
     return (
       <LockedState
         decision={{ allowed: false, reason: 'unauthenticated' }}
-        onAction={() => onNavigate('/giris')}
+        onAction={() => onNavigate('/')}
       />
     );
   }
