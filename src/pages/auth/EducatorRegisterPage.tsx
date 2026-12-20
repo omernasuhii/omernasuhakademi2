@@ -207,7 +207,7 @@ export function EducatorRegisterPage({
         title="Eğitimci Başvurusu (Koç & Özel Ders) | FocusON Akademi"
         description="Öğrenci koçu veya özel ders hocası olarak başvurun, 1.500 TL Hoş Geldin Hediyesi ile başlayın."
         pathname="/egitimci-kayit"
-        robotsOverride="noindex, follow"
+        noIndex
       />
       <div className="flex flex-col gap-5">
         <div className="flex flex-col gap-1.5">
@@ -456,15 +456,6 @@ export function EducatorRegisterPage({
             className="hover:text-[var(--accent-primary)] hover:underline cursor-pointer"
           >
             {t('auth.registerLinkCta')}
-          </button>
-          <span aria-hidden="true">·</span>
-          <button
-            type="button"
-            onClick={() => onNavigate('/kurumsal-basvuru')}
-            disabled={isBusy}
-            className="hover:text-[var(--accent-primary)] hover:underline cursor-pointer"
-          >
-            {t('publicIntake.navB2bLink')}
           </button>
         </div>
       </div>

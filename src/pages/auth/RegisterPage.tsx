@@ -28,9 +28,11 @@ import {
   callCheckRegistrationAvailability,
   callRegisterStudentAccount,
 } from '@/lib/services/functions-client.service';
+import type { LegalDocumentSlug } from '@/lib/config/legal-documents';
 import { authStore } from '@/lib/stores/auth.store';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import { AuthShellLayout } from './AuthShellLayout';
+import { LegalDocumentModal } from './LegalDocumentModal';
 
 export interface RegisterPageProps {
   onNavigate: (path: string, options?: { replace?: boolean }) => void;
@@ -55,6 +57,7 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [legalSlug, setLegalSlug] = useState<LegalDocumentSlug | null>(null);
 
   const capturedReferral = useMemo(() => getCapturedReferral(), []);
   const strength = useMemo(() => evaluatePasswordStrength(password), [password]);
@@ -202,7 +205,7 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
         title="Öğrenci Hesabı Oluştur | FocusON Akademi"
         description="Öğrenci olarak FocusON Akademi’ye ücretsiz kayıt olun."
         pathname="/kayit"
-        robotsOverride="noindex, follow"
+        noIndex
       />
       <div className="flex flex-col gap-5">
         <div className="flex flex-col gap-1.5">
@@ -467,23 +470,21 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
 
         <p className="text-center text-[length:var(--text-xs)] leading-relaxed text-[var(--text-muted)]">
           {t('publicLegal.legalConsentPrefix')}{' '}
-          <a
-            href="/yasal/kvkk-aydinlatma"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-semibold text-[var(--accent-primary)] hover:underline"
+          <button
+            type="button"
+            onClick={() => setLegalSlug('kvkk-aydinlatma')}
+            className="font-semibold text-[var(--accent-primary)] hover:underline cursor-pointer"
           >
             {t('publicLegal.kvkkLinkLabel')}
-          </a>{' '}
+          </button>{' '}
           {t('publicLegal.legalConsentMiddle')}{' '}
-          <a
-            href="/yasal/kullanim-kosullari"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-semibold text-[var(--accent-primary)] hover:underline"
+          <button
+            type="button"
+            onClick={() => setLegalSlug('kullanim-kosullari')}
+            className="font-semibold text-[var(--accent-primary)] hover:underline cursor-pointer"
           >
             {t('publicLegal.termsLinkLabel')}
-          </a>{' '}
+          </button>{' '}
           {t('publicLegal.legalConsentSuffix')}
         </p>
 
@@ -507,17 +508,6 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
             className="font-semibold text-[var(--accent-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)] rounded cursor-pointer"
           >
             {t('auth.educatorRegisterLinkCta')}
-          </button>
-          <span className="text-[var(--text-muted)]" aria-hidden="true">
-            ·
-          </span>
-          <button
-            type="button"
-            onClick={() => onNavigate('/')}
-            disabled={isBusy}
-            className="text-[var(--text-muted)] hover:text-[var(--accent-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)] rounded cursor-pointer"
-          >
-            {t('publicLegal.backToHome')}
           </button>
         </div>
       </div>
@@ -544,6 +534,11 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
             phoneToSave: verifiedPhone || phone,
           });
         }}
+      />
+
+      <LegalDocumentModal
+        slug={legalSlug}
+        onClose={() => setLegalSlug(null)}
       />
     </AuthShellLayout>
   );

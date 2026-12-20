@@ -12,3 +12,4 @@ export { VerificationGatePage } from './VerificationGatePage';
 export { PendingApprovalPage } from './PendingApprovalPage';
 export { OnboardingStepRole } from './OnboardingStepRole';
 export { OnboardingWizardPage } from './OnboardingWizardPage';
+export { LegalDocumentModal } from './LegalDocumentModal';

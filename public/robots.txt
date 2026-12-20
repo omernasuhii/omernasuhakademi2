@@ -1,9 +1,5 @@
 User-agent: *
-Allow: /
-Allow: /kurumsal-basvuru
-Allow: /kariyer
-Allow: /yasal/
-
+Disallow: /
 Disallow: /ogrenci/
 Disallow: /koc/
 Disallow: /veli/
@@ -22,5 +18,3 @@ Disallow: /egitimci-kayit
 Disallow: /kayit-tamamla
 Disallow: /dogrulama
 Disallow: /onay-bekleniyor
-
-Sitemap: https://omernasuhakademi.com/sitemap.xml

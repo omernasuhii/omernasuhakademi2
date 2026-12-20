@@ -47,22 +47,6 @@ const LazyWorkspaceHub = lazy(() =>
   }))
 );
 
-const LazyPublicLandingPage = lazy(
-  () => import('@/pages/public/LandingPage')
-);
-
-const LazyPublicLegalDocumentPage = lazy(
-  () => import('@/pages/public/LegalDocumentPage')
-);
-
-const LazyPublicB2bApplicationPage = lazy(
-  () => import('@/pages/public/PublicB2bApplicationPage')
-);
-
-const LazyPublicCareerApplicationPage = lazy(
-  () => import('@/pages/public/PublicCareerApplicationPage')
-);
-
 interface LocationSnapshot {
   pathname: string;
   search: string;
@@ -247,7 +231,7 @@ export default function App() {
       <OfflineStatusBanner />
       <RouteErrorBoundary
         resetKey={locationState.pathname}
-        onNavigateHome={() => navigate('/')}
+        onNavigateHome={() => navigate('/giris')}
       >
         {content}
       </RouteErrorBoundary>
@@ -261,87 +245,6 @@ export default function App() {
           <SkeletonLoader variant="card" count={1} />
         </div>
       </main>
-    );
-  }
-
-  // Kamusal Vitrin (/) — Oturumsuz ve Oturumlu Ziyaretçiler İçin
-  const isOnPublicLandingRoute =
-    rootGuardDecision.type === 'allow' &&
-    Boolean(rootGuardDecision.isPublicLandingRoute);
-
-  if (isOnPublicLandingRoute) {
-    return wrapWithResilience(
-      <>
-        <Suspense
-          fallback={
-            <main className="min-h-dvh w-full bg-[var(--bg-canvas)] p-[var(--space-6)] flex items-center justify-center">
-              <div className="w-full max-w-6xl">
-                <SkeletonLoader variant="card" count={2} />
-              </div>
-            </main>
-          }
-        >
-          <LazyPublicLandingPage onNavigate={(path) => navigate(path)} />
-        </Suspense>
-        <ToastContainer />
-      </>
-    );
-  }
-
-  // Zorunlu Yasal Sayfalar (/yasal ve /yasal/:slug)
-  const isOnPublicLegalRoute =
-    rootGuardDecision.type === 'allow' &&
-    Boolean(rootGuardDecision.isPublicLegalRoute);
-
-  if (isOnPublicLegalRoute) {
-    return wrapWithResilience(
-      <>
-        <Suspense
-          fallback={
-            <main className="min-h-dvh w-full bg-[var(--bg-canvas)] p-[var(--space-6)] flex items-center justify-center">
-              <div className="w-full max-w-4xl">
-                <SkeletonLoader variant="card" count={1} />
-              </div>
-            </main>
-          }
-        >
-          <LazyPublicLegalDocumentPage
-            slug={rootGuardDecision.params.slug}
-            currentPath={locationState.pathname}
-            onNavigate={(path) => navigate(path)}
-          />
-        </Suspense>
-        <ToastContainer />
-      </>
-    );
-  }
-
-  // Kamusal Başvuru Formları (/kurumsal-basvuru, /kariyer)
-  const isOnPublicIntakeRoute =
-    rootGuardDecision.type === 'allow' &&
-    Boolean(rootGuardDecision.isPublicIntakeRoute);
-
-  if (isOnPublicIntakeRoute) {
-    const cleanPublicPath = locationState.pathname.replace(/\/+$/, '') || '/';
-    return wrapWithResilience(
-      <>
-        <Suspense
-          fallback={
-            <main className="min-h-dvh w-full bg-[var(--bg-canvas)] p-[var(--space-6)] flex items-center justify-center">
-              <div className="w-full max-w-3xl">
-                <SkeletonLoader variant="card" count={1} />
-              </div>
-            </main>
-          }
-        >
-          {cleanPublicPath === '/kariyer' ? (
-            <LazyPublicCareerApplicationPage onNavigate={(path) => navigate(path)} />
-          ) : (
-            <LazyPublicB2bApplicationPage onNavigate={(path) => navigate(path)} />
-          )}
-        </Suspense>
-        <ToastContainer />
-      </>
     );
   }
 
@@ -403,9 +306,13 @@ export default function App() {
   return wrapWithResilience(
     <>
       {cleanAuthPath === '/kayit' ? (
-        <RegisterPage onNavigate={(path) => navigate(path)} />
+        <RegisterPage
+          onNavigate={(path, options) => navigate(path, options)}
+        />
       ) : cleanAuthPath === '/egitimci-kayit' ? (
-        <EducatorRegisterPage onNavigate={(path) => navigate(path)} />
+        <EducatorRegisterPage
+          onNavigate={(path, options) => navigate(path, options)}
+        />
       ) : (
         <LoginPage onNavigate={(path) => navigate(path)} />
       )}

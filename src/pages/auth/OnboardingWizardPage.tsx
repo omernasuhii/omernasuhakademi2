@@ -21,12 +21,14 @@ import type {
   CompleteUserOnboardingInput,
   SelfOnboardingRoleId,
 } from '@/lib/services/functions-client.service';
+import type { LegalDocumentSlug } from '@/lib/config/legal-documents';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import { useTaxonomyStore } from '@/lib/stores/taxonomyStore';
 import type { CurriculumLevelDoc } from '@/lib/types/schema';
 import { resolveStudentAcademicScope } from '@/lib/utils/taxonomy-resolver';
 import { AuthShellLayout } from './AuthShellLayout';
+import { LegalDocumentModal } from './LegalDocumentModal';
 import { OnboardingRoleFieldsSection } from './OnboardingRoleFieldsSection';
 import { OnboardingStepRole } from './OnboardingStepRole';
 
@@ -60,6 +62,7 @@ export function OnboardingWizardPage({
   const [referredByCode, setReferredByCode] = useState(
     () => getCapturedReferral() ?? ''
   );
+  const [legalSlug, setLegalSlug] = useState<LegalDocumentSlug | null>(null);
 
   const [levels, setLevels] = useState<CurriculumLevelDoc[]>([]);
   const [gradeId, setGradeId] = useState('');
@@ -402,23 +405,21 @@ export function OnboardingWizardPage({
 
             <p className="text-[length:var(--text-xs)] leading-relaxed text-[var(--text-muted)]">
               {t('publicLegal.legalConsentPrefix')}{' '}
-              <a
-                href="/yasal/kvkk-aydinlatma"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-semibold text-[var(--accent-primary)] hover:underline"
+              <button
+                type="button"
+                onClick={() => setLegalSlug('kvkk-aydinlatma')}
+                className="font-semibold text-[var(--accent-primary)] hover:underline cursor-pointer"
               >
                 {t('publicLegal.kvkkLinkLabel')}
-              </a>{' '}
+              </button>{' '}
               {t('publicLegal.legalConsentMiddle')}{' '}
-              <a
-                href="/yasal/kullanim-kosullari"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-semibold text-[var(--accent-primary)] hover:underline"
+              <button
+                type="button"
+                onClick={() => setLegalSlug('kullanim-kosullari')}
+                className="font-semibold text-[var(--accent-primary)] hover:underline cursor-pointer"
               >
                 {t('publicLegal.termsLinkLabel')}
-              </a>{' '}
+              </button>{' '}
               {t('publicLegal.legalConsentSuffix')}
             </p>
 
@@ -450,6 +451,11 @@ export function OnboardingWizardPage({
           </form>
         )}
       </div>
+
+      <LegalDocumentModal
+        slug={legalSlug}
+        onClose={() => setLegalSlug(null)}
+      />
     </AuthShellLayout>
   );
 }

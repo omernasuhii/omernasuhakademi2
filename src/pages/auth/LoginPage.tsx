@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { AlertCircle, Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import { SeoHead } from '@/components/seo/SeoHead';
 import { Button, Input } from '@/components/ui';
+import type { LegalDocumentSlug } from '@/lib/config/legal-documents';
 import {
   checkGoogleUserRegisteredOrSignOut,
   mapFirebaseAuthErrorToKey,
@@ -12,6 +13,7 @@ import {
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import { AuthShellLayout } from './AuthShellLayout';
 import { ForgotPasswordModal } from './ForgotPasswordModal';
+import { LegalDocumentModal } from './LegalDocumentModal';
 
 export interface LoginPageProps {
   onNavigate: (path: string) => void;
@@ -27,6 +29,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showRegisterShortcut, setShowRegisterShortcut] = useState(false);
   const [forgotOpen, setForgotOpen] = useState(false);
+  const [legalSlug, setLegalSlug] = useState<LegalDocumentSlug | null>(null);
 
   const isBusy = isSubmitting || isGoogleSubmitting;
 
@@ -82,7 +85,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
         title="Giriş Yap | FocusON Akademi"
         description="FocusON Akademi eğitim, koçluk ve kurum yönetim platformuna güvenle giriş yapın."
         pathname="/giris"
-        robotsOverride="noindex, follow"
+        noIndex
       />
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-1.5">
@@ -276,39 +279,21 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
         <div className="pt-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[length:var(--text-xs)] text-[var(--text-muted)]">
           <button
             type="button"
-            onClick={() => onNavigate('/')}
+            onClick={() => setLegalSlug('kvkk-aydinlatma')}
             disabled={isBusy}
             className="hover:text-[var(--accent-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)] rounded cursor-pointer"
-          >
-            {t('publicLegal.backToHome')}
-          </button>
-          <span aria-hidden="true">·</span>
-          <button
-            type="button"
-            onClick={() => onNavigate('/kurumsal-basvuru')}
-            disabled={isBusy}
-            className="hover:text-[var(--accent-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)] rounded cursor-pointer"
-          >
-            {t('publicIntake.navB2bLink')}
-          </button>
-          <span aria-hidden="true">·</span>
-          <button
-            type="button"
-            onClick={() => onNavigate('/kariyer')}
-            disabled={isBusy}
-            className="hover:text-[var(--accent-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)] rounded cursor-pointer"
-          >
-            {t('publicIntake.navCareerLink')}
-          </button>
-          <span aria-hidden="true">·</span>
-          <a
-            href="/yasal/kvkk-aydinlatma"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hover:text-[var(--accent-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)] rounded"
           >
             {t('publicLegal.kvkkLinkLabel')}
-          </a>
+          </button>
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
+            onClick={() => setLegalSlug('kullanim-kosullari')}
+            disabled={isBusy}
+            className="hover:text-[var(--accent-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)] rounded cursor-pointer"
+          >
+            {t('publicLegal.termsLinkLabel')}
+          </button>
         </div>
       </div>
 
@@ -316,6 +301,11 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
         open={forgotOpen}
         initialEmail={email}
         onClose={() => setForgotOpen(false)}
+      />
+
+      <LegalDocumentModal
+        slug={legalSlug}
+        onClose={() => setLegalSlug(null)}
       />
     </AuthShellLayout>
   );

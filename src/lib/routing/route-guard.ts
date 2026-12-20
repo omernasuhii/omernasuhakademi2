@@ -24,10 +24,7 @@ export type RouteGuardResult =
     }
   | {
       type: 'allow';
-      isPublicLandingRoute?: boolean;
-      isPublicLegalRoute?: boolean;
       isPublicAuthRoute?: boolean;
-      isPublicIntakeRoute?: boolean;
       isAuthGateRoute?: boolean;
       page?: BlueprintPageEntry;
       params: Record<string, string>;
@@ -97,34 +94,17 @@ export function isAuthGatePath(pathname: string): boolean {
   );
 }
 
-export function isPublicIntakePath(pathname: string): boolean {
+function isLegacyRemovedPublicPath(pathname: string): boolean {
   const clean = normalizePathname(pathname);
-  return clean === '/kurumsal-basvuru' || clean === '/kariyer';
-}
-
-export function isPublicLegalPath(pathname: string): boolean {
-  const clean = normalizePathname(pathname);
-  if (clean === '/yasal' || clean.startsWith('/yasal/')) {
+  if (
+    clean === '/kurumsal-basvuru' ||
+    clean === '/kariyer' ||
+    clean === '/yasal' ||
+    clean.startsWith('/yasal/')
+  ) {
     return true;
   }
   return Boolean(LEGACY_LEGAL_SHORTCUTS[clean]);
-}
-
-export function extractLegalSlug(pathname: string): string {
-  const clean = normalizePathname(pathname);
-  const shortcut = LEGACY_LEGAL_SHORTCUTS[clean];
-  if (shortcut) {
-    return shortcut;
-  }
-  if (clean.startsWith('/yasal/')) {
-    const rawSlug = clean.slice('/yasal/'.length).split('/')[0] ?? '';
-    try {
-      return decodeURIComponent(rawSlug);
-    } catch {
-      return rawSlug;
-    }
-  }
-  return '';
 }
 
 /**
@@ -191,7 +171,8 @@ function resolveDefaultAuthenticatedRoute(searchQuery: string): string {
       redirectTarget.startsWith('/') &&
       !redirectTarget.startsWith('//') &&
       redirectTarget !== '/' &&
-      !isPublicAuthPath(redirectTarget)
+      !isPublicAuthPath(redirectTarget) &&
+      !isLegacyRemovedPublicPath(redirectTarget)
     ) {
       return redirectTarget;
     }
@@ -204,12 +185,12 @@ function resolveDefaultAuthenticatedRoute(searchQuery: string): string {
 }
 
 /**
- * Merkezi Rota Koruyucu (Route Guard)
+ * Merkezi Rota Koruyucu (Route Guard — Kapalı Portal Modu)
+ * Halka açık hiçbir sayfa yoktur; oturumsuz tüm girişler yalnızca /giris, /kayit ve /egitimci-kayit ekranlarına açılır.
  * Karar Öncelik Sırası:
  * 1. Oturum yükleniyorsa -> loading
- * 1.5. Kamusal başvuru formları (/kurumsal-basvuru, /kariyer) -> allow
- * 2. Giriş yapılmamışsa -> /giris veya /giris?redirect=...
- * 3. Giriş yapılmış ve '/' veya '/giris' rotasındaysa -> demo süresi dolmuşsa /demo/paket-gecis, değilse aktif panelin defaultRoute'u
+ * 2. Giriş yapılmamışsa -> auth rotalarındaysa allow, değilse /giris (veya korumalı panel rotasıysa /giris?redirect=...)
+ * 3. Giriş yapılmış ve '/', auth veya kaldırılmış kamusal rotadaysa -> demo süresi dolmuşsa /demo/paket-gecis, değilse aktif panelin defaultRoute'u
  * 4. Demo süresi dolmuşsa ve rota '/demo/paket-gecis' değilse -> /demo/paket-gecis
  * 5. Blueprint eşleşmesi yoksa -> not_found
  * 6. Blueprint eşleşmesi varsa -> rbacStore.checkAccess ile allow veya locked
@@ -222,33 +203,7 @@ export function resolveRouteGuard(input: RouteGuardInput): RouteGuardResult {
   const searchQuery = extractQueryString(input.actualPath, input.search);
   const fullTarget = searchQuery ? `${cleanPath}${searchQuery}` : cleanPath;
 
-  // 0. Kamusal Vitrin (/), Yasal Dokümanlar (/yasal/:slug) ve Başvuru Formları (Anlık LCP — Sıfır Auth Beklemesi)
-  if (cleanPath === '/') {
-    return {
-      type: 'allow',
-      isPublicLandingRoute: true,
-      params: {},
-    };
-  }
-
-  if (isPublicLegalPath(cleanPath)) {
-    const slug = extractLegalSlug(cleanPath);
-    return {
-      type: 'allow',
-      isPublicLegalRoute: true,
-      params: slug ? { slug } : {},
-    };
-  }
-
-  if (isPublicIntakePath(cleanPath)) {
-    return {
-      type: 'allow',
-      isPublicIntakeRoute: true,
-      params: {},
-    };
-  }
-
-  // 1. Oturum Yükleniyorsa (Korumalı ve Auth Rotaları)
+  // 1. Oturum Yükleniyorsa
   if (isLoading) {
     return { type: 'loading' };
   }
@@ -258,13 +213,27 @@ export function resolveRouteGuard(input: RouteGuardInput): RouteGuardResult {
   const needsOnboarding = input.needsOnboarding ?? authState.needsOnboarding;
   const isDemoExpired = input.isDemoExpired ?? authState.isDemoExpired;
 
-  // 2. Giriş Yapılmamışsa
+  // 2. Giriş Yapılmamışsa — Yalnızca Giriş / Kayıt Ekranlarına İzin Ver
   if (!isAuthenticated) {
     if (isPublicAuthPath(cleanPath)) {
       return {
         type: 'allow',
         isPublicAuthRoute: true,
         params: {},
+      };
+    }
+
+    if (cleanPath === '/') {
+      return {
+        type: 'redirect',
+        to: searchQuery ? `/giris${searchQuery}` : '/giris',
+      };
+    }
+
+    if (isLegacyRemovedPublicPath(cleanPath) || !findBlueprintByPath(cleanPath)) {
+      return {
+        type: 'redirect',
+        to: '/giris',
       };
     }
 
@@ -302,8 +271,12 @@ export function resolveRouteGuard(input: RouteGuardInput): RouteGuardResult {
     };
   }
 
-  // 3. Giriş Yapılmış ve Giriş/Kayıt Rotasındaysa
-  if (isPublicAuthPath(cleanPath)) {
+  // 3. Giriş Yapılmış ve Kök (/), Giriş/Kayıt veya Kaldırılmış Kamusal Rotadaysa
+  if (
+    cleanPath === '/' ||
+    isPublicAuthPath(cleanPath) ||
+    isLegacyRemovedPublicPath(cleanPath)
+  ) {
     if (isDemoExpired) {
       return {
         type: 'redirect',
