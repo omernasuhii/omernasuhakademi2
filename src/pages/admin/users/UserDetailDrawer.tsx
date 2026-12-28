@@ -193,7 +193,13 @@ export function UserDetailDrawer({
         onClose={onClose}
         widthClassName="max-w-2xl"
         title={user ? `${user.firstName} ${user.lastName}`.trim() : ''}
-        description={user ? `${user.email} • UID: ${user.uid}` : ''}
+        description={
+          user
+            ? user.username
+              ? `${user.email} • @${user.username}`
+              : user.email
+            : ''
+        }
       >
         {user && (
           <div className="space-y-4">

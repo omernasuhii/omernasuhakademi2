@@ -27,12 +27,11 @@ import {
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import { useTaxonomyStore } from '@/lib/stores/taxonomyStore';
-import { StudentConnectionCodeCard } from '@/components/student/StudentConnectionCodeCard';
 import { StudentFamilyRequestsCard } from '@/components/student/StudentFamilyRequestsCard';
 import { StudentDigitalPassModal } from '@/components/turnstile/StudentDigitalPassModal';
-import { LINK_ACCESS_STATUSES } from '@/lib/types/constants';
 import { resolveStudentUiPolicy } from '@/lib/utils/access-gate-rules';
 import { resolveStudentAcademicScope } from '@/lib/utils/taxonomy-resolver';
+import { StudentConnectionsCard } from './profile/StudentConnectionsCard';
 
 export default function StudentProfilePage({ page, onNavigate }: PageComponentProps) {
   const { t, formatNumber } = useI18nStore();
@@ -263,15 +262,18 @@ export default function StudentProfilePage({ page, onNavigate }: PageComponentPr
     () =>
       resolveStudentUiPolicy(
         userDoc ?? authProfile,
-        bundle?.activeMemberships ?? memberships
+        bundle?.activeCourseOrg ?? bundle?.activeMemberships ?? memberships,
+        bundle?.activeCoachOrg ?? null
       ),
-    [userDoc, authProfile, bundle?.activeMemberships, memberships]
+    [
+      userDoc,
+      authProfile,
+      bundle?.activeCourseOrg,
+      bundle?.activeCoachOrg,
+      bundle?.activeMemberships,
+      memberships,
+    ]
   );
-  const activeCoachLink = bundle?.activeCoachLink ?? null;
-  const activeCourseMembership =
-    bundle?.activeMemberships.find((m) => m.orgId === userDoc?.activeCourseOrgId) ??
-    bundle?.activeMemberships[0] ??
-    null;
 
   return (
     <div className="space-y-6">
@@ -506,60 +508,13 @@ export default function StudentProfilePage({ page, onNavigate }: PageComponentPr
 
               <div className="space-y-4 lg:col-span-4">
                 <Card className="space-y-4 p-5">
-                  <div>
-                    <h2 className="text-base font-semibold text-[var(--text-primary)]">{t('studentProfile.bindingsCardTitle')}</h2>
-                    <p className="mt-1 text-xs text-[var(--text-muted)]">{t('studentProfile.bindingsCardSubtitle')}</p>
-                  </div>
-
-                  <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-medium text-[var(--text-muted)]">{t('studentProfile.activeCourseOrgLabel')}</span>
-                      <Badge tone={activeCourseMembership ? 'success' : 'neutral'}>
-                        {activeCourseMembership ? t('common.active') : t('studentProfile.notLinkedBadge')}
-                      </Badge>
-                    </div>
-                    <div className="mt-1.5 text-sm font-semibold text-[var(--text-primary)]">
-                      {activeCourseMembership?.orgSnapshot?.name || userDoc?.activeCourseOrgId || t('studentProfile.noActiveCourseOrg')}
-                    </div>
-                  </div>
-
-                  <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-medium text-[var(--text-muted)]">{t('studentProfile.activeCoachLabel')}</span>
-                      <Badge
-                        tone={
-                          activeCoachLink?.accessStatus === LINK_ACCESS_STATUSES.ACTIVE
-                            ? 'success'
-                            : activeCoachLink?.accessStatus === LINK_ACCESS_STATUSES.GRACE_PERIOD
-                            ? 'warning'
-                            : activeCoachLink?.accessStatus === LINK_ACCESS_STATUSES.FROZEN_LOCKED
-                            ? 'danger'
-                            : 'neutral'
-                        }
-                      >
-                        {activeCoachLink ? activeCoachLink.accessStatus : t('studentProfile.notLinkedBadge')}
-                      </Badge>
-                    </div>
-                    <div className="mt-1.5 text-sm font-semibold text-[var(--text-primary)]">
-                      {activeCoachLink?.providerSnapshot?.fullName || userDoc?.activeCoachId || t('studentProfile.noActiveCoach')}
-                    </div>
-                    {activeCoachLink?.providerSnapshot?.orgName && (
-                      <div className="mt-1 text-xs text-[var(--text-muted)]">{activeCoachLink.providerSnapshot.orgName}</div>
-                    )}
-                  </div>
-
-                  <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-medium text-[var(--text-muted)]">{t('studentProfile.activeTutorsLabel')}</span>
-                      <span className="font-mono text-sm font-bold tabular-nums text-[var(--text-primary)]">{bundle.activeTutorsCount}</span>
-                    </div>
-                    <div className="mt-1 text-xs text-[var(--text-muted)]">{t('studentProfile.activeTutorsHint')}</div>
-                  </div>
-
-                  <StudentConnectionCodeCard
-                    hasActiveIndependentCoach={Boolean(
-                      userDoc?.activeCoachId && !userDoc?.activeCoachOrgId
-                    )}
+                  <StudentConnectionsCard
+                    user={userDoc ?? null}
+                    activeMemberships={bundle.activeMemberships}
+                    activeCourseOrg={bundle.activeCourseOrg}
+                    activeCoachOrg={bundle.activeCoachOrg}
+                    activeCoachLink={bundle.activeCoachLink}
+                    activeTutorLinks={bundle.activeTutorLinks}
                     onUpdated={loadData}
                   />
 

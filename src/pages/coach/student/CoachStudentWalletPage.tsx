@@ -127,7 +127,13 @@ export default function CoachStudentWalletPage({
     }
   };
 
+  const isAwaitingStudentSub =
+    primaryLink?.accessStatus === LINK_ACCESS_STATUSES.FROZEN_LOCKED &&
+    Array.isArray(primaryLink.lockedFeatures) &&
+    primaryLink.lockedFeatures.includes('awaiting_student_subscription');
+
   const canRenew =
+    !isAwaitingStudentSub &&
     primaryLink?.billingModel === 'prepaid_28d_per_student' &&
     (primaryLink.accessStatus === LINK_ACCESS_STATUSES.ACTIVE ||
       primaryLink.accessStatus === LINK_ACCESS_STATUSES.GRACE_PERIOD ||
@@ -149,7 +155,7 @@ export default function CoachStudentWalletPage({
             <span>{t(page.titleKey)}</span>
           </h1>
           <p className="mt-1 text-sm text-[var(--text-muted)]">
-            {primaryLink?.studentSnapshot?.fullName || studentId}
+            {primaryLink?.studentSnapshot?.fullName || 'Öğrenci'}
           </p>
         </div>
 
@@ -185,7 +191,8 @@ export default function CoachStudentWalletPage({
                         primaryLink.accessStatus === LINK_ACCESS_STATUSES.ACTIVE
                           ? 'success'
                           : primaryLink.accessStatus ===
-                              LINK_ACCESS_STATUSES.GRACE_PERIOD
+                                LINK_ACCESS_STATUSES.GRACE_PERIOD ||
+                              isAwaitingStudentSub
                             ? 'warning'
                             : primaryLink.accessStatus ===
                                 LINK_ACCESS_STATUSES.FROZEN_LOCKED
@@ -193,17 +200,31 @@ export default function CoachStudentWalletPage({
                               : 'neutral'
                       }
                     >
-                      {primaryLink.accessStatus}
+                      {isAwaitingStudentSub
+                        ? t('coachPortfolio.status_awaiting_subscription')
+                        : t(`coachPortfolio.status_${primaryLink.accessStatus}`)}
                     </Badge>
-                    <span className="font-mono text-sm font-semibold tabular-nums">
-                      {t('coachStudentWallet.remainingDaysBadge', {
-                        days: formatNumber(remainingDays),
-                      })}
-                    </span>
+                    {!isAwaitingStudentSub && (
+                      <span className="font-mono text-sm font-semibold tabular-nums">
+                        {t('coachStudentWallet.remainingDaysBadge', {
+                          days: formatNumber(remainingDays),
+                        })}
+                      </span>
+                    )}
                   </div>
                 </div>
 
                 <div className="flex flex-wrap gap-2">
+                  {isAwaitingStudentSub && (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => onNavigate('/koc/cuzdan-kazanc')}
+                    >
+                      <Wallet className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                      {t('coachStudentLock.loadStudentWalletCta')}
+                    </Button>
+                  )}
                   {canRenew && (
                     <Button
                       variant="primary"
@@ -253,16 +274,17 @@ export default function CoachStudentWalletPage({
                 </div>
               </div>
 
-              {primaryLink.lockedFeatures.length > 0 && (
+              {isAwaitingStudentSub ? (
+                <div className="rounded-[var(--radius-md)] border border-[var(--status-warning)]/40 bg-[var(--status-warning-soft)]/50 px-3.5 py-2.5 text-xs flex items-center gap-2 text-[var(--text-primary)]">
+                  <ShieldAlert className="h-4 w-4 text-[var(--status-warning)] shrink-0" />
+                  <span>{t('coachStudentLock.awaitingDesc')}</span>
+                </div>
+              ) : primaryLink.lockedFeatures.length > 0 ? (
                 <div className="rounded-[var(--radius-md)] border border-[var(--status-danger)] bg-[var(--status-danger-soft)] px-3.5 py-2.5 text-xs flex items-center gap-2">
                   <ShieldAlert className="h-4 w-4 text-[var(--status-danger)] shrink-0" />
-                  <span>
-                    {t('coachStudentWallet.lockedModulesNotice', {
-                      modules: primaryLink.lockedFeatures.join(', '),
-                    })}
-                  </span>
+                  <span>{t('coachStudentLock.expiredDesc')}</span>
                 </div>
-              )}
+              ) : null}
             </Card>
 
             <section className="space-y-3">

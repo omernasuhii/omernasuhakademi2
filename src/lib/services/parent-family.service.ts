@@ -177,6 +177,22 @@ export const parentFamilyService = {
     }
   },
 
+  async listFamilyLinksForSuperAdminPreview(): Promise<FamilyLinkDoc[]> {
+    try {
+      const page = await firestoreService.getPaginated('family_links', {
+        where: [{ field: 'isDeleted', op: '==', value: false }],
+        limit: 20,
+        enforceActiveOrg: false,
+      });
+      return page.items.sort(
+        (a, b) =>
+          getTimestampMillis(b.createdAt) - getTimestampMillis(a.createdAt)
+      );
+    } catch {
+      return [];
+    }
+  },
+
   async listStudentIncomingFamilyLinks(
     studentUid: string
   ): Promise<FamilyLinkDoc[]> {
@@ -388,7 +404,7 @@ export const parentFamilyService = {
     const firstName = studentDoc?.firstName ?? snap.firstName ?? '';
     const lastName = studentDoc?.lastName ?? snap.lastName ?? '';
     const fullName =
-      `${firstName} ${lastName}`.trim() || snap.fullName || studentId;
+      `${firstName} ${lastName}`.trim() || snap.fullName || 'Öğrenci';
 
     const childSummary: ParentChildSummary = {
       uid: studentId,

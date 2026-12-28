@@ -1,5 +1,5 @@
 // FILE: src/pages/admin/logs/SoftDeleteTrashTab.tsx
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import { RotateCcw, Trash2 } from 'lucide-react';
 import {
@@ -12,13 +12,16 @@ import {
   toast,
   type ColumnDef,
 } from '@/components/ui';
+import { useUserNamesMap } from '@/lib/hooks/useUserNamesMap';
 import {
   auditErrorTrashService,
+  resolveUserLabel,
   TRASH_RESTORABLE_COLLECTIONS,
   type TrashRecordSummary,
 } from '@/lib/services';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import type { RootCollectionName } from '@/lib/types/schema';
+import { formatCollectionLabel } from '@/lib/utils/display-labels';
 
 interface SoftDeleteTrashTabProps {
   onDataChanged: () => Promise<void>;
@@ -48,6 +51,9 @@ export function SoftDeleteTrashTab({ onDataChanged }: SoftDeleteTrashTabProps) {
     null
   );
   const [restoring, setRestoring] = useState(false);
+
+  const deletedByUids = useMemo(() => items.map((r) => r.deletedBy), [items]);
+  const actorNamesMap = useUserNamesMap(deletedByUids);
 
   const loadTrash = useCallback(
     async (
@@ -113,7 +119,7 @@ export function SoftDeleteTrashTab({ onDataChanged }: SoftDeleteTrashTabProps) {
             {row.displayName}
           </div>
           <div className="text-[length:var(--text-xs)] text-[var(--text-muted)]">
-            {row.subtitle} · <span className="font-mono">{row.id}</span>
+            {row.subtitle}
           </div>
         </div>
       ),
@@ -134,8 +140,8 @@ export function SoftDeleteTrashTab({ onDataChanged }: SoftDeleteTrashTabProps) {
       label: t('adminLogs.colDeletedBy'),
       render: (row) =>
         row.hasFullAuditFields ? (
-          <span className="text-[length:var(--text-xs)] font-mono text-[var(--text-secondary)]">
-            {row.deletedBy ?? '—'}
+          <span className="text-[length:var(--text-xs)] font-medium text-[var(--text-primary)]">
+            {resolveUserLabel(row.deletedBy, actorNamesMap)}
           </span>
         ) : (
           <Badge tone="neutral" size="sm">
@@ -172,7 +178,7 @@ export function SoftDeleteTrashTab({ onDataChanged }: SoftDeleteTrashTabProps) {
             }
             options={TRASH_RESTORABLE_COLLECTIONS.map((meta) => ({
               value: meta.collectionName,
-              label: `${t(meta.labelKey)} (${meta.collectionName})`,
+              label: t(meta.labelKey),
             }))}
           />
         </div>
@@ -209,7 +215,7 @@ export function SoftDeleteTrashTab({ onDataChanged }: SoftDeleteTrashTabProps) {
         title={t('adminLogs.restoreConfirmTitle')}
         description={t('adminLogs.restoreConfirmDesc', {
           name: restoreTarget?.displayName ?? '',
-          collection: restoreTarget?.collectionName ?? '',
+          collection: formatCollectionLabel(restoreTarget?.collectionName),
         })}
         confirmLabel={t('common.restore')}
         tone="primary"

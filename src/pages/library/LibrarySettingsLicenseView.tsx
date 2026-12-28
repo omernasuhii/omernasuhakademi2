@@ -13,6 +13,10 @@ import { useLibraryContext } from '@/components/library/LibraryContextGuard';
 import { libraryAdminService } from '@/lib/services/library-admin.service';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import { toast } from '@/lib/stores/toast.store';
+import {
+  formatOrgModuleLabel,
+  formatStatusLabel,
+} from '@/lib/utils/display-labels';
 
 export const LibrarySettingsLicenseView: React.FC = () => {
   const { t } = useI18nStore();
@@ -256,7 +260,9 @@ export const LibrarySettingsLicenseView: React.FC = () => {
                 {t('common.status')}
               </dt>
               <dd>
-                <Badge tone="success">{organization.status}</Badge>
+                <Badge tone="success">
+                  {formatStatusLabel(organization.status)}
+                </Badge>
               </dd>
             </div>
           </dl>
@@ -269,7 +275,7 @@ export const LibrarySettingsLicenseView: React.FC = () => {
             <div className="flex flex-wrap gap-1.5">
               {enabledModulesEntries.map(([modKey, enabled]) => (
                 <Badge key={modKey} tone={enabled ? 'success' : 'neutral'}>
-                  {modKey}: {enabled ? 'Açık' : 'Kapalı'}
+                  {formatOrgModuleLabel(modKey)}: {enabled ? 'Açık' : 'Kapalı'}
                 </Badge>
               ))}
             </div>

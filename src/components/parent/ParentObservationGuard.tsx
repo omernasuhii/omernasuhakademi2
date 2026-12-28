@@ -40,8 +40,9 @@ export function ParentObservationGuard({
   children,
 }: ParentObservationGuardProps) {
   const { t } = useI18nStore();
-  const { firebaseUser, profile } = useAuthStore();
+  const { firebaseUser, profile, claims } = useAuthStore();
   const parentUid = firebaseUser?.uid ?? profile?.uid ?? '';
+  const isSuperAdmin = Boolean(claims.isSuperAdmin);
 
   const {
     familyLinks,
@@ -106,7 +107,7 @@ export function ParentObservationGuard({
       );
     }
 
-    if (selectedFamilyLink.status === FAMILY_LINK_STATUSES.PENDING) {
+    if (!isSuperAdmin && selectedFamilyLink.status === FAMILY_LINK_STATUSES.PENDING) {
       return (
         <Card className="mx-auto max-w-2xl p-6 space-y-4 border border-[var(--border-subtle)]">
           <div className="flex items-start gap-3">
@@ -139,11 +140,11 @@ export function ParentObservationGuard({
       );
     }
 
-    if (!isSelectedChildKvkkApproved) {
+    if (!isSuperAdmin && !isSelectedChildKvkkApproved) {
       return <KvkkConsentGate familyLink={selectedFamilyLink} />;
     }
 
-    if (requiredPermission && !canParentView(requiredPermission)) {
+    if (!isSuperAdmin && requiredPermission && !canParentView(requiredPermission)) {
       return (
         <LockedState
           decision={{

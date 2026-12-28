@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { ArrowLeft, Compass } from 'lucide-react';
 import { AppShell } from '@/components/layout';
+import { ModuleAvailabilityGuard } from '@/components/resilience/ModuleAvailabilityGuard';
 import { RouteErrorBoundary } from '@/components/resilience/RouteErrorBoundary';
 import { SeoHead } from '@/components/seo/SeoHead';
 import {
@@ -35,7 +36,23 @@ import { authStore, useAuthStore } from '@/lib/stores/auth.store';
 import { contextStore, useContextStore } from '@/lib/stores/context.store';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import { useRbacStore } from '@/lib/stores/rbac.store';
+import {
+  isDualWalletGatedStudentRoute,
+  StudentEntitlementGuard,
+} from '@/components/student/StudentEntitlementGuard';
 import { PageShellPlaceholder } from './PageShellPlaceholder';
+
+const LazyCoachStudentSubscriptionGuard = lazy(
+  () => import('@/components/coaching/CoachStudentSubscriptionGuard')
+);
+
+function isCoachStudentActionRoute(routePath: string): boolean {
+  const clean = routePath.split('?')[0] ?? routePath;
+  if (!clean.startsWith('/koc/ogrenciler/:studentId/')) {
+    return false;
+  }
+  return clean !== '/koc/ogrenciler/:studentId/cuzdan';
+}
 
 export interface NavigateOptions {
   replace?: boolean;
@@ -268,6 +285,35 @@ export function PanelRouteView({
             guardResult.page.routePath
           );
           if (LazyImplementedPage) {
+            const pageNode = (
+              <LazyImplementedPage
+                page={guardResult.page}
+                params={guardResult.params}
+                onNavigate={(to) => onNavigate(to)}
+              />
+            );
+            const wrappedPageNode =
+              guardResult.page.panelKey === 'student' &&
+              isDualWalletGatedStudentRoute(guardResult.page.routePath) ? (
+                <StudentEntitlementGuard
+                  featureOrRouteKey={guardResult.page.routePath}
+                  onNavigate={(to) => onNavigate(to)}
+                >
+                  {pageNode}
+                </StudentEntitlementGuard>
+              ) : guardResult.page.panelKey === 'coach' &&
+                isCoachStudentActionRoute(guardResult.page.routePath) &&
+                guardResult.params.studentId ? (
+                <LazyCoachStudentSubscriptionGuard
+                  studentId={guardResult.params.studentId}
+                  onNavigate={(to) => onNavigate(to)}
+                >
+                  {pageNode}
+                </LazyCoachStudentSubscriptionGuard>
+              ) : (
+                pageNode
+              );
+
             return (
               <RouteErrorBoundary
                 resetKey={currentPath}
@@ -282,22 +328,30 @@ export function PanelRouteView({
                     </div>
                   }
                 >
-                  <LazyImplementedPage
-                    page={guardResult.page}
-                    params={guardResult.params}
+                  <ModuleAvailabilityGuard
+                    routePath={guardResult.page.routePath}
+                    fallbackRoute={activePanelDef?.defaultRoute ?? '/'}
                     onNavigate={(to) => onNavigate(to)}
-                  />
+                  >
+                    {wrappedPageNode}
+                  </ModuleAvailabilityGuard>
                 </Suspense>
               </RouteErrorBoundary>
             );
           }
 
           return (
-            <PageShellPlaceholder
-              page={guardResult.page}
-              params={guardResult.params}
+            <ModuleAvailabilityGuard
+              routePath={guardResult.page.routePath}
+              fallbackRoute={activePanelDef?.defaultRoute ?? '/'}
               onNavigate={(to) => onNavigate(to)}
-            />
+            >
+              <PageShellPlaceholder
+                page={guardResult.page}
+                params={guardResult.params}
+                onNavigate={(to) => onNavigate(to)}
+              />
+            </ModuleAvailabilityGuard>
           );
         })()
       ) : null}

@@ -247,7 +247,7 @@ export default function StudentDiscoveryPage({
         <Card className="p-4 border border-[var(--border-subtle)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="text-sm text-[var(--text-primary)]">
             <span className="font-semibold">{t('studentDiscovery.currentCoachPrefix')}: </span>
-            <span>{ctx.activeCoachLink.providerSnapshot?.fullName ?? ctx.activeCoachLink.providerId}</span>
+            <span>{ctx.activeCoachLink.providerSnapshot?.fullName ?? 'Eğitim Koçu'}</span>
             <span className="ml-2 text-xs text-[var(--text-muted)]">
               ({ctx.activeCoachLink.accessStatus})
             </span>

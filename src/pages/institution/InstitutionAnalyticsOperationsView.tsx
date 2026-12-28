@@ -19,7 +19,9 @@ import {
   ErrorState,
   SkeletonLoader,
 } from '@/components/ui';
+import { useUserNamesMap } from '@/lib/hooks/useUserNamesMap';
 import { institutionService } from '@/lib/services/institution.service';
+import { resolveUserLabel } from '@/lib/services/user-directory.service';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { toast } from '@/lib/stores/toast.store';
 import type { PeriodicReportDoc } from '@/lib/types/domains/academic';
@@ -28,6 +30,7 @@ import type { AppointmentDoc } from '@/lib/types/domains/engagement';
 import type { OrgEnabledModules } from '@/lib/types/domains/identity';
 import type { OrganizationFeedbackDoc } from '@/lib/types/domains/institution-publisher';
 import type { RiskAlertDoc } from '@/lib/types/domains/system';
+import { formatCollectionLabel } from '@/lib/utils/display-labels';
 
 export type InstitutionAnalyticsMode =
   | 'guidance_sessions'
@@ -54,6 +57,11 @@ const InstitutionAnalyticsOperationsInner: React.FC<
 
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const participantNamesMap = useUserNamesMap(
+    appointments.flatMap((a) => [a.studentId, a.providerId]),
+    { orgId }
+  );
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
@@ -218,7 +226,18 @@ const InstitutionAnalyticsOperationsInner: React.FC<
                       {app.endTime})
                     </div>
                     <div className="text-xs text-[var(--text-muted)]">
-                      Öğrenci: {app.studentId} • Koç: {app.providerId}
+                      Öğrenci:{' '}
+                      {resolveUserLabel(
+                        app.studentId,
+                        participantNamesMap,
+                        'Öğrenci'
+                      )}{' '}
+                      • Koç:{' '}
+                      {resolveUserLabel(
+                        app.providerId,
+                        participantNamesMap,
+                        'Koç'
+                      )}
                     </div>
                   </div>
                   <Badge
@@ -330,7 +349,7 @@ const InstitutionAnalyticsOperationsInner: React.FC<
               AI Başarı Tahminleri & RAG Akademik Projeksiyonu
             </h1>
             <p className="text-sm text-[var(--text-muted)]">
-              Kurum sınırları (<code>orgId == currentOrgId</code>) içinde ön filtreli RAG indeks özetleri ve yapay zeka destekli hedef kazanma projeksiyonları.
+              Kurum sınırları içinde ön filtreli akademik özetler ve yapay zekâ destekli hedef kazanma projeksiyonları.
             </p>
           </div>
         </div>
@@ -350,9 +369,11 @@ const InstitutionAnalyticsOperationsInner: React.FC<
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-semibold text-[var(--text-primary)]">
-                      {docItem.sourceCollection} ({docItem.sourceDocId})
+                      {formatCollectionLabel(docItem.sourceCollection)}
                     </span>
-                    <Badge tone="info">{docItem.sourceCollection}</Badge>
+                    <Badge tone="info">
+                      {formatCollectionLabel(docItem.sourceCollection)}
+                    </Badge>
                   </div>
                   <p className="mt-1.5 text-xs text-[var(--text-muted)]">
                     {docItem.structuredSummary}

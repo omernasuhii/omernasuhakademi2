@@ -13,6 +13,13 @@ import type {
   CurriculumTopicDoc,
 } from '@/lib/types/domains/academic';
 
+import {
+  buildSyncedSubjectQuestionLimits,
+  computeLevelQuestionSummary,
+  resolveMetronomeMetricsForLevel,
+  sanitizeSubjectBlueprints,
+} from './exam-blueprint';
+
 export const DEFAULT_EXAM_RULES: CurriculumLevelExamRules = {
   wrongToCorrectDivisor: 4,
   defaultDurationMinutes: 120,
@@ -20,6 +27,12 @@ export const DEFAULT_EXAM_RULES: CurriculumLevelExamRules = {
   rhythmTickSeconds: 75,
   startTimeHint: null,
   subjectQuestionLimits: {},
+  subjectBlueprints: [],
+  totalQuestionCount: 0,
+  effectiveQuestionsPerStudent: 0,
+  trackQuestionTotals: {},
+  bufferMinutes: 0,
+  rhythmMode: 'auto',
 };
 
 export const DEFAULT_CURRICULUM_VERSIONS: AcademicCurriculumVersion[] = [
@@ -502,12 +515,22 @@ export function resolveExamRulesForLevel(
 
   const rawRhythm = Number(rules.rhythmTickSeconds);
   const rhythmTickSeconds =
-    Number.isFinite(rawRhythm) && rawRhythm > 0
+    Number.isFinite(rawRhythm) && rawRhythm >= 10
       ? Math.round(rawRhythm)
       : DEFAULT_EXAM_RULES.rhythmTickSeconds;
 
-  const subjectQuestionLimits: Record<string, number> = {};
-  if (rules.subjectQuestionLimits && typeof rules.subjectQuestionLimits === 'object') {
+  const subjectBlueprints = sanitizeSubjectBlueprints(rules.subjectBlueprints);
+  const blueprintSummary = computeLevelQuestionSummary(subjectBlueprints);
+
+  const subjectQuestionLimits: Record<string, number> =
+    subjectBlueprints.length > 0
+      ? buildSyncedSubjectQuestionLimits(subjectBlueprints)
+      : {};
+  if (
+    subjectBlueprints.length === 0 &&
+    rules.subjectQuestionLimits &&
+    typeof rules.subjectQuestionLimits === 'object'
+  ) {
     for (const [k, v] of Object.entries(rules.subjectQuestionLimits)) {
       const parsed = Number(v);
       if (k.trim() && Number.isFinite(parsed) && parsed > 0) {
@@ -515,6 +538,49 @@ export function resolveExamRulesForLevel(
       }
     }
   }
+
+  const rawBuffer = Number(rules.bufferMinutes ?? 0);
+  const bufferMinutes =
+    Number.isFinite(rawBuffer) && rawBuffer > 0
+      ? Math.min(Math.round(rawBuffer), Math.max(0, defaultDurationMinutes - 1))
+      : 0;
+  const rhythmMode = rules.rhythmMode === 'manual' ? 'manual' : 'auto';
+
+  const legacyLimitsSum = Object.values(subjectQuestionLimits).reduce(
+    (acc, n) => acc + n,
+    0
+  );
+  const totalQuestionCount =
+    blueprintSummary.catalogTotalQuestions > 0
+      ? blueprintSummary.catalogTotalQuestions
+      : typeof rules.totalQuestionCount === 'number' &&
+          Number.isFinite(rules.totalQuestionCount) &&
+          rules.totalQuestionCount > 0
+        ? Math.round(rules.totalQuestionCount)
+        : legacyLimitsSum;
+
+  const trackQuestionTotals: Record<string, number> =
+    Object.keys(blueprintSummary.trackQuestionTotals).length > 0
+      ? blueprintSummary.trackQuestionTotals
+      : rules.trackQuestionTotals && typeof rules.trackQuestionTotals === 'object'
+        ? Object.fromEntries(
+            Object.entries(rules.trackQuestionTotals)
+              .filter(
+                ([k, v]) =>
+                  k.trim().length > 0 && Number.isFinite(Number(v)) && Number(v) > 0
+              )
+              .map(([k, v]) => [k.trim(), Math.round(Number(v))])
+          )
+        : {};
+
+  const effectiveQuestionsPerStudent =
+    blueprintSummary.effectiveQuestionsPerStudent > 0
+      ? blueprintSummary.effectiveQuestionsPerStudent
+      : typeof rules.effectiveQuestionsPerStudent === 'number' &&
+          Number.isFinite(rules.effectiveQuestionsPerStudent) &&
+          rules.effectiveQuestionsPerStudent > 0
+        ? Math.round(rules.effectiveQuestionsPerStudent)
+        : totalQuestionCount;
 
   return {
     wrongToCorrectDivisor,
@@ -526,6 +592,12 @@ export function resolveExamRulesForLevel(
         ? rules.startTimeHint.trim()
         : null,
     subjectQuestionLimits,
+    subjectBlueprints,
+    totalQuestionCount,
+    effectiveQuestionsPerStudent,
+    trackQuestionTotals,
+    bufferMinutes,
+    rhythmMode,
   };
 }
 
@@ -847,40 +919,30 @@ export function resolveStudentAcademicScope(
 }
 
 export function buildMetronomePresetsFromLevels(
-  levels: readonly CurriculumLevelDoc[]
+  levels: readonly CurriculumLevelDoc[],
+  studentTrackId?: string | null,
+  tracks?: readonly AcademicTrack[]
 ): DynamicExamMetronomePreset[] {
   return levels
     .filter((lvl) => lvl.isActive)
     .sort((a, b) => a.sortOrder - b.sortOrder)
     .map((lvl) => {
       const rules = resolveExamRulesForLevel(lvl);
-      const totalLimits = Object.values(rules.subjectQuestionLimits ?? {}).reduce(
-        (acc, n) => acc + n,
-        0
+      const metrics = resolveMetronomeMetricsForLevel(
+        rules,
+        studentTrackId,
+        tracks
       );
-      const computedQuestions =
-        totalLimits > 0
-          ? totalLimits
-          : Math.max(
-              1,
-              Math.floor(
-                (rules.defaultDurationMinutes * 60) /
-                  Math.max(15, rules.rhythmTickSeconds)
-              )
-            );
       const hintSuffix = rules.startTimeHint ? ` • ${rules.startTimeHint}` : '';
-      const blockMinutesValue = Array.isArray(rules.blockAlertMinutes)
-        ? (rules.blockAlertMinutes[0] ?? 20)
-        : rules.blockAlertMinutes;
       return {
         key: lvl.id,
         levelId: lvl.id,
-        label: `${lvl.shortName || lvl.name} (${rules.defaultDurationMinutes} dk • ${rules.rhythmTickSeconds} sn/soru${hintSuffix})`,
+        label: `${lvl.shortName || lvl.name} (${metrics.effectiveQuestionCount} soru • ${metrics.durationMinutes} dk • ${metrics.paceSeconds} sn/soru${hintSuffix})`,
         shortName: lvl.shortName || lvl.name,
-        totalMinutes: rules.defaultDurationMinutes,
-        paceSeconds: rules.rhythmTickSeconds,
-        blockMinutes: blockMinutesValue,
-        totalQuestions: computedQuestions,
+        totalMinutes: metrics.durationMinutes,
+        paceSeconds: metrics.paceSeconds,
+        blockMinutes: metrics.blockMinutes,
+        totalQuestions: metrics.effectiveQuestionCount,
         startTimeHint: rules.startTimeHint ?? null,
         wrongToCorrectDivisor: rules.wrongToCorrectDivisor,
       };

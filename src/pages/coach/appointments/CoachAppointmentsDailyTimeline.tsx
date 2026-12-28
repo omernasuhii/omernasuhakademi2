@@ -65,7 +65,7 @@ export function CoachAppointmentsDailyTimeline({
                 </Badge>
               </div>
               <p className="text-[length:var(--text-sm)] font-medium text-[var(--text-primary)] truncate">
-                {studentNameMap.get(appt.studentId) ?? appt.studentId}
+                {studentNameMap.get(appt.studentId) ?? 'Öğrenci'}
               </p>
               <div className="flex items-center gap-2">
                 <Badge

@@ -130,7 +130,7 @@ export const CoachStudentExamResultsPage: React.FC<PageComponentProps> = ({
   const activeOrgId = bundle?.access.primaryLink?.orgId ?? null;
   const studentFullName = bundle?.student
     ? `${bundle.student.firstName} ${bundle.student.lastName}`.trim()
-    : bundle?.access.primaryLink?.studentSnapshot?.fullName ?? studentId;
+    : bundle?.access.primaryLink?.studentSnapshot?.fullName ?? 'Öğrenci';
 
   const columns: ColumnDef<ExamResultDoc>[] = [
     {
@@ -341,6 +341,11 @@ export const CoachStudentExamResultsPage: React.FC<PageComponentProps> = ({
             actorId={coachId}
             mode="coach"
             activeOrgId={activeOrgId}
+            studentTrackId={
+              bundle?.student?.studentProfile?.trackId ??
+              bundle?.student?.studentProfile?.branchCode ??
+              null
+            }
             subjects={subjects}
             initialExam={editingExam}
             onSaved={() => void loadData()}

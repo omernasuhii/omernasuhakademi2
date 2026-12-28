@@ -7,6 +7,7 @@ const auth_1 = require("firebase-admin/auth");
 const storage_1 = require("firebase-admin/storage");
 const https_1 = require("firebase-functions/v2/https");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
+const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
 const public_intake_guard_js_1 = require("./public-intake-guard.js");
 const FUNCTION_OPTIONS = {
@@ -395,7 +396,10 @@ exports.submitPublicCareerApplication = (0, https_1.onCall)(FUNCTION_OPTIONS, as
     };
 });
 exports.convertLeadToOrganization = (0, https_1.onCall)(FUNCTION_OPTIONS, async (request) => {
-    const actorUid = (0, public_intake_guard_js_1.requireHqOrSuperAdmin)(request.auth);
+    if (!request.auth) {
+        throw new https_1.HttpsError('unauthenticated', 'Oturum doğrulaması gereklidir.');
+    }
+    const { actorUid } = await (0, staff_permissions_js_1.assertStaffPermission)(firebase_admin_js_1.db, request.auth.uid, request.auth.token, 'crm.convert_to_org');
     const raw = (request.data ?? {});
     const leadId = (0, link_guards_js_1.assertValidSegment)(raw.leadId, 'leadId', true);
     const ownerEmail = (0, public_intake_guard_js_1.validateStrictEmail)(raw.ownerEmail, 'Kurum Sahibi E-postası');
@@ -659,7 +663,10 @@ exports.convertLeadToOrganization = (0, https_1.onCall)(FUNCTION_OPTIONS, async 
     });
 });
 exports.updateCareerApplicationStatus = (0, https_1.onCall)(FUNCTION_OPTIONS, async (request) => {
-    const actorUid = (0, public_intake_guard_js_1.requireHqOrSuperAdmin)(request.auth);
+    if (!request.auth) {
+        throw new https_1.HttpsError('unauthenticated', 'Oturum doğrulaması gereklidir.');
+    }
+    const { actorUid } = await (0, staff_permissions_js_1.assertStaffPermission)(firebase_admin_js_1.db, request.auth.uid, request.auth.token, 'hr.manage_applications');
     const raw = (request.data ?? {});
     const applicationId = (0, link_guards_js_1.assertValidSegment)(raw.applicationId, 'applicationId', true);
     const nextStatus = raw.nextStatus === 'reviewing' ||

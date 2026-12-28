@@ -39,10 +39,13 @@ import type {
   SubcollectionName,
 } from '@/lib/types/schema';
 import {
+  stripUndefinedDeep,
+  type StripUndefinedOptions,
+} from '@/lib/utils/firestore-safe';
+import {
   assertNoBase64Media,
   computeChangesDiff,
   computeExpiresAt,
-  stripUndefinedDeep,
 } from '@/lib/utils/service-guards';
 import { auditService } from './audit.service';
 import {
@@ -106,6 +109,7 @@ export interface OrderByClause {
 
 export interface GetDocOptions {
   includeDeleted?: boolean;
+  silentOnPermissionDenied?: boolean;
 }
 
 export interface PaginatedQueryOptions {
@@ -114,6 +118,7 @@ export interface PaginatedQueryOptions {
   orgId?: string | null;
   enforceActiveOrg?: boolean;
   includeDeleted?: boolean;
+  silentOnPermissionDenied?: boolean;
   where?: WhereClause[];
   orderBy?: OrderByClause[];
 }
@@ -218,6 +223,16 @@ function getDocIdField(collectionName: AnyCollectionName): 'uid' | 'id' {
   return collectionName === 'users' ? 'uid' : 'id';
 }
 
+export function sanitizeFirestoreWritePayload<T extends Record<string, unknown>>(
+  payload: T,
+  options?: StripUndefinedOptions
+): T {
+  return stripUndefinedDeep(payload, {
+    replaceNonFiniteNumbersWithNull: true,
+    ...options,
+  });
+}
+
 function enrichCreatePayload(
   collectionName: AnyCollectionName,
   docId: string,
@@ -275,17 +290,23 @@ function enrichCreatePayload(
     payload.expiresAt = computeExpiresAt(ttlDays);
   }
 
-  return stripUndefinedDeep(payload);
+  return sanitizeFirestoreWritePayload(payload);
 }
 
 function enrichUpdatePayload(
   collectionName: AnyCollectionName,
   rawPatch: Record<string, unknown>
-): Record<string, unknown> {
-  const patch: Record<string, unknown> = stripUndefinedDeep({ ...rawPatch });
+): Record<string, unknown> | null {
+  const patch: Record<string, unknown> = sanitizeFirestoreWritePayload({
+    ...rawPatch,
+  });
   delete patch.id;
   delete patch.uid;
   delete patch.createdAt;
+
+  if (Object.keys(patch).length === 0) {
+    return null;
+  }
 
   if (
     AUDITABLE_TIMESTAMPS_SET.has(collectionName) ||
@@ -305,7 +326,7 @@ function enrichUpdatePayload(
     }
   }
 
-  return patch;
+  return sanitizeFirestoreWritePayload(patch);
 }
 
 function assertValidDocId(docId: string, label: string): string {
@@ -399,6 +420,7 @@ function mapSnapshotToDoc<T>(
 export const firestoreService = {
   setActorContextProvider,
   getActiveActorContext,
+  sanitizeFirestoreWritePayload,
 
   async getById<K extends RootCollectionName>(
     collectionName: K,
@@ -426,6 +448,23 @@ export const firestoreService = {
         [idField]: snap.id,
       } as RootCollectionMap[K];
     } catch (error) {
+      if (options.silentOnPermissionDenied) {
+        const errObj = error as { code?: unknown; message?: unknown } | null;
+        const code = typeof errObj?.code === 'string' ? errObj.code : '';
+        const msg =
+          error instanceof Error
+            ? error.message
+            : typeof errObj?.message === 'string'
+              ? errObj.message
+              : String(error);
+        if (
+          code === 'permission-denied' ||
+          code === 'firestore/permission-denied' ||
+          msg.includes('Missing or insufficient permissions')
+        ) {
+          return null;
+        }
+      }
       const actor = getActiveActorContext();
       throw await errorService.capture(error, {
         userId: actor?.uid ?? null,
@@ -470,6 +509,28 @@ export const firestoreService = {
         hasMore,
       };
     } catch (error) {
+      if (options.silentOnPermissionDenied) {
+        const errObj = error as { code?: unknown; message?: unknown } | null;
+        const code = typeof errObj?.code === 'string' ? errObj.code : '';
+        const msg =
+          error instanceof Error
+            ? error.message
+            : typeof errObj?.message === 'string'
+              ? errObj.message
+              : String(error);
+        if (
+          code === 'permission-denied' ||
+          code === 'firestore/permission-denied' ||
+          msg.includes('Missing or insufficient permissions')
+        ) {
+          return {
+            items: [],
+            nextCursor: null,
+            lastCursor: null,
+            hasMore: false,
+          };
+        }
+      }
       const actor = getActiveActorContext();
       throw await errorService.capture(error, {
         userId: actor?.uid ?? null,
@@ -574,6 +635,12 @@ export const firestoreService = {
       assertNoBase64Media(patch);
       const cleanId = assertValidDocId(id, `${collectionName}.update`);
 
+      const rawPatch = patch as Record<string, unknown>;
+      const enrichedPatch = enrichUpdatePayload(collectionName, rawPatch);
+      if (!enrichedPatch) {
+        return;
+      }
+
       const docRef = doc(db, collectionName, cleanId);
       const shouldAudit =
         options.audit ?? isDefaultAuditedCollection(collectionName);
@@ -585,9 +652,6 @@ export const firestoreService = {
           beforeData = prevSnap.data() as Record<string, unknown>;
         }
       }
-
-      const rawPatch = patch as Record<string, unknown>;
-      const enrichedPatch = enrichUpdatePayload(collectionName, rawPatch);
 
       await updateDoc(docRef, enrichedPatch);
 
@@ -658,7 +722,7 @@ export const firestoreService = {
         patch.updatedAt = serverTimestamp();
       }
 
-      await updateDoc(docRef, patch);
+      await updateDoc(docRef, sanitizeFirestoreWritePayload(patch));
 
       if (options.audit !== false) {
         await auditService.record({
@@ -718,7 +782,7 @@ export const firestoreService = {
         patch.updatedAt = serverTimestamp();
       }
 
-      await updateDoc(docRef, patch);
+      await updateDoc(docRef, sanitizeFirestoreWritePayload(patch));
 
       if (options.audit !== false) {
         await auditService.record({
@@ -864,6 +928,9 @@ export const firestoreService = {
       const docRef = doc(db, path, cleanDocId);
       const rawPatch = patch as Record<string, unknown>;
       const enrichedPatch = enrichUpdatePayload(subcollectionName, rawPatch);
+      if (!enrichedPatch) {
+        return;
+      }
 
       await updateDoc(docRef, enrichedPatch);
 
@@ -911,9 +978,12 @@ export const firestoreService = {
         parentId
       );
       const docRef = doc(db, path, docId);
-      await updateDoc(docRef, {
-        isDeleted: true,
-      });
+      await updateDoc(
+        docRef,
+        sanitizeFirestoreWritePayload({
+          isDeleted: true,
+        })
+      );
 
       if (options.audit !== false) {
         const actor = getActiveActorContext();

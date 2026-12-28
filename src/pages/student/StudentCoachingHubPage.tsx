@@ -17,11 +17,10 @@ import {
 } from '@/lib/services/student-books.service';
 import type {
   CurriculumSubjectDoc,
-  CurriculumTaskTypeDoc,
   CurriculumTopicDoc,
 } from '@/lib/types/domains/academic';
 import type { ResourceCatalogDoc } from '@/lib/types/domains/library';
-import { StudentWeeklyTasksTab } from './coaching/StudentWeeklyTasksTab';
+import { WeeklyProgramStudioView } from '@/components/program/WeeklyProgramStudioView';
 import { StudentBooksTab } from './coaching/StudentBooksTab';
 import { StudentMonthlyGoalsTab } from './coaching/StudentMonthlyGoalsTab';
 
@@ -33,14 +32,18 @@ export const StudentCoachingHubPage: React.FC<PageComponentProps> = ({
   const studentId = firebaseUser?.uid ?? '';
 
   const [activeTab, setActiveTab] = useState<'tasks' | 'books' | 'goals'>(
-    'tasks'
+    () => {
+      if (typeof window === 'undefined') return 'tasks';
+      const tab = new URLSearchParams(window.location.search).get('tab');
+      if (tab === 'books' || tab === 'goals') return tab;
+      return 'tasks';
+    }
   );
   const [bundle, setBundle] = useState<StudentOverviewBundle | null>(null);
   const [subjects, setSubjects] = useState<CurriculumSubjectDoc[]>([]);
   const [topicsBySubject, setTopicsBySubject] = useState<
     Record<string, CurriculumTopicDoc[]>
   >({});
-  const [taskTypes, setTaskTypes] = useState<CurriculumTaskTypeDoc[]>([]);
   const [books, setBooks] = useState<EnrichedStudentBook[]>([]);
   const [catalogResources, setCatalogResources] = useState<
     ResourceCatalogDoc[]
@@ -53,17 +56,14 @@ export const StudentCoachingHubPage: React.FC<PageComponentProps> = ({
     setIsLoading(true);
     setLoadError(null);
     try {
-      const [overview, fetchedSubjects, fetchedTaskTypes, booksData] =
-        await Promise.all([
-          studentDashboardService.getStudentOverviewBundle(studentId),
-          curriculumService.listSubjects({ activeOnly: true }),
-          curriculumService.listTaskTypes({ activeOnly: true }),
-          listEnrichedStudentBooks(studentId),
-        ]);
+      const [overview, fetchedSubjects, booksData] = await Promise.all([
+        studentDashboardService.getStudentOverviewBundle(studentId),
+        curriculumService.listSubjects({ activeOnly: true }),
+        listEnrichedStudentBooks(studentId),
+      ]);
 
       setBundle(overview);
       setSubjects(fetchedSubjects);
-      setTaskTypes(fetchedTaskTypes);
       setBooks(booksData.enrichedBooks);
       setCatalogResources(booksData.catalogResources);
     } catch (err) {
@@ -106,7 +106,6 @@ export const StudentCoachingHubPage: React.FC<PageComponentProps> = ({
   const activeCoachLink = bundle?.coachBanner.activeLink ?? null;
   const activeOrgId =
     activeCoachLink?.orgId ?? bundle?.student?.activeCourseOrgId ?? null;
-  const isCoachingFrozen = bundle?.coachBanner.mode === 'frozen_locked';
 
   const tabItems = [
     {
@@ -167,18 +166,7 @@ export const StudentCoachingHubPage: React.FC<PageComponentProps> = ({
 
         <div className="pt-1">
           {activeTab === 'tasks' && (
-            <StudentWeeklyTasksTab
-              studentId={studentId}
-              orgId={activeOrgId}
-              isCoachingFrozen={isCoachingFrozen}
-              subjects={subjects}
-              topicsBySubject={topicsBySubject}
-              onLoadTopicsForSubject={async (subId) => {
-                await handleLoadTopicsForSubject(subId);
-              }}
-              taskTypes={taskTypes}
-              studentBooks={books}
-            />
+            <WeeklyProgramStudioView explicitStudentUid={studentId || null} />
           )}
 
           {activeTab === 'books' && (

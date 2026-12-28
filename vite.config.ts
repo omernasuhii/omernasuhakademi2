@@ -46,6 +46,14 @@ export default defineConfig(() => {
               return 'app-i18n';
             }
 
+            if (
+              normalized.includes('/src/lib/config/blueprint/panels/') ||
+              normalized.endsWith('/src/lib/config/legal-documents.ts') ||
+              normalized.endsWith('/src/lib/config/public-showcase.ts')
+            ) {
+              return 'app-config-data';
+            }
+
             if (!normalized.includes('/node_modules/')) {
               return undefined;
             }

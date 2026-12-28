@@ -36,35 +36,27 @@ VITE_FIREBASE_FUNCTIONS_REGION=europe-west1
 VITE_PUBLIC_SITE_URL=https://omernasuhakademi.com
 ```
 
-> **KRİTİK GÜVENLİK KURALI:** `.env.production` içine veya `src/` altına ASLA `GEMINI_API_KEY`, `PAYTR_*`, `IYZICO_*`, `TWILIO_*` veya `META_WHATSAPP_*` yazmayın (`VITE_` öneki kesinlikle yasaktır). Bu değerler yalnızca 2. adımdaki sunucu `.env` / AI Studio Secrets katmanından yönetilir.
+> **KRİTİK GÜVENLİK KURALI:** `.env.production` içine veya `src/` altına ASLA `GEMINI_API_KEY`, `PAYTR_*` veya `TWILIO_*` yazmayın (`VITE_` öneki kesinlikle yasaktır). Bu değerler yalnızca 2. adımdaki sunucu `.env` / AI Studio Secrets katmanından yönetilir.
 
 ---
 
-## 2. Sunucu `.env` / Secrets ve Firebase E-posta Kurulumu (11 Sunucu Gizli Anahtarı)
+## 2. Sunucu `.env` / Secrets ve Firebase E-posta Kurulumu (7 Sunucu Gizli Anahtarı)
 
-Tüm yapay zekâ, ödeme ve iletişim anahtarları `functions/.env.example` şablonunda belgelenmiştir. AI Studio Secrets / `.env` paneline (veya yerel geliştirmede `functions/.env` dosyasına) yalnızca sunucu tarafında okunan şu **11 anahtarı** tanımlayın:
+Tüm yapay zekâ, ödeme ve iletişim anahtarları `functions/.env.example` şablonunda belgelenmiştir. AI Studio Secrets / `.env` paneline (veya yerel geliştirmede `functions/.env` dosyasına) yalnızca sunucu tarafında okunan şu **7 anahtarı** tanımlayın:
 
 ```dotenv
 # 1. Yapay Zekâ (ON Asistan & RAG — 1 anahtar)
 GEMINI_API_KEY=<GEMINI_API_KEY>
 
-# 2. PayTR Ödeme Ağ Geçidi (3 anahtar — PayTR veya iyzico'dan en az biri)
+# 2. PayTR Ödeme Ağ Geçidi (3 anahtar)
 PAYTR_MERCHANT_ID=<PAYTR_MERCHANT_ID>
 PAYTR_MERCHANT_KEY=<PAYTR_MERCHANT_KEY>
 PAYTR_MERCHANT_SALT=<PAYTR_MERCHANT_SALT>
 
-# 3. iyzico Ödeme Ağ Geçidi (2 anahtar)
-IYZICO_API_KEY=<IYZICO_API_KEY>
-IYZICO_SECRET_KEY=<IYZICO_SECRET_KEY>
-
-# 4. Twilio WhatsApp Business API (3 anahtar — Twilio veya Meta'dan en az biri)
+# 3. Twilio WhatsApp Business API (3 anahtar)
 TWILIO_ACCOUNT_SID=<TWILIO_ACCOUNT_SID>
 TWILIO_AUTH_TOKEN=<TWILIO_AUTH_TOKEN>
 TWILIO_WHATSAPP_FROM=whatsapp:+14155238886
-
-# 5. Meta WhatsApp Cloud API (2 anahtar)
-META_WHATSAPP_TOKEN=<META_WHATSAPP_TOKEN>
-META_WHATSAPP_PHONE_ID=<META_WHATSAPP_PHONE_ID>
 ```
 
 - **Firebase Yerel E-posta Altyapısı (Harici E-posta Anahtarı Yok):**
@@ -123,11 +115,11 @@ firebase deploy --only hosting
 
 Canlıya geçiş tamamlandıktan hemen sonra aşağıdaki harici servis panellerinde üretim uçlarını tanımlayın:
 
-1. **PayTR & iyzico Ödeme Bildirim (Callback / Webhook) URL'si:**
+1. **PayTR Ödeme Bildirim (Callback / Webhook) URL'si:**
    ```text
    https://europe-west1-<PROD_PROJECT_ID>.cloudfunctions.net/handlePaymentGatewayWebhook
    ```
-2. **Twilio / Meta WhatsApp Durum Callback URL'si:**
+2. **Twilio WhatsApp Durum Callback URL'si:**
    ```text
    https://europe-west1-<PROD_PROJECT_ID>.cloudfunctions.net/handleWhatsAppStatusWebhook
    ```

@@ -58,7 +58,7 @@ export const StudentPersonalityAssessmentsPage: React.FC<
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<unknown | null>(null);
 
   const [runningTemplate, setRunningTemplate] =
     useState<AssessmentTemplateDoc | null>(null);
@@ -87,9 +87,7 @@ export const StudentPersonalityAssessmentsPage: React.FC<
       setCursor(respPage.lastCursor);
       setHasMore(respPage.hasMore);
     } catch (err) {
-      setLoadError(
-        err instanceof Error ? err.message : t('studentPersonality.loadError')
-      );
+      setLoadError(err ?? t('studentPersonality.loadError'));
     } finally {
       setIsLoading(false);
     }

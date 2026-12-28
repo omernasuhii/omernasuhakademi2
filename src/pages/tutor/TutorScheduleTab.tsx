@@ -52,6 +52,7 @@ export function TutorScheduleTab({
   const [weeklyHours, setWeeklyHours] = useState<WeeklyHoursMap>(DEFAULT_HOURS);
   const [blockedDates, setBlockedDates] = useState<string[]>([]);
   const [newBlocked, setNewBlocked] = useState('');
+  const [changeWindowHours, setChangeWindowHours] = useState<number>(24);
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
@@ -61,9 +62,13 @@ export function TutorScheduleTab({
     if (match) {
       setWeeklyHours(match.weeklyHours);
       setBlockedDates(match.blockedDates);
+      setChangeWindowHours(
+        typeof match.changeWindowHours === 'number' ? match.changeWindowHours : 24
+      );
     } else {
       setWeeklyHours(DEFAULT_HOURS);
       setBlockedDates([]);
+      setChangeWindowHours(24);
     }
   }, [selectedOrgId, schedules, uid]);
 
@@ -101,7 +106,7 @@ export function TutorScheduleTab({
       await privateTutorService.saveTutorWeeklySchedule(
         uid,
         selectedOrgId === 'independent' ? null : selectedOrgId,
-        { weeklyHours, blockedDates }
+        { weeklyHours, blockedDates, changeWindowHours }
       );
       toast.success(t('privateTutor.scheduleSavedToast'));
       await onReload();
@@ -255,7 +260,29 @@ export function TutorScheduleTab({
         )}
       </div>
 
-      <div className="flex justify-end">
+      <div className="flex flex-col gap-4 border-t border-[var(--border-subtle)] pt-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="max-w-xs space-y-1">
+          <Input
+            label={t('coachProfile.changeWindowHoursLabel')}
+            type="number"
+            min={0}
+            max={168}
+            step={1}
+            value={String(changeWindowHours)}
+            onChange={(e) => {
+              const parsed = Number(e.target.value);
+              setChangeWindowHours(
+                Number.isFinite(parsed)
+                  ? Math.max(0, Math.min(168, Math.round(parsed)))
+                  : 0
+              );
+            }}
+          />
+          <p className="text-[11px] text-[var(--text-muted)]">
+            {t('coachProfile.changeWindowHoursHint')}
+          </p>
+        </div>
+
         <Button
           variant="primary"
           size="sm"

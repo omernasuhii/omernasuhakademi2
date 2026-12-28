@@ -13,7 +13,8 @@ import {
   Select,
   toast,
 } from '@/components/ui';
-import { AppError, usersAdminService } from '@/lib/services';
+import { useUserNamesMap } from '@/lib/hooks/useUserNamesMap';
+import { AppError, resolveUserLabel, usersAdminService } from '@/lib/services';
 import { callReviewCoachApprovalAdmin } from '@/lib/services/functions-client.service';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import type { ProviderRole } from '@/lib/types/constants';
@@ -49,6 +50,9 @@ export function ProviderProfilesTab({ onDataChanged }: ProviderProfilesTabProps)
     nextVerified: boolean;
   } | null>(null);
   const [isMutating, setIsMutating] = useState(false);
+
+  const providerUserIds = useMemo(() => profiles.map((p) => p.userId), [profiles]);
+  const userNamesMap = useUserNamesMap(providerUserIds);
 
   const fetchProfiles = useCallback(
     async (
@@ -120,28 +124,33 @@ export function ProviderProfilesTab({ onDataChanged }: ProviderProfilesTabProps)
     {
       key: 'userId',
       label: t('adminUsers.colProvider'),
-      render: (p) => (
-        <div className="min-w-0 space-y-1">
-          <div className="font-medium text-[var(--text-primary)] truncate">
-            {p.headline || p.userId}
-          </div>
-          <div className="flex flex-wrap items-center gap-1">
-            {p.providerRoles.map((role) => (
-              <Badge key={role} tone="accent" size="sm">
-                {role}
-              </Badge>
-            ))}
-            {p.coachCode && (
-              <Badge tone="info" size="sm">
-                {t('adminUsers.coachCodeBadgeLabel')}: {p.coachCode}
-              </Badge>
+      render: (p) => {
+        const displayName = resolveUserLabel(p.userId, userNamesMap, p.headline || 'Eğitimci');
+        return (
+          <div className="min-w-0 space-y-1">
+            <div className="font-medium text-[var(--text-primary)] truncate">
+              {displayName}
+            </div>
+            {p.headline && p.headline !== displayName && (
+              <div className="text-[length:var(--text-xs)] text-[var(--text-secondary)] truncate">
+                {p.headline}
+              </div>
             )}
-            <span className="text-[length:var(--text-xs)] font-mono text-[var(--text-muted)]">
-              {p.userId}
-            </span>
+            <div className="flex flex-wrap items-center gap-1">
+              {p.providerRoles.map((role) => (
+                <Badge key={role} tone="accent" size="sm">
+                  {role}
+                </Badge>
+              ))}
+              {p.coachCode && (
+                <Badge tone="info" size="sm">
+                  {t('adminUsers.coachCodeBadgeLabel')}: {p.coachCode}
+                </Badge>
+              )}
+            </div>
           </div>
-        </div>
-      ),
+        );
+      },
     },
     {
       key: 'city',

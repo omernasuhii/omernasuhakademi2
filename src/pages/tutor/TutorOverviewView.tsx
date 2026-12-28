@@ -209,7 +209,7 @@ export function TutorOverviewView({ onNavigate }: TutorOverviewViewProps) {
                         <div>
                           <div className="text-sm font-medium text-[var(--text-primary)]">
                             {bundle.studentNameMap[appt.studentId] ??
-                              appt.studentId}
+                              'Öğrenci'}
                           </div>
                           <div className="font-mono text-xs text-[var(--text-muted)] tabular-nums">
                             {appt.startTime} - {appt.endTime} ·{' '}
@@ -262,7 +262,7 @@ export function TutorOverviewView({ onNavigate }: TutorOverviewViewProps) {
                       >
                         <div className="min-w-0">
                           <div className="text-sm font-medium text-[var(--text-primary)] truncate">
-                            {bundle.studentNameMap[q.studentId] ?? q.studentId}
+                            {bundle.studentNameMap[q.studentId] ?? 'Öğrenci'}
                           </div>
                           <div className="text-xs text-[var(--text-muted)] truncate">
                             {q.questionText || t('privateTutor.photoQuestionLabel')}

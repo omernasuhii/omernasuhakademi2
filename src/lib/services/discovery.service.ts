@@ -35,13 +35,20 @@ import type {
   UserDoc,
 } from '@/lib/types/domains/identity';
 import type { PaginatedResult } from '@/lib/types/primitives';
+import {
+  enrichLinksWithRealProviderNames,
+  isGenericProviderLabel,
+  resolveBestProviderDisplayName,
+} from '@/lib/utils/provider-display-name';
 import { firestoreService, type WhereClause } from './firestore.service';
 import { callGetPublicProviderDisplayBatch } from './functions-client.service';
 
 export interface StudentDiscoveryContext {
   student: UserDoc | null;
   activeCourseOrg: OrganizationDoc | null;
+  activeCoachOrg: OrganizationDoc | null;
   antiPoachingActive: boolean;
+  blockExternalCoachingCodes: boolean;
   existingLinks: StudentProviderLinkDoc[];
   activeCoachLink: StudentProviderLinkDoc | null;
   levels: CurriculumLevelDoc[];
@@ -121,15 +128,26 @@ class DiscoveryService {
       }),
     ]);
 
-    let activeCourseOrg: OrganizationDoc | null = null;
-    if (student?.activeCourseOrgId) {
-      activeCourseOrg = await firestoreService
-        .getById('organizations', student.activeCourseOrgId)
-        .catch(() => null);
-    }
+    const courseOrgId = student?.activeCourseOrgId?.trim() || null;
+    const coachOrgId = student?.activeCoachOrgId?.trim() || null;
+
+    const [activeCourseOrg, fetchedCoachOrg] = await Promise.all([
+      courseOrgId
+        ? firestoreService.getById('organizations', courseOrgId).catch(() => null)
+        : Promise.resolve(null),
+      coachOrgId && coachOrgId !== courseOrgId
+        ? firestoreService.getById('organizations', coachOrgId).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+    const activeCoachOrg =
+      coachOrgId && coachOrgId === courseOrgId ? activeCourseOrg : fetchedCoachOrg;
+
+    const enrichedLinks = await enrichLinksWithRealProviderNames(
+      linksResult.items
+    );
 
     const activeCoachLink =
-      linksResult.items.find(
+      enrichedLinks.find(
         (l) =>
           l.providerRole === 'coach' &&
           (l.accessStatus === LINK_ACCESS_STATUSES.ACTIVE ||
@@ -139,8 +157,14 @@ class DiscoveryService {
     return {
       student,
       activeCourseOrg,
-      antiPoachingActive: Boolean(activeCourseOrg?.antiPoachingEnabled),
-      existingLinks: linksResult.items,
+      activeCoachOrg,
+      antiPoachingActive: Boolean(
+        activeCourseOrg?.antiPoachingEnabled || activeCoachOrg?.antiPoachingEnabled
+      ),
+      blockExternalCoachingCodes: Boolean(
+        activeCourseOrg?.uiPolicy?.blockExternalCoachingCodes
+      ),
+      existingLinks: enrichedLinks,
       activeCoachLink,
       levels: levelsResult.items,
       subjects: subjectsResult.items,
@@ -192,7 +216,10 @@ class DiscoveryService {
     }
 
     const missingNameIds = rawPage.items
-      .filter((p) => !existingByProvider.get(p.userId)?.providerSnapshot?.fullName)
+      .filter((p) => {
+        const snapName = existingByProvider.get(p.userId)?.providerSnapshot?.fullName;
+        return isGenericProviderLabel(snapName) && isGenericProviderLabel(p.displayName);
+      })
       .map((p) => p.userId);
 
     const publicNamesMap = await callGetPublicProviderDisplayBatch(missingNameIds);
@@ -222,10 +249,20 @@ class DiscoveryService {
         studentContext.activeCourseOrg.name
       );
     }
+    if (studentContext.activeCoachOrg) {
+      orgNameMap.set(
+        studentContext.activeCoachOrg.id,
+        studentContext.activeCoachOrg.name
+      );
+    }
 
-    const activeCourseOrgId = studentContext.student?.activeCourseOrgId ?? null;
-    const antiPoachingEnabled = Boolean(
-      studentContext.activeCourseOrg?.antiPoachingEnabled
+    const antiPoachingOrgs: OrganizationDoc[] = [
+      studentContext.activeCourseOrg,
+      studentContext.activeCoachOrg,
+    ].filter(
+      (org, idx, arr): org is OrganizationDoc =>
+        Boolean(org?.antiPoachingEnabled) &&
+        arr.findIndex((o) => o?.id === org?.id) === idx
     );
 
     const cityNorm = normalizeText(filters.city);
@@ -267,13 +304,17 @@ class DiscoveryService {
 
       const link = existingByProvider.get(profile.userId) ?? null;
       const publicSummary = publicNamesMap[profile.userId];
-      const displayName =
-        link?.providerSnapshot?.fullName ||
-        publicSummary?.fullName ||
-        profile.headline ||
-        'Onaylı Eğitimci';
+      const displayName = resolveBestProviderDisplayName({
+        profile,
+        snapshot: link?.providerSnapshot ?? null,
+        publicFullName: publicSummary?.fullName ?? null,
+        role: profile.providerRoles?.[0] ?? null,
+      });
       const avatarUrl =
-        link?.providerSnapshot?.avatarUrl ?? publicSummary?.avatarUrl ?? null;
+        link?.providerSnapshot?.avatarUrl ??
+        publicSummary?.avatarUrl ??
+        profile.avatarUrl ??
+        null;
 
       if (searchNorm) {
         const haystack = normalizeText(
@@ -284,11 +325,11 @@ class DiscoveryService {
         }
       }
 
-      const isAntiPoachingBlocked = Boolean(
-        antiPoachingEnabled &&
-          activeCourseOrgId &&
-          profile.affiliatedOrgIds.includes(activeCourseOrgId)
-      );
+      const blockingOrg =
+        antiPoachingOrgs.find((org) =>
+          profile.affiliatedOrgIds.includes(org.id)
+        ) ?? null;
+      const isAntiPoachingBlocked = Boolean(blockingOrg);
 
       enriched.push({
         profile,
@@ -298,9 +339,7 @@ class DiscoveryService {
           (id) => orgNameMap.get(id) ?? id
         ),
         isAntiPoachingBlocked,
-        blockingOrgName: isAntiPoachingBlocked
-          ? studentContext.activeCourseOrg?.name ?? null
-          : null,
+        blockingOrgName: blockingOrg?.name ?? null,
         existingLink: link,
       });
     }
@@ -416,9 +455,11 @@ class DiscoveryService {
         : null);
 
     // Eğer sohbet varsa karşı tarafın bilgisi buradan da güncellenebilir
+    const rawConvName = resolvedConv?.participantMeta?.[providerId]?.fullName ?? null;
     const convName =
-      resolvedConv?.participantMeta?.[providerId]?.fullName ??
-      item.displayName;
+      rawConvName && !isGenericProviderLabel(rawConvName)
+        ? rawConvName.trim()
+        : item.displayName;
     const convAvatar =
       resolvedConv?.participantMeta?.[providerId]?.avatarUrl ?? item.avatarUrl;
 

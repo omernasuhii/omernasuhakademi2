@@ -406,8 +406,7 @@ export function TurnstileLiveTerminalView() {
                   log.visitorName ||
                   meta?.fullName ||
                   log.qrTokenUsed ||
-                  log.userId ||
-                  'Geçiş';
+                  'Ziyaretçi / Üye';
                 const ms = extractTimestampMs(log.occurredAt);
                 return (
                   <div

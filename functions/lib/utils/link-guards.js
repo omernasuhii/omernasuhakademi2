@@ -95,47 +95,53 @@ async function getDiscoveryMaskingEnabled(db, tx) {
     return config.discoveryContactMaskingEnabled !== false;
 }
 /**
- * Kurum İçi Engelleme (Anti-Poaching):
- * Öğrencinin aktif kurumu (`activeCourseOrgId`) `antiPoachingEnabled === true` ise
- * ve hedef eğitimci bu kurumla ilişkiliyse (`affiliatedOrgIds` veya aktif üyelik)
- * bağımsız (`independent`) kanaldan bağ talebi ve onay kesin olarak reddedilir.
+ * Kurum İçi Engelleme (Anti-Poaching — Faz 6.13 Çift Yönlü):
+ * Öğrencinin dershane/okul kurumu (`activeCourseOrgId`) VEYA dış kurumsal koçluk kurumu
+ * (`activeCoachOrgId`) `antiPoachingEnabled === true` ise ve hedef eğitimci o kurumla
+ * ilişkiliyse (`affiliatedOrgIds` veya aktif üyelik) bağımsız (`independent`) kanaldan
+ * bağ talebi, kod bağlantısı ve onay kesin olarak reddedilir.
  */
 async function assertNoAntiPoachingViolation(db, studentDoc, providerId, contextType, tx) {
     if (contextType !== 'independent') {
         return;
     }
-    const activeCourseOrgId = typeof studentDoc.activeCourseOrgId === 'string'
-        ? studentDoc.activeCourseOrgId.trim()
-        : '';
-    if (!activeCourseOrgId) {
+    const orgIdsSet = new Set();
+    for (const rawId of [studentDoc.activeCourseOrgId, studentDoc.activeCoachOrgId]) {
+        if (typeof rawId === 'string' && rawId.trim()) {
+            orgIdsSet.add(rawId.trim());
+        }
+    }
+    const orgIdsToCheck = Array.from(orgIdsSet);
+    if (orgIdsToCheck.length === 0) {
         return;
     }
-    const orgRef = db.collection('organizations').doc(activeCourseOrgId);
     const providerRef = db.collection('provider_profiles').doc(providerId);
-    const membershipRef = db
-        .collection('memberships')
-        .doc(`${activeCourseOrgId}_${providerId}`);
-    const [orgSnap, providerSnap, membershipSnap] = tx
-        ? await Promise.all([tx.get(orgRef), tx.get(providerRef), tx.get(membershipRef)])
-        : await Promise.all([orgRef.get(), providerRef.get(), membershipRef.get()]);
-    if (!orgSnap.exists) {
-        return;
-    }
-    const orgData = orgSnap.data() ?? {};
-    if (orgData.isDeleted === true || orgData.antiPoachingEnabled !== true) {
-        return;
-    }
+    const providerSnap = tx ? await tx.get(providerRef) : await providerRef.get();
     const providerData = providerSnap.exists ? providerSnap.data() ?? {} : {};
     const affiliatedOrgIds = Array.isArray(providerData.affiliatedOrgIds)
         ? providerData.affiliatedOrgIds.filter((item) => typeof item === 'string')
         : [];
-    const isAffiliated = affiliatedOrgIds.includes(activeCourseOrgId);
-    const memData = membershipSnap.exists ? membershipSnap.data() ?? {} : {};
-    const isActiveOrgMember = membershipSnap.exists &&
-        memData.isDeleted !== true &&
-        memData.status === 'active';
-    if (isAffiliated || isActiveOrgMember) {
-        throw new https_1.HttpsError('permission-denied', 'ANTI_POACHING_VIOLATION: Aktif olarak kayıtlı olduğunuz kurumun eğitimcisine bağımsız kanaldan talep gönderemezsiniz.');
+    for (const orgId of orgIdsToCheck) {
+        const orgRef = db.collection('organizations').doc(orgId);
+        const membershipRef = db.collection('memberships').doc(`${orgId}_${providerId}`);
+        const [orgSnap, membershipSnap] = tx
+            ? await Promise.all([tx.get(orgRef), tx.get(membershipRef)])
+            : await Promise.all([orgRef.get(), membershipRef.get()]);
+        if (!orgSnap.exists) {
+            continue;
+        }
+        const orgData = orgSnap.data() ?? {};
+        if (orgData.isDeleted === true || orgData.antiPoachingEnabled !== true) {
+            continue;
+        }
+        const isAffiliated = affiliatedOrgIds.includes(orgId);
+        const memData = membershipSnap.exists ? membershipSnap.data() ?? {} : {};
+        const isActiveOrgMember = membershipSnap.exists &&
+            memData.isDeleted !== true &&
+            memData.status === 'active';
+        if (isAffiliated || isActiveOrgMember) {
+            throw new https_1.HttpsError('permission-denied', 'ANTI_POACHING_BLOCKED: Aktif olarak kayıtlı olduğunuz kurumun eğitimcisine bağımsız kanaldan bağlanamazsınız.');
+        }
     }
 }
 //# sourceMappingURL=link-guards.js.map

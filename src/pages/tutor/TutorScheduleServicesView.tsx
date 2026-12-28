@@ -86,7 +86,7 @@ export function TutorScheduleServicesView({
           )
           .map((l) => ({
             studentId: l.studentId,
-            studentName: l.studentSnapshot?.fullName || l.studentId,
+            studentName: l.studentSnapshot?.fullName || 'Öğrenci',
             link: l,
           }))
       );
@@ -147,7 +147,7 @@ export function TutorScheduleServicesView({
       label: t('privateTutor.colStudent'),
       render: (row) => (
         <span className="text-sm font-medium text-[var(--text-primary)]">
-          {studentNameMap.get(row.studentId) ?? row.studentId}
+          {studentNameMap.get(row.studentId) ?? 'Öğrenci'}
         </span>
       ),
     },
@@ -274,7 +274,7 @@ export function TutorScheduleServicesView({
                     <Badge tone="neutral">{appt.status}</Badge>
                   </div>
                   <div className="mt-1 text-sm font-semibold text-[var(--text-primary)] truncate">
-                    {studentNameMap.get(appt.studentId) ?? appt.studentId}
+                    {studentNameMap.get(appt.studentId) ?? 'Öğrenci'}
                   </div>
                 </button>
               ))}
@@ -347,8 +347,7 @@ export function TutorScheduleServicesView({
         actorUid={tutorUid}
         counterpartLabel={
           selectedAppointment
-            ? studentNameMap.get(selectedAppointment.studentId) ??
-              selectedAppointment.studentId
+            ? studentNameMap.get(selectedAppointment.studentId) ?? 'Öğrenci'
             : undefined
         }
         onUpdated={loadSchedule}

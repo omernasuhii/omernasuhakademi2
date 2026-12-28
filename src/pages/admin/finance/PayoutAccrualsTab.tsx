@@ -28,6 +28,10 @@ import {
 import { callUpdatePayoutAccrualStatus } from '@/lib/services/functions-client.service';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import type { PayoutAccrualDoc } from '@/lib/types/domains/commerce';
+import {
+  formatAccrualSourceTypeLabel,
+  formatPayeeTypeLabel,
+} from '@/lib/utils/display-labels';
 import { PayoutMarkPaidModal } from './PayoutMarkPaidModal';
 
 interface PayoutAccrualsTabProps {
@@ -212,10 +216,10 @@ export function PayoutAccrualsTab({ onAccrualUpdated }: PayoutAccrualsTabProps) 
       render: (row) => (
         <div className="space-y-0.5">
           <div className="text-xs font-semibold text-[var(--text-primary)]">
-            {row.payeeType} · {row.payeeOrgId ?? row.payeeUserId ?? '-'}
+            {formatPayeeTypeLabel(row.payeeType)}
           </div>
-          <div className="font-mono text-[11px] text-[var(--text-muted)]">
-            {row.sourceType} / {row.sourceId}
+          <div className="text-[11px] text-[var(--text-muted)]">
+            {formatAccrualSourceTypeLabel(row.sourceType)}
           </div>
         </div>
       ),

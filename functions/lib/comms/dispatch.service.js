@@ -98,7 +98,7 @@ async function loadCommsPolicy(db) {
         }
     }
     return {
-        whatsappProvider: rawConfig.whatsappProvider === 'meta_cloud' ? 'meta_cloud' : 'twilio',
+        whatsappProvider: 'twilio',
         channels: {
             inApp: rawChannels.inApp !== false,
             whatsapp: rawChannels.whatsapp !== false,

@@ -223,11 +223,6 @@ export function PaymentCheckoutModal({
       desc: t('paymentCheckout.providerPaytrDesc'),
     },
     {
-      key: 'iyzico',
-      label: t('paymentCheckout.providerIyzico'),
-      desc: t('paymentCheckout.providerIyzicoDesc'),
-    },
-    {
       key: 'emulator_mock',
       label: t('paymentCheckout.providerEmulatorMock'),
       desc: t('paymentCheckout.providerEmulatorMockDesc'),

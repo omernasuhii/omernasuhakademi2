@@ -225,37 +225,64 @@ export function CoachingStatusBanner({
     );
   }
 
-  const lockedLabels = bannerState.lockedFeatures.map((key) =>
-    FEATURE_LABEL_KEYS[key] ? t(FEATURE_LABEL_KEYS[key]) : key
+  const isAwaitingSubscription = bannerState.lockedFeatures.includes(
+    'awaiting_student_subscription'
   );
+  const lockedLabels = bannerState.lockedFeatures
+    .filter((key) => Boolean(FEATURE_LABEL_KEYS[key]))
+    .map((key) => t(FEATURE_LABEL_KEYS[key]));
 
   return (
     <>
       <section
-        aria-label={t('coachingStatus.frozenTitle')}
-        className="rounded-[var(--radius-lg)] bg-[var(--status-danger-soft)]/35 border border-[var(--status-danger)]/40 px-[var(--space-5)] py-[var(--space-4)] flex flex-col lg:flex-row lg:items-center justify-between gap-[var(--space-4)]"
+        aria-label={
+          isAwaitingSubscription
+            ? t('coachingStatus.awaitingSubTitle')
+            : t('coachingStatus.frozenTitle')
+        }
+        className={`rounded-[var(--radius-lg)] px-[var(--space-5)] py-[var(--space-4)] flex flex-col lg:flex-row lg:items-center justify-between gap-[var(--space-4)] ${
+          isAwaitingSubscription
+            ? 'bg-[var(--status-warning-soft)]/35 border border-[var(--status-warning)]/40'
+            : 'bg-[var(--status-danger-soft)]/35 border border-[var(--status-danger)]/40'
+        }`}
       >
         <div className="flex items-start gap-3.5 min-w-0">
-          <div className="h-10 w-10 rounded-[var(--radius-md)] bg-[var(--status-danger-soft)] text-[var(--status-danger)] flex items-center justify-center shrink-0">
+          <div
+            className={`h-10 w-10 rounded-[var(--radius-md)] flex items-center justify-center shrink-0 ${
+              isAwaitingSubscription
+                ? 'bg-[var(--status-warning-soft)] text-[var(--status-warning)]'
+                : 'bg-[var(--status-danger-soft)] text-[var(--status-danger)]'
+            }`}
+          >
             <Lock className="h-5 w-5" aria-hidden="true" />
           </div>
           <div className="min-w-0 space-y-1">
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-[length:var(--text-sm)] font-semibold text-[var(--text-primary)]">
-                {t('coachingStatus.frozenTitle')}
+                {isAwaitingSubscription
+                  ? t('coachingStatus.awaitingSubTitle')
+                  : t('coachingStatus.frozenTitle')}
               </h2>
-              <Badge tone="danger" size="sm" dot>
-                {t('coachingStatus.frozenBadge')}
+              <Badge tone={isAwaitingSubscription ? 'warning' : 'danger'} size="sm" dot>
+                {isAwaitingSubscription
+                  ? t('coachingStatus.awaitingSubBadge')
+                  : t('coachingStatus.frozenBadge')}
               </Badge>
             </div>
             <p className="text-[length:var(--text-xs)] text-[var(--text-secondary)]">
-              {t('coachingStatus.frozenDesc', {
-                coachName:
-                  bannerState.coachDisplayName ??
-                  t('coachingStatus.coachFallbackName'),
-              })}
+              {isAwaitingSubscription
+                ? t('coachingStatus.awaitingSubDesc', {
+                    coachName:
+                      bannerState.coachDisplayName ??
+                      t('coachingStatus.coachFallbackName'),
+                  })
+                : t('coachingStatus.frozenDesc', {
+                    coachName:
+                      bannerState.coachDisplayName ??
+                      t('coachingStatus.coachFallbackName'),
+                  })}
             </p>
-            {lockedLabels.length > 0 && (
+            {!isAwaitingSubscription && lockedLabels.length > 0 && (
               <p className="text-[length:var(--text-xs)] text-[var(--text-muted)]">
                 {t('coachingStatus.lockedModulesPrefix')}{' '}
                 {lockedLabels.join(' · ')}
@@ -265,15 +292,22 @@ export function CoachingStatusBanner({
         </div>
         <div className="flex items-center gap-2 shrink-0 flex-wrap">
           <Button
-            variant="outline"
+            variant={isAwaitingSubscription ? 'primary' : 'outline'}
             size="sm"
             className="whitespace-nowrap shrink-0"
+            rightIcon={
+              isAwaitingSubscription ? (
+                <ArrowRight className="h-4 w-4" />
+              ) : undefined
+            }
             onClick={() => onNavigate('/ogrenci/abonelikler')}
           >
-            {t('coachingStatus.entitlementsCta')}
+            {isAwaitingSubscription
+              ? t('coachingStatus.startSubscriptionCta')
+              : t('coachingStatus.entitlementsCta')}
           </Button>
           <Button
-            variant="danger"
+            variant={isAwaitingSubscription ? 'outline' : 'danger'}
             size="sm"
             className="whitespace-nowrap shrink-0"
             leftIcon={<UserMinus className="h-4 w-4" />}

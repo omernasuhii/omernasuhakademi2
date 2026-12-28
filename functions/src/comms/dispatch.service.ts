@@ -40,7 +40,7 @@ export type CommsDeliveryStatus =
   | 'failed';
 
 export interface CommsPolicyConfig {
-  whatsappProvider: 'twilio' | 'meta_cloud';
+  whatsappProvider: 'twilio';
   channels: {
     inApp: boolean;
     whatsapp: boolean;
@@ -160,8 +160,7 @@ export async function loadCommsPolicy(db: Firestore): Promise<CommsPolicyConfig>
   }
 
   return {
-    whatsappProvider:
-      rawConfig.whatsappProvider === 'meta_cloud' ? 'meta_cloud' : 'twilio',
+    whatsappProvider: 'twilio',
     channels: {
       inApp: rawChannels.inApp !== false,
       whatsapp: rawChannels.whatsapp !== false,

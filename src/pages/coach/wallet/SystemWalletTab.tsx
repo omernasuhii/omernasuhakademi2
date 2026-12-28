@@ -1,7 +1,7 @@
 // FILE: src/pages/coach/wallet/SystemWalletTab.tsx
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
-import { CreditCard, PlusCircle, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, CreditCard, PlusCircle, ShieldCheck } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -24,16 +24,25 @@ import type {
   PayoutAccrualDoc,
   WalletTransactionDoc,
 } from '@/lib/types/domains/commerce';
+import {
+  formatAccrualSourceTypeLabel,
+  formatBalanceBucketLabel,
+  formatStatusLabel,
+  formatWalletTransactionTypeLabel,
+} from '@/lib/utils/display-labels';
+import { computeCoachLedgerFinancialSummary } from '@/lib/utils/dual-wallet-pricing';
 
 export interface SystemWalletTabProps {
   coachUid: string;
   bundle: CoachSystemWalletBundle;
+  dualTransactions?: WalletTransactionDoc[];
   onRefresh: () => Promise<void>;
 }
 
 export function SystemWalletTab({
   coachUid,
   bundle,
+  dualTransactions,
   onRefresh,
 }: SystemWalletTabProps) {
   const { t, formatCurrency, formatDateTime } = useI18nStore();
@@ -106,10 +115,11 @@ export function SystemWalletTab({
       render: (row) => (
         <div>
           <div className="font-medium text-[var(--text-primary)]">
-            {row.description || row.transactionType}
+            {row.description || formatWalletTransactionTypeLabel(row.transactionType)}
           </div>
-          <div className="font-mono text-xs text-[var(--text-muted)]">
-            {row.transactionType} · {row.balanceBucket}
+          <div className="text-xs text-[var(--text-muted)]">
+            {formatWalletTransactionTypeLabel(row.transactionType)} ·{' '}
+            {formatBalanceBucketLabel(row.balanceBucket)}
           </div>
         </div>
       ),
@@ -157,7 +167,9 @@ export function SystemWalletTab({
       label: t('coachWallet.colAccrualSource'),
       render: (row) => (
         <div className="text-xs">
-          <div className="font-medium text-[var(--text-primary)]">{row.sourceType}</div>
+          <div className="font-medium text-[var(--text-primary)]">
+            {formatAccrualSourceTypeLabel(row.sourceType)}
+          </div>
           <div className="font-mono text-[var(--text-muted)]">{row.sourceId}</div>
         </div>
       ),
@@ -175,7 +187,9 @@ export function SystemWalletTab({
     {
       key: 'payoutStatus',
       label: t('coachWallet.colStatus'),
-      render: (row) => <Badge tone="neutral">{row.payoutStatus}</Badge>,
+      render: (row) => (
+        <Badge tone="neutral">{formatStatusLabel(row.payoutStatus)}</Badge>
+      ),
     },
     {
       key: 'createdAt',
@@ -188,8 +202,37 @@ export function SystemWalletTab({
     },
   ];
 
+  const effectiveTxList =
+    dualTransactions && dualTransactions.length > 0 ? dualTransactions : transactions;
+
+  const netFinancialSummary = useMemo(
+    () => computeCoachLedgerFinancialSummary(effectiveTxList),
+    [effectiveTxList]
+  );
+
+  const totalSystemBalance =
+    (bundle.wallet.cashBalance || 0) + (bundle.wallet.bonusBalance || 0);
+
   return (
     <div className="space-y-6">
+      {totalSystemBalance < 500 && (
+        <div className="rounded-[var(--radius-md)] border border-[var(--status-danger)]/40 bg-[var(--status-danger-soft)] px-4 py-3 text-xs text-[var(--status-danger)] flex items-center justify-between gap-3">
+          <span className="flex items-center gap-2 font-medium">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            {t('dualWallet.criticalCoachBalanceBanner', {
+              balance: formatCurrency(totalSystemBalance),
+            })}
+          </span>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => setGatewayModalOpen(true)}
+          >
+            {t('coachWallet.gatewayTopUpCta')}
+          </Button>
+        </div>
+      )}
+
       <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-4 py-3 text-xs text-[var(--text-secondary)] flex items-center justify-between gap-3">
         <span className="flex items-center gap-2">
           <ShieldCheck className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />
@@ -220,10 +263,10 @@ export function SystemWalletTab({
         <Card className="p-5 flex flex-col justify-between gap-3">
           <div>
             <div className="text-xs text-[var(--text-muted)]">
-              {t('coachWallet.cyclePricingTitle')}
+              {t('dualWallet.totalSystemBalanceLabel')}
             </div>
-            <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-[var(--text-primary)]">
-              {formatCurrency(bundle.financialConfig.coachPrepaid28dPerStudent)} / 28g
+            <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-[var(--text-primary)]">
+              {formatCurrency(totalSystemBalance)}
             </div>
           </div>
 
@@ -231,19 +274,47 @@ export function SystemWalletTab({
             <Button
               variant="primary"
               size="sm"
-              onClick={() => setSandboxModalOpen(true)}
-            >
-              <PlusCircle className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
-              {t('coachWallet.sandboxTopUpCta')}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
               onClick={() => setGatewayModalOpen(true)}
             >
               <CreditCard className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
               {t('coachWallet.gatewayTopUpCta')}
             </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setSandboxModalOpen(true)}
+            >
+              <PlusCircle className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+              {t('coachWallet.sandboxTopUpCta')}
+            </Button>
+          </div>
+        </Card>
+      </div>
+
+      {/* Muhasebe Ayrımı: Öğrenciden Tahsilat − Platform Kesintisi = Koç Net Kazancı */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <Card className="p-4">
+          <div className="text-xs text-[var(--text-muted)]">
+            {t('dualWallet.kpiStudentDeposits')}
+          </div>
+          <div className="mt-1 font-mono text-xl font-bold tabular-nums text-[var(--text-primary)]">
+            {formatCurrency(netFinancialSummary.totalStudentDeposits)}
+          </div>
+        </Card>
+        <Card className="p-4">
+          <div className="text-xs text-[var(--text-muted)]">
+            {t('dualWallet.kpiPlatformDeductions')}
+          </div>
+          <div className="mt-1 font-mono text-xl font-bold tabular-nums text-[var(--status-warning)]">
+            -{formatCurrency(netFinancialSummary.totalSystemDeductions)}
+          </div>
+        </Card>
+        <Card className="p-4">
+          <div className="text-xs text-[var(--text-muted)]">
+            {t('dualWallet.kpiCoachNetEarnings')}
+          </div>
+          <div className="mt-1 font-mono text-xl font-bold tabular-nums text-[var(--status-success)]">
+            {formatCurrency(netFinancialSummary.coachNetEarnings)}
           </div>
         </Card>
       </div>

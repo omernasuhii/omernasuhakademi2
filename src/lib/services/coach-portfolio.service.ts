@@ -26,6 +26,7 @@ import type {
 } from '@/lib/types/domains/engagement';
 import type {
   FamilyLinkDoc,
+  MembershipScope,
   OrganizationDoc,
   StudentProviderLinkDoc,
   UserDoc,
@@ -64,7 +65,9 @@ export interface CoachPortfolioItem {
   remainingDays: number;
   graceRemainingDays: number;
   isExpiringSoon: boolean;
+  awaitingSubscription: boolean;
   openRiskCount: number;
+  membershipScope: MembershipScope | null;
 }
 
 export interface ListCoachPortfolioFilters {
@@ -82,6 +85,7 @@ export interface CoachStudentAccessResult {
   primaryLink: StudentProviderLinkDoc | null;
   allLinks: StudentProviderLinkDoc[];
   isFrozen: boolean;
+  awaitingSubscription: boolean;
   isGracePeriod: boolean;
   isSuperAdminBypass: boolean;
 }
@@ -129,8 +133,54 @@ function resolveLinkStudentName(link: StudentProviderLinkDoc): string {
     [link.studentSnapshot?.firstName, link.studentSnapshot?.lastName]
       .filter(Boolean)
       .join(' ') ||
-    link.studentId
+    'Öğrenci'
   );
+}
+
+function hasActiveIndependentSubscription(
+  student: UserDoc | null | undefined,
+  nowMs = Date.now()
+): boolean {
+  if (!student) return false;
+  if (student.activeCoachOrgId && student.activeCoachOrgId.trim().length > 0) {
+    return true;
+  }
+  const status = student.subscriptionStatus;
+  if (status !== 'active' && status !== 'trial') {
+    return false;
+  }
+  const endTs = student.subscriptionEndDate;
+  if (!endTs || typeof endTs.toMillis !== 'function') {
+    return false;
+  }
+  return endTs.toMillis() > nowMs;
+}
+
+export function isLinkAwaitingStudentSubscription(
+  link: StudentProviderLinkDoc,
+  student?: UserDoc | null
+): boolean {
+  if (
+    link.providerRole !== PROVIDER_ROLES.COACH ||
+    link.contextType === CONTEXT_TYPES.ORGANIZATION ||
+    link.billingModel === 'org_seat_license'
+  ) {
+    return false;
+  }
+  if (student?.activeCoachOrgId && student.activeCoachOrgId.trim().length > 0) {
+    return false;
+  }
+  if (
+    link.accessStatus === LINK_ACCESS_STATUSES.FROZEN_LOCKED &&
+    Array.isArray(link.lockedFeatures) &&
+    link.lockedFeatures.includes('awaiting_student_subscription')
+  ) {
+    return true;
+  }
+  if (student) {
+    return !hasActiveIndependentSubscription(student);
+  }
+  return false;
 }
 
 function getLast7DateKeys(today = new Date()): ISODateString[] {
@@ -374,6 +424,25 @@ class CoachPortfolioService {
       );
     }
 
+    const orgLinks = page.items.filter(
+      (link) => link.contextType === CONTEXT_TYPES.ORGANIZATION && Boolean(link.orgId)
+    );
+    const scopeByLinkId = new Map<string, MembershipScope>();
+    await Promise.all(
+      orgLinks.map(async (link) => {
+        if (!link.orgId) return;
+        const mem = await firestoreService
+          .getById('memberships', `${link.orgId}_${link.studentId}`, {
+            silentOnPermissionDenied: true,
+          })
+          .catch(() => null);
+        scopeByLinkId.set(
+          link.id,
+          mem?.membershipScope === 'coaching_only' ? 'coaching_only' : 'full_course'
+        );
+      })
+    );
+
     const searchNorm = (filters.searchText ?? '').trim().toLocaleLowerCase('tr-TR');
     const nowMs = Date.now();
     const items: CoachPortfolioItem[] = [];
@@ -426,7 +495,12 @@ class CoachPortfolioService {
         remainingDays,
         graceRemainingDays,
         isExpiringSoon,
+        awaitingSubscription: isLinkAwaitingStudentSubscription(link),
         openRiskCount: riskCountByStudent.get(link.studentId) ?? 0,
+        membershipScope:
+          link.contextType === CONTEXT_TYPES.ORGANIZATION
+            ? (scopeByLinkId.get(link.id) ?? 'full_course')
+            : null,
       });
     }
 
@@ -449,6 +523,7 @@ class CoachPortfolioService {
         primaryLink: null,
         allLinks: [],
         isFrozen: false,
+        awaitingSubscription: false,
         isGracePeriod: false,
         isSuperAdminBypass: false,
       };
@@ -482,12 +557,34 @@ class CoachPortfolioService {
       null;
 
     if (primaryLink && allowedStatuses.has(primaryLink.accessStatus)) {
+      const isIndependentCoachLink =
+        primaryLink.providerRole === PROVIDER_ROLES.COACH &&
+        primaryLink.contextType !== CONTEXT_TYPES.ORGANIZATION &&
+        primaryLink.billingModel !== 'org_seat_license';
+
+      let studentDoc: UserDoc | null = null;
+      if (isIndependentCoachLink) {
+        studentDoc = await firestoreService
+          .getById('users', studentId)
+          .catch(() => null);
+      }
+
+      const awaitingSubscription = isLinkAwaitingStudentSubscription(
+        primaryLink,
+        studentDoc
+      );
+      const isFrozen =
+        primaryLink.accessStatus === LINK_ACCESS_STATUSES.FROZEN_LOCKED ||
+        awaitingSubscription;
+
       return {
         allowed: true,
         primaryLink,
         allLinks: sortedLinks,
-        isFrozen: primaryLink.accessStatus === LINK_ACCESS_STATUSES.FROZEN_LOCKED,
+        isFrozen,
+        awaitingSubscription,
         isGracePeriod:
+          !isFrozen &&
           primaryLink.accessStatus === LINK_ACCESS_STATUSES.GRACE_PERIOD,
         isSuperAdminBypass: false,
       };
@@ -499,6 +596,7 @@ class CoachPortfolioService {
         primaryLink,
         allLinks: sortedLinks,
         isFrozen: false,
+        awaitingSubscription: false,
         isGracePeriod: false,
         isSuperAdminBypass: true,
       };
@@ -509,6 +607,7 @@ class CoachPortfolioService {
       primaryLink: null,
       allLinks: sortedLinks,
       isFrozen: false,
+      awaitingSubscription: false,
       isGracePeriod: false,
       isSuperAdminBypass: false,
     };

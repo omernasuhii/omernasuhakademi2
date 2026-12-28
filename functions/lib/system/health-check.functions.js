@@ -65,18 +65,10 @@ exports.getSystemGoLiveReadiness = (0, https_1.onCall)({
             (0, server_secrets_js_1.hasServerSecret)('PAYTR_MERCHANT_KEY'),
             (0, server_secrets_js_1.hasServerSecret)('PAYTR_MERCHANT_SALT'),
         ]),
-        iyzico: summarizeSecretGroup([
-            (0, server_secrets_js_1.hasServerSecret)('IYZICO_API_KEY'),
-            (0, server_secrets_js_1.hasServerSecret)('IYZICO_SECRET_KEY'),
-        ]),
         twilioWhatsApp: summarizeSecretGroup([
             (0, server_secrets_js_1.hasServerSecret)('TWILIO_ACCOUNT_SID'),
             (0, server_secrets_js_1.hasServerSecret)('TWILIO_AUTH_TOKEN'),
             (0, server_secrets_js_1.hasServerSecret)('TWILIO_WHATSAPP_FROM'),
-        ]),
-        metaWhatsApp: summarizeSecretGroup([
-            (0, server_secrets_js_1.hasServerSecret)('META_WHATSAPP_TOKEN'),
-            (0, server_secrets_js_1.hasServerSecret)('META_WHATSAPP_PHONE_ID'),
         ]),
         firebaseNativeMail: {
             configured: true,
@@ -143,11 +135,10 @@ exports.getSystemGoLiveReadiness = (0, https_1.onCall)({
     if (!secrets.gemini.configured) {
         warningCodes.push('MISSING_GEMINI_SECRET');
     }
-    if (!secrets.paytr.configured && !secrets.iyzico.configured) {
+    if (!secrets.paytr.configured) {
         warningCodes.push('NO_PAYMENT_GATEWAY_CONFIGURED');
     }
-    if (!secrets.twilioWhatsApp.configured &&
-        !secrets.metaWhatsApp.configured) {
+    if (!secrets.twilioWhatsApp.configured) {
         warningCodes.push('NO_WHATSAPP_PROVIDER_CONFIGURED');
     }
     if (coreData.approvedCatalogCount === 0) {
@@ -176,9 +167,7 @@ exports.getSystemGoLiveReadiness = (0, https_1.onCall)({
                 to: {
                     gemini: secrets.gemini.configured,
                     paytr: secrets.paytr.configured,
-                    iyzico: secrets.iyzico.configured,
                     twilioWhatsApp: secrets.twilioWhatsApp.configured,
-                    metaWhatsApp: secrets.metaWhatsApp.configured,
                     firebaseNativeMail: secrets.firebaseNativeMail.configured,
                 },
             },

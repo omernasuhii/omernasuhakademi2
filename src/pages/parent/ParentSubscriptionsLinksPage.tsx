@@ -18,6 +18,10 @@ import {
 } from '@/lib/services/parent-subscriptions-orders.service';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { useI18nStore } from '@/lib/stores/i18n.store';
+import {
+  formatPlanCodeLabel,
+  formatStatusLabel,
+} from '@/lib/utils/display-labels';
 import { LINK_ACCESS_STATUSES } from '@/lib/types/constants';
 import type { StudentProviderLinkDoc } from '@/lib/types/domains/identity';
 import { extractTimestampMs } from '@/lib/utils/attendance-stats';
@@ -95,7 +99,7 @@ function SubscriptionsContent({
           const fullName =
             snap?.fullName ||
             `${snap?.firstName ?? ''} ${snap?.lastName ?? ''}`.trim() ||
-            row.providerId;
+            'Eğitimci';
           return (
             <div className="space-y-0.5">
               <p className="font-semibold text-[var(--text-primary)]">
@@ -254,13 +258,13 @@ function SubscriptionsContent({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-[var(--text-primary)]">
-                      {sub.planCode}
+                      {formatPlanCodeLabel(sub.planCode)}
                     </span>
                     <Badge
                       tone={sub.status === 'active' ? 'success' : 'neutral'}
                       dot
                     >
-                      {sub.status}
+                      {formatStatusLabel(sub.status)}
                     </Badge>
                   </div>
                   <p className="text-[length:var(--text-xs)] text-[var(--text-secondary)]">

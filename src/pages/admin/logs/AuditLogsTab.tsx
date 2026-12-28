@@ -1,5 +1,5 @@
 // FILE: src/pages/admin/logs/AuditLogsTab.tsx
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import { Eye, FileSearch } from 'lucide-react';
 import {
@@ -7,13 +7,18 @@ import {
   Button,
   DataStateBoundary,
   DataTable,
-  Input,
   Select,
+  UserSelectField,
   type ColumnDef,
 } from '@/components/ui';
-import { auditErrorTrashService } from '@/lib/services';
+import { useUserNamesMap } from '@/lib/hooks/useUserNamesMap';
+import { auditErrorTrashService, resolveUserLabel } from '@/lib/services';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import type { AuditLogDoc } from '@/lib/types/domains/system';
+import {
+  formatAuditActionLabel,
+  formatCollectionLabel,
+} from '@/lib/utils/display-labels';
 import { AuditDetailDrawer } from './LogsDetailDrawers';
 
 function formatTs(ts: AuditLogDoc['createdAt'] | null | undefined): string {
@@ -38,6 +43,9 @@ export function AuditLogsTab() {
   const [actionType, setActionType] = useState('all');
   const [performedBy, setPerformedBy] = useState('');
   const [selectedLog, setSelectedLog] = useState<AuditLogDoc | null>(null);
+
+  const actorUids = useMemo(() => items.map((r) => r.performedBy), [items]);
+  const actorNamesMap = useUserNamesMap(actorUids);
 
   const loadLogs = useCallback(
     async (
@@ -99,7 +107,7 @@ export function AuditLogsTab() {
           }
           size="sm"
         >
-          {row.actionType}
+          {formatAuditActionLabel(row.actionType)}
         </Badge>
       ),
     },
@@ -108,8 +116,8 @@ export function AuditLogsTab() {
       label: t('adminLogs.colTargetRecord'),
       render: (row) => (
         <div>
-          <div className="text-[length:var(--text-sm)] font-mono font-medium text-[var(--text-primary)]">
-            {row.targetCollection}
+          <div className="text-[length:var(--text-sm)] font-medium text-[var(--text-primary)]">
+            {formatCollectionLabel(row.targetCollection)}
           </div>
           <div className="text-[length:var(--text-xs)] font-mono text-[var(--text-muted)] truncate max-w-xs">
             {row.targetDocId}
@@ -121,8 +129,8 @@ export function AuditLogsTab() {
       key: 'performedBy',
       label: t('adminLogs.colActor'),
       render: (row) => (
-        <span className="text-[length:var(--text-xs)] font-mono text-[var(--text-secondary)]">
-          {row.performedBy}
+        <span className="text-[length:var(--text-xs)] font-medium text-[var(--text-primary)]">
+          {resolveUserLabel(row.performedBy, actorNamesMap)}
         </span>
       ),
     },
@@ -152,16 +160,16 @@ export function AuditLogsTab() {
           onChange={(e) => setTargetCollection(e.target.value)}
           options={[
             { value: 'all', label: t('adminLogs.filterAllCollections') },
-            { value: 'users', label: 'users' },
-            { value: 'organizations', label: 'organizations' },
-            { value: 'memberships', label: 'memberships' },
-            { value: 'rbac_roles', label: 'rbac_roles' },
-            { value: 'system_settings', label: 'system_settings' },
-            { value: 'resources_catalog', label: 'resources_catalog' },
-            { value: 'assessment_templates', label: 'assessment_templates' },
-            { value: 'i18n_translations', label: 'i18n_translations' },
-            { value: 'marketing_assets', label: 'marketing_assets' },
-            { value: 'announcements', label: 'announcements' },
+            { value: 'users', label: formatCollectionLabel('users') },
+            { value: 'organizations', label: formatCollectionLabel('organizations') },
+            { value: 'memberships', label: formatCollectionLabel('memberships') },
+            { value: 'rbac_roles', label: formatCollectionLabel('rbac_roles') },
+            { value: 'system_settings', label: formatCollectionLabel('system_settings') },
+            { value: 'resources_catalog', label: formatCollectionLabel('resources_catalog') },
+            { value: 'assessment_templates', label: formatCollectionLabel('assessment_templates') },
+            { value: 'i18n_translations', label: formatCollectionLabel('i18n_translations') },
+            { value: 'marketing_assets', label: formatCollectionLabel('marketing_assets') },
+            { value: 'announcements', label: formatCollectionLabel('announcements') },
           ]}
         />
         <Select
@@ -170,19 +178,20 @@ export function AuditLogsTab() {
           onChange={(e) => setActionType(e.target.value)}
           options={[
             { value: 'all', label: t('adminLogs.filterAllActions') },
-            { value: 'create', label: 'create' },
-            { value: 'update', label: 'update' },
-            { value: 'soft_delete', label: 'soft_delete' },
-            { value: 'restore', label: 'restore' },
-            { value: 'role_change', label: 'role_change' },
-            { value: 'setting_change', label: 'setting_change' },
+            { value: 'create', label: formatAuditActionLabel('create') },
+            { value: 'update', label: formatAuditActionLabel('update') },
+            { value: 'soft_delete', label: formatAuditActionLabel('soft_delete') },
+            { value: 'restore', label: formatAuditActionLabel('restore') },
+            { value: 'role_change', label: formatAuditActionLabel('role_change') },
+            { value: 'setting_change', label: formatAuditActionLabel('setting_change') },
           ]}
         />
-        <Input
+        <UserSelectField
           label={t('adminLogs.colActor')}
-          placeholder={t('adminLogs.actorFilterPlaceholder')}
+          emptyOptionLabel={t('adminLogs.filterAllActors')}
+          showSearchInput={false}
           value={performedBy}
-          onChange={(e) => setPerformedBy(e.target.value)}
+          onChange={setPerformedBy}
         />
       </div>
 

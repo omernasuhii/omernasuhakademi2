@@ -100,7 +100,7 @@ export default function CoachProfileSettingsPage({
                 <div className="mt-2 text-xs text-[var(--text-muted)]">
                   {t('coachProfile.affiliatedOrgsLabel')}:{' '}
                   {pp.affiliatedOrgIds.length > 0
-                    ? pp.affiliatedOrgIds.join(', ')
+                    ? `${pp.affiliatedOrgIds.length} kuruma bağlı`
                     : t('coachProfile.independentOnlyLabel')}
                 </div>
               </Card>

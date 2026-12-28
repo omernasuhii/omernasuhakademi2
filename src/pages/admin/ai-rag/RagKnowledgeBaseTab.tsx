@@ -27,6 +27,11 @@ import {
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import type { AiKnowledgeIndexDoc } from '@/lib/types/domains/ai-crm-media';
 import type { FirestoreTimestamp } from '@/lib/types/primitives';
+import {
+  formatCollectionLabel,
+  formatRoleLabel,
+  formatStatusLabel,
+} from '@/lib/utils/display-labels';
 
 interface RagKnowledgeBaseTabProps {
   onReindexEnqueued?: () => void;
@@ -80,7 +85,10 @@ export function RagKnowledgeBaseTab({
   const collectionOptions = useMemo(
     () => [
       { value: 'all', label: t('adminAiRag.allCollections') },
-      ...INDEXABLE_RAG_COLLECTIONS.map((col) => ({ value: col, label: col })),
+      ...INDEXABLE_RAG_COLLECTIONS.map((col) => ({
+        value: col,
+        label: formatCollectionLabel(col),
+      })),
     ],
     [t]
   );
@@ -170,7 +178,7 @@ export function RagKnowledgeBaseTab({
         render: (row) => (
           <div className="min-w-0">
             <p className="font-medium text-[var(--text-primary)] truncate">
-              {row.sourceCollection}
+              {formatCollectionLabel(row.sourceCollection)}
             </p>
             <p className="text-[length:var(--text-xs)] text-[var(--text-muted)] font-mono truncate">
               {row.sourceDocId} (parça #{row.chunkIndex})
@@ -183,7 +191,7 @@ export function RagKnowledgeBaseTab({
         label: t('adminAiRag.colVisibility'),
         render: (row) => (
           <Badge tone={VISIBILITY_TONE[row.visibilityScope] ?? 'neutral'}>
-            {row.visibilityScope}
+            {formatStatusLabel(row.visibilityScope)}
           </Badge>
         ),
       },
@@ -192,7 +200,10 @@ export function RagKnowledgeBaseTab({
         label: t('adminAiRag.colAllowedRoles'),
         render: (row) => (
           <span className="text-[length:var(--text-xs)] text-[var(--text-secondary)]">
-            {row.allowedRoles.slice(0, 3).join(', ')}
+            {row.allowedRoles
+              .slice(0, 3)
+              .map((r) => formatRoleLabel(r))
+              .join(', ')}
             {row.allowedRoles.length > 3
               ? ` +${row.allowedRoles.length - 3}`
               : ''}
@@ -341,7 +352,7 @@ export function RagKnowledgeBaseTab({
             label={t('adminAiRag.reindexCollectionLabel')}
             options={INDEXABLE_RAG_COLLECTIONS.map((col) => ({
               value: col,
-              label: col,
+              label: formatCollectionLabel(col),
             }))}
             value={reindexCollection}
             onChange={(e) =>
@@ -369,7 +380,7 @@ export function RagKnowledgeBaseTab({
         isSubmitting={isEnqueuing}
         tone="primary"
         title={t('adminAiRag.confirmReindexTitle')}
-        description={`${reindexCollection} koleksiyonundan en fazla ${reindexLimit} aktif kayıt ai_sync_queue kuyruğuna eklenecek.`}
+        description={`${formatCollectionLabel(reindexCollection)} kategorisinden en fazla ${reindexLimit} aktif kayıt senkronizasyon kuyruğuna eklenecek.`}
         confirmLabel={t('adminAiRag.enqueueReindexCta')}
       />
 
@@ -377,16 +388,22 @@ export function RagKnowledgeBaseTab({
         open={Boolean(selectedDoc)}
         onClose={() => setSelectedDoc(null)}
         widthClassName="max-w-xl"
-        title={selectedDoc ? `${selectedDoc.sourceCollection} #${selectedDoc.chunkIndex}` : ''}
+        title={
+          selectedDoc
+            ? `${formatCollectionLabel(selectedDoc.sourceCollection)} #${selectedDoc.chunkIndex}`
+            : ''
+        }
         description={selectedDoc?.sourceDocId}
       >
         {selectedDoc && (
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2">
               <Badge tone={VISIBILITY_TONE[selectedDoc.visibilityScope] ?? 'neutral'}>
-                {selectedDoc.visibilityScope}
+                {formatStatusLabel(selectedDoc.visibilityScope)}
               </Badge>
-              <Badge tone="accent">{selectedDoc.entityType}</Badge>
+              <Badge tone="accent">
+                {formatCollectionLabel(selectedDoc.entityType)}
+              </Badge>
               <Badge tone="info">{selectedDoc.tokenCount} token</Badge>
             </div>
 

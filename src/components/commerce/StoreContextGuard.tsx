@@ -19,10 +19,12 @@ import { storeAdminService } from '@/lib/services/store-admin.service';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { useContextStore } from '@/lib/stores/context.store';
 import { useI18nStore } from '@/lib/stores/i18n.store';
+import { ORG_TYPES } from '@/lib/types/constants';
 import type {
   OrgEnabledModules,
   OrganizationDoc,
 } from '@/lib/types/domains/identity';
+import { createSuperAdminPreviewOrg } from '@/lib/utils/super-admin-preview';
 
 export interface StoreGuardContextValue {
   orgId: string;
@@ -54,8 +56,10 @@ export const StoreContextGuard: React.FC<StoreContextGuardProps> = ({
   children,
 }) => {
   const { t } = useI18nStore();
-  const { claims, profile } = useAuthStore();
+  const { firebaseUser, claims, profile } = useAuthStore();
   const { activeOrgId } = useContextStore();
+  const isSuperAdmin = Boolean(claims.isSuperAdmin);
+  const actorUid = firebaseUser?.uid ?? profile?.uid ?? 'super_admin';
 
   const [resolvedOrgId, setResolvedOrgId] = useState<string | null>(
     activeOrgId ?? profile?.defaultOrgId ?? null
@@ -89,8 +93,18 @@ export const StoreContextGuard: React.FC<StoreContextGuardProps> = ({
       }
 
       if (!orgDoc || !targetOrgId) {
-        setOrganization(null);
-        setResolvedOrgId(null);
+        if (isSuperAdmin) {
+          const previewOrg = createSuperAdminPreviewOrg(
+            ORG_TYPES.BOOKSTORE,
+            actorUid
+          );
+          setAvailableOrgs([previewOrg]);
+          setResolvedOrgId(previewOrg.id);
+          setOrganization(previewOrg);
+        } else {
+          setOrganization(null);
+          setResolvedOrgId(null);
+        }
         setIsLoading(false);
         return;
       }
@@ -98,15 +112,25 @@ export const StoreContextGuard: React.FC<StoreContextGuardProps> = ({
       setResolvedOrgId(orgDoc.id);
       setOrganization(orgDoc);
     } catch (err) {
-      setErrorMessage(
-        err instanceof Error
-          ? err.message
-          : t('storeAdmin.guard.errorMessage')
-      );
+      if (isSuperAdmin) {
+        const previewOrg = createSuperAdminPreviewOrg(
+          ORG_TYPES.BOOKSTORE,
+          actorUid
+        );
+        setAvailableOrgs([previewOrg]);
+        setResolvedOrgId(previewOrg.id);
+        setOrganization(previewOrg);
+      } else {
+        setErrorMessage(
+          err instanceof Error
+            ? err.message
+            : t('storeAdmin.guard.errorMessage')
+        );
+      }
     } finally {
       setIsLoading(false);
     }
-  }, [activeOrgId, profile?.defaultOrgId, resolvedOrgId, t]);
+  }, [activeOrgId, actorUid, isSuperAdmin, profile?.defaultOrgId, resolvedOrgId, t]);
 
   useEffect(() => {
     if (activeOrgId && activeOrgId !== resolvedOrgId) {
@@ -149,7 +173,7 @@ export const StoreContextGuard: React.FC<StoreContextGuardProps> = ({
     );
   }
 
-  if (organization.status === 'suspended') {
+  if (organization.status === 'suspended' && !isSuperAdmin) {
     return (
       <LockedState
         decision={{
@@ -163,6 +187,7 @@ export const StoreContextGuard: React.FC<StoreContextGuardProps> = ({
   }
 
   if (
+    !isSuperAdmin &&
     requiredModule &&
     organization.enabledModules?.[String(requiredModule)] === false
   ) {

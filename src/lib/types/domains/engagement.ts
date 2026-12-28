@@ -22,6 +22,8 @@ export interface PricingVariation {
   price: number;
 }
 
+export type AppointmentDeliveryMode = 'online' | 'in_person' | 'hybrid';
+
 export interface ServiceDoc extends AuditableTimestamps {
   id: string;
   orgId: string | null;
@@ -37,6 +39,10 @@ export interface ServiceDoc extends AuditableTimestamps {
   basePrice: number;
   pricingVariations: PricingVariation[];
   isOnlineAvailable: boolean;
+  deliveryMode?: AppointmentDeliveryMode;
+  requiresApproval?: boolean;
+  roomId?: string | null;
+  roomName?: string | null;
   assignedProviderIds: string[];
   maxParticipants: number;
   cancellationPolicy: string | null;
@@ -67,6 +73,7 @@ export interface ProviderScheduleDoc {
   providerRole: ProviderRole | string;
   weeklyHours: WeeklyHoursMap;
   blockedDates: ISODateString[];
+  changeWindowHours?: number;
   updatedAt: FirestoreTimestamp;
 }
 
@@ -76,19 +83,35 @@ export interface AppointmentDoc extends AuditableTimestamps {
   contextType: ContextType;
   linkId: string | null;
   serviceId: string;
+  serviceTitle?: string | null;
   studentId: string;
   providerId: string;
+  providerName?: string | null;
   providerRole: ProviderRole | string;
+  subjectName?: string | null;
   requesterId: string;
+  bookedByRole?: 'student' | 'parent' | 'coach' | 'private_tutor' | 'admin' | string;
+  isParentMeeting?: boolean;
   appointmentDate: ISODateString;
   startTime: TimeHHMM;
   endTime: TimeHHMM;
+  startsAt?: FirestoreTimestamp | null;
+  endsAt?: FirestoreTimestamp | null;
+  durationMinutes?: number;
+  bufferMinutes?: number;
   isOnline: boolean;
+  deliveryMode?: 'online' | 'in_person';
   meetingUrl: string | null;
   roomId: string | null;
+  roomName?: string | null;
+  participantCount?: number;
   sessionNotes: string | null;
+  studentNote?: string | null;
   status: string;
   paymentStatus: string;
+  cancelledBy?: string | null;
+  cancellationReason?: string | null;
+  completedAt?: FirestoreTimestamp | null;
 }
 
 export interface ConversationParticipantMeta {

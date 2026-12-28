@@ -1,7 +1,14 @@
 // FILE: src/pages/admin/logs/LogsDetailDrawers.tsx
 import { Badge, Drawer } from '@/components/ui';
+import { useUserNamesMap } from '@/lib/hooks/useUserNamesMap';
+import { resolveUserLabel } from '@/lib/services/user-directory.service';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import type { AuditLogDoc, ErrorLogDoc } from '@/lib/types/domains/system';
+import {
+  formatAuditActionLabel,
+  formatCollectionLabel,
+  formatStatusLabel,
+} from '@/lib/utils/display-labels';
 
 interface AuditDetailDrawerProps {
   log: AuditLogDoc | null;
@@ -10,13 +17,14 @@ interface AuditDetailDrawerProps {
 
 export function AuditDetailDrawer({ log, onClose }: AuditDetailDrawerProps) {
   const { t } = useI18nStore();
+  const actorNamesMap = useUserNamesMap([log?.performedBy]);
 
   return (
     <Drawer
       open={Boolean(log)}
       onClose={onClose}
       title={t('adminLogs.auditDrawerTitle')}
-      description={log ? `${log.targetCollection} / ${log.targetDocId}` : undefined}
+      description={log ? `${formatCollectionLabel(log.targetCollection)} · ${log.targetDocId}` : undefined}
       widthClassName="max-w-xl"
     >
       {log && (
@@ -26,8 +34,8 @@ export function AuditDetailDrawer({ log, onClose }: AuditDetailDrawerProps) {
               <div className="text-[length:var(--text-xs)] text-[var(--text-muted)]">
                 {t('adminLogs.colActor')}
               </div>
-              <div className="text-[length:var(--text-sm)] font-mono text-[var(--text-primary)] break-all">
-                {log.performedBy}
+              <div className="text-[length:var(--text-sm)] font-medium text-[var(--text-primary)] break-all">
+                {resolveUserLabel(log.performedBy, actorNamesMap)}
               </div>
             </div>
             <div>
@@ -35,15 +43,15 @@ export function AuditDetailDrawer({ log, onClose }: AuditDetailDrawerProps) {
                 {t('adminLogs.colActionType')}
               </div>
               <Badge tone="accent" size="sm">
-                {log.actionType}
+                {formatAuditActionLabel(log.actionType)}
               </Badge>
             </div>
             <div>
               <div className="text-[length:var(--text-xs)] text-[var(--text-muted)]">
                 {t('adminLogs.colCollection')}
               </div>
-              <div className="text-[length:var(--text-sm)] font-mono text-[var(--text-primary)]">
-                {log.targetCollection}
+              <div className="text-[length:var(--text-sm)] font-medium text-[var(--text-primary)]">
+                {formatCollectionLabel(log.targetCollection)}
               </div>
             </div>
             <div>
@@ -77,6 +85,7 @@ interface ErrorDetailDrawerProps {
 
 export function ErrorDetailDrawer({ errorLog, onClose }: ErrorDetailDrawerProps) {
   const { t } = useI18nStore();
+  const userNamesMap = useUserNamesMap([errorLog?.userId]);
 
   return (
     <Drawer
@@ -93,10 +102,10 @@ export function ErrorDetailDrawer({ errorLog, onClose }: ErrorDetailDrawerProps)
               tone={errorLog.severity === 'critical' ? 'danger' : 'warning'}
               size="sm"
             >
-              {errorLog.severity}
+              {formatStatusLabel(errorLog.severity)}
             </Badge>
             <Badge tone="neutral" size="sm">
-              {errorLog.status}
+              {formatStatusLabel(errorLog.status)}
             </Badge>
             <Badge tone="info" size="sm">
               {errorLog.source}
@@ -117,8 +126,8 @@ export function ErrorDetailDrawer({ errorLog, onClose }: ErrorDetailDrawerProps)
               <span className="text-[var(--text-muted)] block">
                 {t('adminLogs.colUser')}
               </span>
-              <span className="font-mono text-[var(--text-primary)] break-all">
-                {errorLog.userId ?? 'anonymous'}
+              <span className="font-medium text-[var(--text-primary)] break-all">
+                {resolveUserLabel(errorLog.userId ?? 'anonymous', userNamesMap)}
               </span>
             </div>
             <div className="p-2.5 rounded-[var(--radius-sm)] bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)]">

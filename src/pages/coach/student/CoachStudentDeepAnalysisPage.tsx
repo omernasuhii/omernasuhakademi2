@@ -109,7 +109,7 @@ export const CoachStudentDeepAnalysisPage: React.FC<PageComponentProps> = ({
   const activeOrgId = bundle?.access.primaryLink?.orgId ?? null;
   const studentFullName = bundle?.student
     ? `${bundle.student.firstName} ${bundle.student.lastName}`.trim()
-    : bundle?.access.primaryLink?.studentSnapshot?.fullName ?? studentId;
+    : bundle?.access.primaryLink?.studentSnapshot?.fullName ?? 'Öğrenci';
 
   const subjectGroups = useMemo(() => {
     if (!deepData) return [];

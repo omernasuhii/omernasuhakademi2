@@ -501,6 +501,110 @@ export async function fallbackResolveAndConnectByCode(
   }
 
   const uid = currentUser.uid;
+  const studentSnap = await getDoc(doc(db, 'users', uid)).catch(() => null);
+  const studentData = studentSnap?.exists()
+    ? (studentSnap.data() as Record<string, unknown>)
+    : {};
+  const activeCourseOrgId =
+    typeof studentData.activeCourseOrgId === 'string' &&
+    studentData.activeCourseOrgId.trim()
+      ? studentData.activeCourseOrgId.trim()
+      : null;
+  const activeCoachOrgId =
+    typeof studentData.activeCoachOrgId === 'string' &&
+    studentData.activeCoachOrgId.trim()
+      ? studentData.activeCoachOrgId.trim()
+      : null;
+
+  // 1) Kurumsal Dış Koçluk Kodu (KKOC-... / EXTCOACH-...)
+  if (parsed.kind === 'external_org_coaching') {
+    const extOrgSnap = await getDocs(
+      query(
+        collection(db, 'organizations'),
+        where('externalCoachingCode', '==', parsed.normalized),
+        where('isDeleted', '==', false),
+        limit(1)
+      )
+    ).catch(() => null);
+    if (!extOrgSnap || extOrgSnap.empty) {
+      throw new AppError(
+        'CONNECTION_CODE_NOT_FOUND',
+        'Girilen kurumsal dış koçluk kodu ile eşleşen aktif bir kurum bulunamadı.'
+      );
+    }
+    const orgDoc = extOrgSnap.docs[0];
+    const orgId = orgDoc.id;
+    const org = orgDoc.data() as Record<string, unknown>;
+    if (org.allowExternalCoachingSales === false) {
+      throw new AppError(
+        'ORG_EXTERNAL_COACHING_DISABLED',
+        'Bu kurum şu anda dış koçluk kaydı kabul etmiyor.'
+      );
+    }
+    if (activeCourseOrgId && activeCourseOrgId !== orgId) {
+      const courseOrgSnap = await getDoc(doc(db, 'organizations', activeCourseOrgId)).catch(
+        () => null
+      );
+      const uiPolicy = (courseOrgSnap?.data()?.uiPolicy ?? {}) as Record<string, unknown>;
+      if (uiPolicy.blockExternalCoachingCodes === true) {
+        throw new AppError(
+          'EXTERNAL_COACHING_BLOCKED_BY_ORG',
+          'Kayıtlı olduğunuz eğitim kurumu dış koçluk kodu kullanımını kapatmıştır.'
+        );
+      }
+    }
+    const now = Timestamp.now();
+    const defaultCoachId =
+      typeof org.externalCoachingDefaultCoachId === 'string' &&
+      org.externalCoachingDefaultCoachId.trim()
+        ? org.externalCoachingDefaultCoachId.trim()
+        : null;
+    const nextLinkId = defaultCoachId
+      ? `${uid}_${defaultCoachId}_coach_${orgId}`
+      : null;
+    const batch = writeBatch(db);
+    const memId = `${orgId}_${uid}`;
+    batch.set(
+      doc(db, 'memberships', memId),
+      {
+        id: memId,
+        orgId,
+        orgType: String(org.orgType ?? 'institution'),
+        userId: uid,
+        roleId: 'student',
+        membershipScope: activeCourseOrgId === orgId ? 'full_course' : 'coaching_only',
+        secondaryRoleIds: [],
+        branchId: null,
+        classId: null,
+        permissionOverrides: { grant: [], revoke: [] },
+        status: 'active',
+        isDemo: false,
+        expiresAt: null,
+        joinedAt: now,
+        updatedAt: now,
+        isDeleted: false,
+        deletedAt: null,
+        deletedBy: null,
+      },
+      { merge: true }
+    );
+    batch.update(doc(db, 'users', uid), {
+      activeCoachId: defaultCoachId,
+      activeCoachOrgId: orgId,
+      activeCoachLinkId: nextLinkId,
+      updatedAt: now,
+    });
+    await batch.commit();
+    return {
+      connected: true,
+      targetType: 'external_org_coaching',
+      targetId: orgId,
+      targetName: String(org.name ?? orgId),
+      awaitingCoachAssignment: !defaultCoachId,
+    };
+  }
+
+  // 2) Koç / Özel Ders Hocası Kodu
   const providerSnap = await getDocs(
     query(
       collection(db, 'provider_profiles'),
@@ -524,9 +628,42 @@ export async function fallbackResolveAndConnectByCode(
         pp.providerRoles.includes('private_tutor') &&
         !pp.providerRoles.includes('coach'));
     const providerRole = isTutor ? 'private_tutor' : 'coach';
+
+    if (providerRole === 'coach') {
+      if (activeCourseOrgId) {
+        const courseOrgSnap = await getDoc(doc(db, 'organizations', activeCourseOrgId)).catch(
+          () => null
+        );
+        const uiPolicy = (courseOrgSnap?.data()?.uiPolicy ?? {}) as Record<string, unknown>;
+        if (uiPolicy.blockExternalCoachingCodes === true) {
+          throw new AppError(
+            'EXTERNAL_COACHING_BLOCKED_BY_ORG',
+            'Kayıtlı olduğunuz eğitim kurumu dış koçluk kodu kullanımını kapatmıştır.'
+          );
+        }
+      }
+      const affiliatedOrgIds = Array.isArray(pp.affiliatedOrgIds)
+        ? pp.affiliatedOrgIds.filter((x): x is string => typeof x === 'string')
+        : [];
+      for (const orgIdToCheck of [activeCourseOrgId, activeCoachOrgId]) {
+        if (!orgIdToCheck || !affiliatedOrgIds.includes(orgIdToCheck)) continue;
+        const orgSnap = await getDoc(doc(db, 'organizations', orgIdToCheck)).catch(() => null);
+        if (orgSnap?.exists() && orgSnap.data()?.antiPoachingEnabled === true) {
+          throw new AppError(
+            'ANTI_POACHING_BLOCKED',
+            'Kayıtlı olduğunuz kurumun eğitimcisine bağımsız kanaldan bağlanamazsınız.'
+          );
+        }
+      }
+    }
+
     const linkId = `${uid}_${providerId}_${providerRole}_independent`;
     const studentProfile = authStore.getState().profile;
     const now = Timestamp.now();
+    const resolvedProviderName =
+      (typeof pp.displayName === 'string' && pp.displayName.trim()) ||
+      (typeof pp.headline === 'string' && pp.headline.trim()) ||
+      null;
 
     await setDoc(
       doc(db, 'student_provider_links', linkId),
@@ -569,6 +706,8 @@ export async function fallbackResolveAndConnectByCode(
         },
         providerSnapshot: {
           uid: providerId,
+          ...(resolvedProviderName ? { fullName: resolvedProviderName } : {}),
+          avatarUrl: typeof pp.avatarUrl === 'string' ? pp.avatarUrl : null,
           headline: typeof pp.headline === 'string' ? pp.headline : null,
           city: typeof pp.city === 'string' ? pp.city : 'Aksaray',
           providerRole,
@@ -590,13 +729,13 @@ export async function fallbackResolveAndConnectByCode(
       connected: true,
       targetType: providerRole === 'coach' ? 'coach' : 'tutor',
       targetId: providerId,
-      targetName: typeof pp.headline === 'string' && pp.headline ? pp.headline : parsed.normalized,
+      targetName: resolvedProviderName || parsed.normalized,
     };
   }
 
   throw new AppError(
     'CONNECTION_CODE_NOT_FOUND',
-    'Girilen bağlantı kodu ile eşleşen aktif bir koç veya eğitimci bulunamadı.'
+    'Girilen bağlantı kodu ile eşleşen aktif bir koç, kurum veya eğitimci bulunamadı.'
   );
 }
 
@@ -731,30 +870,159 @@ export async function fallbackCompleteStudentStep3Onboarding(
   };
 }
 
-export async function fallbackDisconnectIndependentCoach(): Promise<DisconnectIndependentCoachResult> {
+export async function fallbackDisconnectStudentCoachingOrOrg(input: {
+  target: 'coaching' | 'course_org';
+  reason?: string | null;
+}): Promise<{ disconnected: boolean; target: 'coaching' | 'course_org' }> {
   const currentUser = auth.currentUser;
   if (!currentUser) {
     throw new AppError('UNAUTHENTICATED', 'Oturum doğrulaması gereklidir.');
   }
   const uid = currentUser.uid;
   const profile = authStore.getState().profile;
-  const activeLinkId = profile?.activeCoachLinkId;
-  const batch = writeBatch(db);
-  if (activeLinkId) {
-    batch.update(doc(db, 'student_provider_links', activeLinkId), {
-      accessStatus: 'ended_by_student',
-      endedAt: serverTimestamp(),
+  const activeCourseOrgId = profile?.activeCourseOrgId?.trim() || null;
+  const activeCoachOrgId = profile?.activeCoachOrgId?.trim() || null;
+  const activeLinkId = profile?.activeCoachLinkId?.trim() || null;
+
+  if (input.target === 'coaching') {
+    if (activeCoachOrgId && activeCoachOrgId === activeCourseOrgId) {
+      throw new AppError(
+        'ORG_MANAGED_COACH_CANNOT_SELF_DISCONNECT',
+        'Kurum içi koçluk atamanızı yalnızca kurum yöneticiniz değiştirebilir.'
+      );
+    }
+    const batch = writeBatch(db);
+    if (activeLinkId) {
+      batch.update(doc(db, 'student_provider_links', activeLinkId), {
+        accessStatus: 'ended_by_student',
+        endedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    if (activeCoachOrgId && activeCoachOrgId !== activeCourseOrgId) {
+      batch.set(
+        doc(db, 'memberships', `${activeCoachOrgId}_${uid}`),
+        { status: 'inactive', updatedAt: serverTimestamp() },
+        { merge: true }
+      );
+    }
+    batch.update(doc(db, 'users', uid), {
+      activeCoachId: null,
+      activeCoachOrgId: null,
+      activeCoachLinkId: null,
       updatedAt: serverTimestamp(),
     });
+    await batch.commit();
+    return { disconnected: true, target: 'coaching' };
   }
-  batch.update(doc(db, 'users', uid), {
-    activeCoachId: null,
-    activeCoachOrgId: null,
-    activeCoachLinkId: null,
+
+  if (!activeCourseOrgId) {
+    return { disconnected: false, target: 'course_org' };
+  }
+  const batch = writeBatch(db);
+  batch.set(
+    doc(db, 'memberships', `${activeCourseOrgId}_${uid}`),
+    { status: 'inactive', updatedAt: serverTimestamp() },
+    { merge: true }
+  );
+  const userPatch: Record<string, unknown> = {
+    activeCourseOrgId: null,
     updatedAt: serverTimestamp(),
-  });
+  };
+  if (activeCoachOrgId === activeCourseOrgId) {
+    if (activeLinkId) {
+      batch.update(doc(db, 'student_provider_links', activeLinkId), {
+        accessStatus: 'ended_by_student',
+        endedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    userPatch.activeCoachId = null;
+    userPatch.activeCoachOrgId = null;
+    userPatch.activeCoachLinkId = null;
+  }
+  batch.update(doc(db, 'users', uid), userPatch);
   await batch.commit();
-  return { disconnected: true };
+  return { disconnected: true, target: 'course_org' };
+}
+
+export async function fallbackGenerateOrUpdateOrgExternalCoachingCode(input: {
+  orgId: string;
+  regenerateCode?: boolean;
+  allowExternalCoachingSales?: boolean;
+  externalCoachingDefaultCoachId?: string | null;
+  blockExternalCoachingCodes?: boolean;
+}): Promise<{
+  orgId: string;
+  externalCoachingCode: string | null;
+  allowExternalCoachingSales: boolean;
+  externalCoachingDefaultCoachId: string | null;
+  blockExternalCoachingCodes: boolean;
+}> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new AppError('UNAUTHENTICATED', 'Oturum doğrulaması gereklidir.');
+  }
+  const orgRef = doc(db, 'organizations', input.orgId);
+  const orgSnap = await getDoc(orgRef);
+  if (!orgSnap.exists()) {
+    throw new AppError('NOT_FOUND', 'Kurum kaydı bulunamadı.');
+  }
+  const orgData = orgSnap.data() as Record<string, unknown>;
+  const existingCode =
+    typeof orgData.externalCoachingCode === 'string' &&
+    orgData.externalCoachingCode.trim()
+      ? orgData.externalCoachingCode.trim()
+      : null;
+  const allowExternalCoachingSales =
+    typeof input.allowExternalCoachingSales === 'boolean'
+      ? input.allowExternalCoachingSales
+      : orgData.allowExternalCoachingSales !== false;
+  const nextCode =
+    input.regenerateCode || (!existingCode && allowExternalCoachingSales)
+      ? generateCodeCandidate('KKOC', 6)
+      : existingCode;
+  const defaultCoachId =
+    input.externalCoachingDefaultCoachId === undefined
+      ? (typeof orgData.externalCoachingDefaultCoachId === 'string'
+          ? orgData.externalCoachingDefaultCoachId
+          : null)
+      : input.externalCoachingDefaultCoachId;
+  const currentUiPolicy = (orgData.uiPolicy ?? {}) as Record<string, unknown>;
+  const blockExternalCoachingCodes =
+    typeof input.blockExternalCoachingCodes === 'boolean'
+      ? input.blockExternalCoachingCodes
+      : currentUiPolicy.blockExternalCoachingCodes === true;
+
+  await setDoc(
+    orgRef,
+    {
+      externalCoachingCode: nextCode,
+      allowExternalCoachingSales,
+      externalCoachingDefaultCoachId: defaultCoachId,
+      uiPolicy: {
+        ...currentUiPolicy,
+        blockExternalCoachingCodes,
+      },
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+
+  return {
+    orgId: input.orgId,
+    externalCoachingCode: nextCode,
+    allowExternalCoachingSales,
+    externalCoachingDefaultCoachId: defaultCoachId,
+    blockExternalCoachingCodes,
+  };
+}
+
+export async function fallbackDisconnectIndependentCoach(): Promise<DisconnectIndependentCoachResult> {
+  const res = await fallbackDisconnectStudentCoachingOrOrg({
+    target: 'coaching',
+  });
+  return { disconnected: res.disconnected };
 }
 
 export async function fallbackRegisterEducatorApplication(
@@ -785,25 +1053,50 @@ export async function fallbackRegisterEducatorApplication(
     6
   );
   const referralCode = generateCodeCandidate('FOC', 6);
+  const cleanFirst = (input.firstName?.trim() || 'Eğitimci').slice(0, 60);
+  const cleanLast = (input.lastName?.trim() || 'Üye').slice(0, 60);
+  const rawCity = input.city?.trim() || 'Aksaray';
+  const cleanCity = (rawCity.length >= 2 ? rawCity : 'Aksaray').slice(0, 64);
+  const cleanDistrict = input.district?.trim()
+    ? input.district.trim().slice(0, 64)
+    : null;
+  const cleanPhone = input.phone?.trim()
+    ? input.phone.trim().slice(0, 32)
+    : null;
+  const cleanHeadline = input.headline?.trim()
+    ? input.headline.trim().slice(0, 180)
+    : null;
+  const cleanAvatarUrl =
+    currentUser.photoURL && currentUser.photoURL.length <= 512
+      ? currentUser.photoURL
+      : null;
   const now = Timestamp.now();
+
+  const [existingProviderSnap, existingWalletSnap] = await Promise.all([
+    getDoc(doc(db, 'provider_profiles', uid)).catch(() => null),
+    getDoc(doc(db, 'wallets', uid)).catch(() => null),
+  ]);
+
   const batch = writeBatch(db);
 
   batch.set(doc(db, 'users', uid), {
     uid,
-    email: (currentUser.email || `${uid}@focuson.local`).toLowerCase(),
+    email: (currentUser.email || `${uid}@focuson.local`)
+      .toLowerCase()
+      .slice(0, 254),
     emailVerified: Boolean(currentUser.emailVerified),
-    phone: input.phone?.trim() || null,
+    phone: cleanPhone,
     phoneVerified: false,
     phoneVerificationDeferred: Boolean(input.phoneVerificationDeferred),
     onboardingCompleted: true,
     onboardingStep: 3,
     approvalStatus: 'pending',
     username: null,
-    firstName: input.firstName.trim().slice(0, 60),
-    lastName: input.lastName.trim().slice(0, 60),
-    avatarUrl: currentUser.photoURL ?? null,
-    city: input.city?.trim() || 'Aksaray',
-    district: input.district?.trim() || null,
+    firstName: cleanFirst,
+    lastName: cleanLast,
+    avatarUrl: cleanAvatarUrl,
+    city: cleanCity,
+    district: cleanDistrict,
     locale: 'tr',
     status: 'pending_approval',
     isDemo: false,
@@ -833,69 +1126,83 @@ export async function fallbackRegisterEducatorApplication(
     deletedBy: null,
   });
 
-  batch.set(doc(db, 'provider_profiles', uid), {
-    id: uid,
-    userId: uid,
-    coachCode,
-    schedulingMode: 'flexible',
-    welcomeGiftGranted: true,
-    providerRoles: [selectedRole],
-    city: input.city?.trim() || 'Aksaray',
-    district: input.district?.trim() || null,
-    deliveryModes:
-      input.deliveryModes && input.deliveryModes.length > 0
-        ? input.deliveryModes
-        : ['online'],
-    subjectIds: [],
-    levelIds: [],
-    headline: input.headline?.trim() || null,
-    bio: null,
-    experienceYears: 0,
-    displayHourlyRate: null,
-    displayMonthlyCoachingFee: null,
-    affiliatedOrgIds: [],
-    isVerified: false,
-    isDiscoverable: false,
-    acceptingNewStudents: true,
-    maxStudentCapacity: 20,
-    activeStudentCount: 0,
-    avgRating: 0,
-    reviewCount: 0,
-    createdAt: now,
-    updatedAt: now,
-    isDeleted: false,
-  });
+  if (!existingProviderSnap?.exists()) {
+    const providerDisplayName = `${cleanFirst} ${cleanLast}`.trim().slice(0, 120);
+    batch.set(doc(db, 'provider_profiles', uid), {
+      id: uid,
+      userId: uid,
+      displayName: providerDisplayName || null,
+      avatarUrl: cleanAvatarUrl,
+      coachCode,
+      schedulingMode: 'flexible',
+      welcomeGiftGranted: true,
+      providerRoles: [selectedRole],
+      city: cleanCity,
+      district: cleanDistrict,
+      deliveryModes:
+        input.deliveryModes && input.deliveryModes.length > 0
+          ? input.deliveryModes.slice(0, 5)
+          : ['online'],
+      subjectIds: [],
+      levelIds: [],
+      headline: cleanHeadline,
+      bio: null,
+      experienceYears: 0,
+      displayHourlyRate: null,
+      displayMonthlyCoachingFee: null,
+      affiliatedOrgIds: [],
+      isVerified: false,
+      isDiscoverable: false,
+      acceptingNewStudents: true,
+      maxStudentCapacity: 20,
+      activeStudentCount: 0,
+      avgRating: 0,
+      reviewCount: 0,
+      createdAt: now,
+      updatedAt: now,
+      isDeleted: false,
+    });
+  }
 
-  batch.set(doc(db, 'wallets', uid), {
-    id: uid,
-    ownerType: 'user',
-    ownerUserId: uid,
-    ownerOrgId: null,
-    cashBalance: 0,
-    bonusBalance: 1500,
-    currency: 'TRY',
-    updatedAt: now,
-  });
+  if (!existingWalletSnap?.exists()) {
+    batch.set(doc(db, 'wallets', uid), {
+      id: uid,
+      ownerType: 'user',
+      ownerUserId: uid,
+      ownerOrgId: null,
+      cashBalance: 0,
+      bonusBalance: 1500,
+      currency: 'TRY',
+      updatedAt: now,
+    });
 
-  const txId = `welcome_bonus_1500_${uid}`;
-  batch.set(doc(db, 'wallet_transactions', txId), {
-    id: txId,
-    walletId: uid,
-    transactionType: 'welcome_bonus_1500',
-    balanceBucket: 'bonus',
-    amount: 1500,
-    balanceAfter: 1500,
-    referenceType: 'referral',
-    referenceId: uid,
-    description: 'Eğitimci / Koç Hoş Geldin Hediyesi (+1.500 TL Bonus)',
-    createdAt: now,
-  });
+    const txId = `welcome_bonus_1500_${uid}`;
+    batch.set(doc(db, 'wallet_transactions', txId), {
+      id: txId,
+      walletId: uid,
+      coachId: uid,
+      studentId: 'SYSTEM',
+      type: 'DEPOSIT',
+      transactionType: 'welcome_bonus_1500',
+      balanceBucket: 'bonus',
+      amount: 1500,
+      balanceAfter: 1500,
+      referenceType: 'referral',
+      referenceId: uid,
+      description: 'Eğitimci / Koç Hoş Geldin Hediyesi (+1.500 TL Bonus)',
+      createdAt: now,
+    });
+  }
 
   await batch.commit();
   return {
     uid,
     approvalStatus: 'pending',
-    coachCode,
+    coachCode:
+      typeof existingProviderSnap?.data()?.coachCode === 'string' &&
+      existingProviderSnap.data()?.coachCode
+        ? String(existingProviderSnap.data()?.coachCode)
+        : coachCode,
     referralCode,
     welcomeBonusGranted: true,
   };
@@ -905,6 +1212,19 @@ export async function fallbackReviewCoachApprovalAdmin(
   input: ReviewCoachApprovalAdminInput
 ): Promise<ReviewCoachApprovalAdminResult> {
   const isApproved = input.decision === 'approved';
+  const targetUserSnap = await getDoc(doc(db, 'users', input.targetUid)).catch(
+    () => null
+  );
+  const targetUserData = (targetUserSnap?.data() ?? {}) as Record<string, unknown>;
+  const fullName = [targetUserData.firstName, targetUserData.lastName]
+    .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+    .join(' ')
+    .trim();
+  const avatarUrl =
+    typeof targetUserData.avatarUrl === 'string' && targetUserData.avatarUrl.trim()
+      ? targetUserData.avatarUrl.trim()
+      : null;
+
   const batch = writeBatch(db);
   batch.update(doc(db, 'users', input.targetUid), {
     approvalStatus: input.decision,
@@ -914,6 +1234,8 @@ export async function fallbackReviewCoachApprovalAdmin(
   batch.set(
     doc(db, 'provider_profiles', input.targetUid),
     {
+      ...(fullName ? { displayName: fullName.slice(0, 120) } : {}),
+      ...(avatarUrl ? { avatarUrl: avatarUrl.slice(0, 512) } : {}),
       isVerified: isApproved,
       isDiscoverable: isApproved,
       updatedAt: serverTimestamp(),

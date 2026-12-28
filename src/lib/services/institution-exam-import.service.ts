@@ -19,6 +19,10 @@ import {
   examTypeToLevelId,
   type SubjectScoreInputRow,
 } from '@/lib/utils/exam-analytics';
+import {
+  resolveLevelSubjectsForStudent,
+  validateAndCompleteSubjectRow,
+} from '@/lib/utils/exam-blueprint';
 import { resolveExamRulesForLevel } from '@/lib/utils/taxonomy-resolver';
 
 export interface ValidatedOrgMockExamRow {
@@ -97,39 +101,31 @@ function getDefaultSubjectsForExamType(
   levelDoc?: CurriculumLevelDoc | null
 ): CurriculumSubjectDoc[] {
   const levelId = levelDoc?.id ?? examTypeToLevelId(examType);
-  const matching = allSubjects
-    .filter((s) => s.isActive && s.levelIds.includes(levelId))
-    .sort((a, b) => a.sortOrder - b.sortOrder);
-
-  if (matching.length > 0) {
-    return matching;
-  }
-
-  const limitIds = Object.keys(
-    resolveExamRulesForLevel(levelDoc ?? null).subjectQuestionLimits ?? {}
+  const resolved = resolveLevelSubjectsForStudent(
+    levelDoc ?? { id: levelId },
+    allSubjects
   );
-  if (limitIds.length > 0) {
+  if (resolved.length > 0) {
+    const byId = new Map<string, CurriculumSubjectDoc>();
+    for (const s of allSubjects) {
+      byId.set(s.id, s);
+    }
     const nowTs = Timestamp.now();
-    return limitIds.map((subjId, idx) => ({
-      id: subjId,
-      name: subjId,
-      color: null,
-      sortOrder: (idx + 1) * 10,
-      levelIds: [levelId],
-      taskTypeIds: [],
-      branchCodesByLevel: {},
-      isActive: true,
-      updatedAt: nowTs,
-    }));
-  }
-
-  const activeFallback = allSubjects
-    .filter((s) => s.isActive)
-    .sort((a, b) => a.sortOrder - b.sortOrder)
-    .slice(0, 6);
-
-  if (activeFallback.length > 0) {
-    return activeFallback;
+    return resolved.map((item) => {
+      const existing = byId.get(item.subjectId);
+      if (existing) return existing;
+      return {
+        id: item.subjectId,
+        name: item.subjectName,
+        color: null,
+        sortOrder: item.orderIndex,
+        levelIds: [levelId],
+        taskTypeIds: [],
+        branchCodesByLevel: {},
+        isActive: true,
+        updatedAt: nowTs,
+      };
+    });
   }
 
   const nowTs = Timestamp.now();
@@ -194,11 +190,25 @@ class InstitutionExamImportService {
 
     const headerRow = [...baseHeaders, ...subjectHeaders].join(',');
 
-    const sampleSubjectValues1 = subjects.flatMap((_, idx) =>
-      idx === 0 ? ['32', '6', '2'] : ['24', '4', '2']
+    const levelLimits =
+      resolveExamRulesForLevel(matchedLevel ?? null).subjectQuestionLimits ?? {};
+    const buildSampleTuple = (
+      subjId: string,
+      ratioCorrect: number,
+      ratioWrong: number
+    ): [string, string, string] => {
+      const limit = levelLimits[subjId] ?? 20;
+      const c = Math.max(1, Math.min(limit, Math.round(limit * ratioCorrect)));
+      const w = Math.max(0, Math.min(limit - c, Math.round(limit * ratioWrong)));
+      const e = Math.max(0, limit - c - w);
+      return [String(c), String(w), String(e)];
+    };
+
+    const sampleSubjectValues1 = subjects.flatMap((subj) =>
+      buildSampleTuple(subj.id, 0.78, 0.14)
     );
-    const sampleSubjectValues2 = subjects.flatMap((_, idx) =>
-      idx === 0 ? ['28', '8', '4'] : ['20', '5', '5']
+    const sampleSubjectValues2 = subjects.flatMap((subj) =>
+      buildSampleTuple(subj.id, 0.65, 0.2)
     );
 
     const sampleRow1 = [
@@ -363,8 +373,18 @@ class InstitutionExamImportService {
 
       const rowLevelDoc =
         resolveLevelDocForExamType(examType, allLevels) ?? defaultLevelDoc;
-      const rowExamRules = resolveExamRulesForLevel(rowLevelDoc);
-      const questionLimits = rowExamRules.subjectQuestionLimits ?? {};
+      const resolvedRowSubjects = resolveLevelSubjectsForStudent(
+        rowLevelDoc,
+        allSubjects
+      );
+      const questionLimits: Record<string, number> = {
+        ...(resolveExamRulesForLevel(rowLevelDoc).subjectQuestionLimits ?? {}),
+      };
+      for (const item of resolvedRowSubjects) {
+        if (item.maxQuestions > 0) {
+          questionLimits[item.subjectId] = item.maxQuestions;
+        }
+      }
 
       const subjectScoreInputs: SubjectScoreInputRow[] = [];
       for (const subjectId of csvSubjectIds) {
@@ -376,7 +396,8 @@ class InstitutionExamImportService {
 
         const cNum = Number(cRaw || '0');
         const wNum = Number(wRaw || '0');
-        const eNum = Number(eRaw || '0');
+        const hasExplicitEmpty = eRaw !== '';
+        const eNum = hasExplicitEmpty ? Number(eRaw) : 0;
 
         if (
           !Number.isFinite(cNum) ||
@@ -390,26 +411,41 @@ class InstitutionExamImportService {
           continue;
         }
 
-        const roundedC = Math.round(cNum);
-        const roundedW = Math.round(wNum);
-        const roundedE = Math.round(eNum);
-        const maxLimit = questionLimits[subjectId];
+        const maxLimit = questionLimits[subjectId] ?? 0;
+        const rowCheck = validateAndCompleteSubjectRow({
+          correct: cNum,
+          wrong: wNum,
+          maxQuestions: maxLimit,
+        });
+        if (!rowCheck.valid) {
+          errors.push(
+            `${subjectId} Doğru + Yanlış toplamı (${Math.round(cNum) + Math.round(wNum)}) sınav kuralı limitini (${maxLimit}) aşıyor.`
+          );
+          continue;
+        }
+
+        const resolvedEmpty =
+          maxLimit > 0
+            ? hasExplicitEmpty
+              ? Math.round(eNum)
+              : rowCheck.blank
+            : Math.round(eNum);
+
         if (
-          typeof maxLimit === 'number' &&
           maxLimit > 0 &&
-          roundedC + roundedW + roundedE > maxLimit
+          rowCheck.correct + rowCheck.wrong + resolvedEmpty > maxLimit
         ) {
           errors.push(
-            `${subjectId} toplam soru sayısı (${roundedC + roundedW + roundedE}) sınav kuralı limitini (${maxLimit}) aşıyor.`
+            `${subjectId} toplam soru sayısı (${rowCheck.correct + rowCheck.wrong + resolvedEmpty}) sınav kuralı limitini (${maxLimit}) aşıyor.`
           );
           continue;
         }
 
         subjectScoreInputs.push({
           subjectId,
-          correct: roundedC,
-          wrong: roundedW,
-          empty: roundedE,
+          correct: rowCheck.correct,
+          wrong: rowCheck.wrong,
+          empty: resolvedEmpty,
         });
       }
 

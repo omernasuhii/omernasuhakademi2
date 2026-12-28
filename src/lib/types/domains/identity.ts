@@ -60,10 +60,23 @@ export interface StudentProfile {
 
 export type UserStudentProfile = StudentProfile;
 
+export interface SecretStreakStatus {
+  isActive: boolean;
+  weeklyExamCount: number;
+  weeklyAiQuestionCount: number;
+  weekStartIso?: ISODateString;
+}
+
 export interface StreakInfo {
   count?: number;
+  currentStreak?: number;
+  longestStreak?: number;
   freezeRights?: number;
+  freezeCount?: number;
   lastActivityDate?: ISODateString | null;
+  lastStreakCalculatedDate?: ISODateString | null;
+  frozenDates?: ISODateString[];
+  secretStreak?: SecretStreakStatus;
 }
 
 export interface StudentUiPolicy {
@@ -105,6 +118,24 @@ export interface UserDoc extends AuditableTimestamps, SoftDeletable {
   completedTours: Record<string, boolean>;
   referralCode: string;
   referredByCode: string | null;
+  walletBalance?: number;
+  systemBalance?: number;
+  subscriptionStatus?: 'none' | 'trial' | 'active' | 'expired' | string;
+  subscriptionPlan?: string | null;
+  subscriptionPackageId?: string | null;
+  subscriptionStartDate?: FirestoreTimestamp | null;
+  subscriptionEndDate?: FirestoreTimestamp | null;
+  isTrial?: boolean;
+  hasUsedTrial?: boolean;
+  autoRenew?: boolean;
+  askedAiQuestionsCount?: number;
+  entitlementSnapshot?: Record<string, unknown> | null;
+  specialDiscounts?: Record<string, number>;
+  specialDeductionRate?: number | null;
+  specialMinDeductionBronze?: number | null;
+  specialMinDeductionSilver?: number | null;
+  specialMinDeductionGold?: number | null;
+  subscriptionHistory?: Array<Record<string, unknown>>;
   isOnline: boolean;
   lastSeenAt: FirestoreTimestamp | null;
 }
@@ -144,6 +175,13 @@ export interface OrgFinancialConfig {
   isVerified?: boolean;
 }
 
+export type MembershipScope = 'full_course' | 'coaching_only';
+
+export interface OrgUiPolicy {
+  blockExternalCoachingCodes?: boolean;
+  isolateDiscovery?: boolean;
+}
+
 export interface OrganizationDoc extends AuditableTimestamps, SoftDeletable {
   id: string;
   slug: string;
@@ -159,6 +197,10 @@ export interface OrganizationDoc extends AuditableTimestamps, SoftDeletable {
   isDiscoverable: boolean;
   shipsNationwide: boolean;
   antiPoachingEnabled: boolean;
+  externalCoachingCode?: string | null;
+  externalCoachingDefaultCoachId?: string | null;
+  allowExternalCoachingSales?: boolean;
+  uiPolicy?: OrgUiPolicy | null;
   branding: OrgBranding;
   contact: OrgContact;
   enabledModules: OrgEnabledModules;
@@ -215,6 +257,7 @@ export interface MembershipDoc extends SoftDeletable {
   userId: string;
   roleId: RoleId;
   secondaryRoleIds: RoleId[];
+  membershipScope?: MembershipScope;
   branchId: string | null;
   classId: string | null;
   permissionOverrides: PermissionOverrides;
@@ -230,6 +273,8 @@ export interface MembershipDoc extends SoftDeletable {
 export interface ProviderProfileDoc extends AuditableTimestamps, SoftDeletableFlagOnly {
   id: string;
   userId: string;
+  displayName?: string | null;
+  avatarUrl?: string | null;
   coachCode?: string | null;
   schedulingMode?: CoachSchedulingMode;
   welcomeGiftGranted?: boolean;

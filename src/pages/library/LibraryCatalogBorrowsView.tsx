@@ -15,10 +15,13 @@ import {
   DataTable,
   Input,
   Modal,
+  UserSelectField,
   type ColumnDef,
 } from '@/components/ui';
+import { useUserNamesMap } from '@/lib/hooks/useUserNamesMap';
 import { useLibraryContext } from '@/components/library/LibraryContextGuard';
 import { libraryAdminService } from '@/lib/services/library-admin.service';
+import { resolveUserLabel } from '@/lib/services/user-directory.service';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import { toast } from '@/lib/stores/toast.store';
 import type {
@@ -91,6 +94,11 @@ export const LibraryCatalogBorrowsView: React.FC<
     }
     return map;
   }, [resources]);
+
+  const studentNamesMap = useUserNamesMap(
+    borrows.map((b) => b.studentId),
+    { orgId }
+  );
 
   const handleIssueBorrow = async (): Promise<void> => {
     if (submitting) return;
@@ -201,8 +209,8 @@ export const LibraryCatalogBorrowsView: React.FC<
       key: 'studentId',
       label: t('libraryAdmin.reservations.colStudent'),
       render: (row) => (
-        <span className="font-mono text-xs text-[var(--text-muted)]">
-          {row.studentId}
+        <span className="text-xs font-medium text-[var(--text-primary)]">
+          {resolveUserLabel(row.studentId, studentNamesMap, 'Öğrenci')}
         </span>
       ),
     },
@@ -364,11 +372,13 @@ export const LibraryCatalogBorrowsView: React.FC<
             onChange={(e) => setBarcode(e.target.value)}
             placeholder="LIB-2026-001"
           />
-          <Input
+          <UserSelectField
             label={t('libraryAdmin.reservations.manualStudentUidLabel')}
             value={studentId}
-            onChange={(e) => setStudentId(e.target.value)}
-            placeholder="student_uid"
+            onChange={setStudentId}
+            orgId={orgId}
+            roleFilter="student"
+            placeholder="Öğrenci seçin..."
           />
           <Input
             type="date"

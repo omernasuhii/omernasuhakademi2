@@ -28,11 +28,13 @@ import {
   Textarea,
   type ColumnDef,
 } from '@/components/ui';
+import { useUserNamesMap } from '@/lib/hooks/useUserNamesMap';
 import {
   institutionExamImportService,
   type OrgMockExamDryRunReport,
 } from '@/lib/services/institution-exam-import.service';
 import { institutionService } from '@/lib/services/institution.service';
+import { resolveUserLabel } from '@/lib/services/user-directory.service';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import { toast } from '@/lib/stores/toast.store';
@@ -70,6 +72,11 @@ const InstitutionExamsCalendarInner: React.FC<
 
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const studentNamesMap = useUserNamesMap(
+    mockExams.map((e) => e.studentId),
+    { orgId }
+  );
 
   // 3 Adımlı CSV Dry-Run Toplu Deneme Yükleme Modalı
   const [isCsvModalOpen, setIsCsvModalOpen] = useState<boolean>(false);
@@ -362,7 +369,8 @@ const InstitutionExamsCalendarInner: React.FC<
             {row.examName}
           </div>
           <div className="text-xs text-[var(--text-muted)]">
-            Tarih: {row.examDate} • Öğrenci ID: {row.studentId}
+            Tarih: {row.examDate} • Öğrenci:{' '}
+            {resolveUserLabel(row.studentId, studentNamesMap, 'Öğrenci')}
           </div>
         </div>
       ),

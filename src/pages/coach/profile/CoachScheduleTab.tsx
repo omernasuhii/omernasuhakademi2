@@ -60,6 +60,7 @@ export function CoachScheduleTab({
     useState<WeeklyHoursMap>(DEFAULT_WEEKLY_HOURS);
   const [blockedDates, setBlockedDates] = useState<string[]>([]);
   const [newBlockedDate, setNewBlockedDate] = useState<string>('');
+  const [changeWindowHours, setChangeWindowHours] = useState<number>(24);
   const [isSaving, setIsSaving] = useState<boolean>(false);
 
   useEffect(() => {
@@ -88,9 +89,15 @@ export function CoachScheduleTab({
     if (existing) {
       setWeeklyHours(existing.weeklyHours);
       setBlockedDates(existing.blockedDates);
+      setChangeWindowHours(
+        typeof existing.changeWindowHours === 'number'
+          ? existing.changeWindowHours
+          : 24
+      );
     } else {
       setWeeklyHours(DEFAULT_WEEKLY_HOURS);
       setBlockedDates([]);
+      setChangeWindowHours(24);
     }
   }, [selectedOrgId, schedules, uid]);
 
@@ -170,6 +177,7 @@ export function CoachScheduleTab({
       await coachProfileService.saveCoachWeeklySchedule(uid, orgIdOrNull, {
         weeklyHours,
         blockedDates,
+        changeWindowHours,
       });
       toast.success(t('coachProfile.scheduleSavedToast'));
       await onReload();
@@ -424,7 +432,27 @@ export function CoachScheduleTab({
             )}
           </div>
 
-          <div className="border-t border-[var(--border-subtle)] pt-4">
+          <div className="space-y-3 border-t border-[var(--border-subtle)] pt-4">
+            <FormField
+              label={t('coachProfile.changeWindowHoursLabel')}
+              hint={t('coachProfile.changeWindowHoursHint')}
+            >
+              <Input
+                type="number"
+                min={0}
+                max={168}
+                step={1}
+                value={String(changeWindowHours)}
+                onChange={(e) => {
+                  const parsed = Number(e.target.value);
+                  setChangeWindowHours(
+                    Number.isFinite(parsed)
+                      ? Math.max(0, Math.min(168, Math.round(parsed)))
+                      : 0
+                  );
+                }}
+              />
+            </FormField>
             <Button
               className="w-full"
               onClick={() => void handleSaveSchedule()}

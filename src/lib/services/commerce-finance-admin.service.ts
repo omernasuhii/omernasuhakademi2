@@ -51,7 +51,7 @@ export interface CommerceFinanceKpis {
 }
 
 export interface PaymentGatewayPolicyConfig {
-  activeProvider: 'paytr' | 'iyzico' | 'emulator_mock';
+  activeProvider: 'paytr' | 'emulator_mock';
   checkoutEnabled: boolean;
   minWalletTopUpAmount: number;
   merchantCodeDisplay: string;
@@ -427,11 +427,7 @@ class CommerceFinanceAdminService {
       .catch(() => null);
     const raw = (doc?.config ?? {}) as Record<string, unknown>;
     const provider =
-      raw.activeProvider === 'iyzico'
-        ? 'iyzico'
-        : raw.activeProvider === 'emulator_mock'
-          ? 'emulator_mock'
-          : 'paytr';
+      raw.activeProvider === 'emulator_mock' ? 'emulator_mock' : 'paytr';
 
     return {
       activeProvider: provider,

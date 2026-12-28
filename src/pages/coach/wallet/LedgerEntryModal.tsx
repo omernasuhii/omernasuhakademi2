@@ -1,6 +1,14 @@
 // FILE: src/pages/coach/wallet/LedgerEntryModal.tsx
 import { useEffect, useState } from 'react';
-import { Button, Input, Modal, Select, Textarea, toast } from '@/components/ui';
+import {
+  Button,
+  Input,
+  Modal,
+  Select,
+  Textarea,
+  UserSelectField,
+  toast,
+} from '@/components/ui';
 import {
   coachFinanceService,
   resolveLedgerStatus,
@@ -135,7 +143,7 @@ export function LedgerEntryModal({
 
   const studentOptions = studentLinks.map((l) => ({
     value: l.studentId,
-    label: l.studentSnapshot?.fullName || l.studentId,
+    label: l.studentSnapshot?.fullName || 'Öğrenci',
   }));
 
   return (
@@ -176,11 +184,12 @@ export function LedgerEntryModal({
               options={studentOptions}
             />
           ) : (
-            <Input
-              label={t('coachWallet.fieldStudentUidLabel')}
+            <UserSelectField
+              label={t('coachWallet.fieldStudentLabel')}
               value={studentId}
-              onChange={(e) => setStudentId(e.target.value)}
-              placeholder="student_uid"
+              onChange={setStudentId}
+              roleFilter="student"
+              placeholder="Öğrenci seçin..."
             />
           )
         )}

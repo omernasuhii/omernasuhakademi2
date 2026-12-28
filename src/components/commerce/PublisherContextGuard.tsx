@@ -19,10 +19,12 @@ import { publisherService } from '@/lib/services/publisher.service';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { useContextStore } from '@/lib/stores/context.store';
 import { useI18nStore } from '@/lib/stores/i18n.store';
+import { ORG_TYPES } from '@/lib/types/constants';
 import type {
   OrgEnabledModules,
   OrganizationDoc,
 } from '@/lib/types/domains/identity';
+import { createSuperAdminPreviewOrg } from '@/lib/utils/super-admin-preview';
 
 export interface PublisherGuardContextValue {
   orgId: string;
@@ -56,8 +58,10 @@ export const PublisherContextGuard: React.FC<PublisherContextGuardProps> = ({
   children,
 }) => {
   const { t } = useI18nStore();
-  const { claims, profile } = useAuthStore();
+  const { firebaseUser, claims, profile } = useAuthStore();
   const { activeOrgId } = useContextStore();
+  const isSuperAdmin = Boolean(claims.isSuperAdmin);
+  const actorUid = firebaseUser?.uid ?? profile?.uid ?? 'super_admin';
 
   const [resolvedOrgId, setResolvedOrgId] = useState<string | null>(
     activeOrgId ?? profile?.defaultOrgId ?? null
@@ -91,8 +95,18 @@ export const PublisherContextGuard: React.FC<PublisherContextGuardProps> = ({
       }
 
       if (!orgDoc || !targetOrgId) {
-        setOrganization(null);
-        setResolvedOrgId(null);
+        if (isSuperAdmin) {
+          const previewOrg = createSuperAdminPreviewOrg(
+            ORG_TYPES.PUBLISHER,
+            actorUid
+          );
+          setAvailableOrgs([previewOrg]);
+          setResolvedOrgId(previewOrg.id);
+          setOrganization(previewOrg);
+        } else {
+          setOrganization(null);
+          setResolvedOrgId(null);
+        }
         setIsLoading(false);
         return;
       }
@@ -100,15 +114,25 @@ export const PublisherContextGuard: React.FC<PublisherContextGuardProps> = ({
       setResolvedOrgId(orgDoc.id);
       setOrganization(orgDoc);
     } catch (err) {
-      setErrorMessage(
-        err instanceof Error
-          ? err.message
-          : t('publisher.guard.errorMessage')
-      );
+      if (isSuperAdmin) {
+        const previewOrg = createSuperAdminPreviewOrg(
+          ORG_TYPES.PUBLISHER,
+          actorUid
+        );
+        setAvailableOrgs([previewOrg]);
+        setResolvedOrgId(previewOrg.id);
+        setOrganization(previewOrg);
+      } else {
+        setErrorMessage(
+          err instanceof Error
+            ? err.message
+            : t('publisher.guard.errorMessage')
+        );
+      }
     } finally {
       setIsLoading(false);
     }
-  }, [activeOrgId, profile?.defaultOrgId, resolvedOrgId, t]);
+  }, [activeOrgId, actorUid, isSuperAdmin, profile?.defaultOrgId, resolvedOrgId, t]);
 
   useEffect(() => {
     if (activeOrgId && activeOrgId !== resolvedOrgId) {
@@ -151,7 +175,7 @@ export const PublisherContextGuard: React.FC<PublisherContextGuardProps> = ({
     );
   }
 
-  if (organization.status === 'suspended') {
+  if (organization.status === 'suspended' && !isSuperAdmin) {
     return (
       <LockedState
         decision={{
@@ -165,6 +189,7 @@ export const PublisherContextGuard: React.FC<PublisherContextGuardProps> = ({
   }
 
   if (
+    !isSuperAdmin &&
     requiredModule &&
     organization.enabledModules?.[String(requiredModule)] === false
   ) {

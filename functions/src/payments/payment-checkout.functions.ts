@@ -5,7 +5,6 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { getServerSecret } from '../config/server-secrets.js';
 import { db } from '../infra/firebase-admin.js';
 import {
-  buildIyzicoAuthorizationHeader,
   calculateCouponDiscount,
   roundCurrency,
 } from './payment-math.js';
@@ -20,7 +19,7 @@ const SESSION_TTL_DAYS = 90;
 
 export type PaymentCheckoutType = FirstPartyPaymentType;
 
-export type PaymentGatewayProvider = 'paytr' | 'iyzico' | 'emulator_mock';
+export type PaymentGatewayProvider = 'paytr' | 'emulator_mock';
 
 export interface ValidateCouponCodeInput {
   code?: unknown;
@@ -122,11 +121,7 @@ async function loadFinancialSettings(): Promise<{
   const cfg = (snap.data()?.config ?? {}) as Record<string, unknown>;
   const providerRaw = String(cfg.activeProvider ?? 'paytr');
   const activeProvider: PaymentGatewayProvider =
-    providerRaw === 'iyzico'
-      ? 'iyzico'
-      : providerRaw === 'emulator_mock'
-        ? 'emulator_mock'
-        : 'paytr';
+    providerRaw === 'emulator_mock' ? 'emulator_mock' : 'paytr';
 
   const minTopUp =
     typeof cfg.minWalletTopUpAmount === 'number' && cfg.minWalletTopUpAmount >= 10
@@ -452,115 +447,6 @@ async function requestPaytrIframeToken(params: {
   }
 }
 
-async function requestIyzicoCheckoutForm(params: {
-  apiKey: string;
-  secretKey: string;
-  merchantOid: string;
-  amountTry: number;
-  email: string;
-  userId: string;
-  firstName: string;
-  lastName: string;
-  phone: string;
-  city: string;
-  address: string;
-  userIp: string;
-  basketTitle: string;
-  callbackUrl: string;
-}): Promise<{ token: string; redirectUrl: string }> {
-  const baseUrl =
-    process.env.IYZICO_BASE_URL?.trim() || 'https://sandbox-api.iyzipay.com';
-  const uriPath = '/payment/iyzipos/checkoutform/initialize/auth/ecom';
-  const randomKey = `${Date.now()}${randomBytes(4).toString('hex')}`;
-  const priceStr = params.amountTry.toFixed(2);
-
-  const bodyObj = {
-    locale: 'tr',
-    conversationId: params.merchantOid,
-    price: priceStr,
-    paidPrice: priceStr,
-    currency: 'TRY',
-    basketId: params.merchantOid,
-    paymentGroup: 'PRODUCT',
-    callbackUrl: params.callbackUrl,
-    buyer: {
-      id: params.userId,
-      name: params.firstName || 'FocusON',
-      surname: params.lastName || 'Kullanici',
-      gsmNumber: params.phone || '+905000000000',
-      email: params.email,
-      identityNumber: '11111111111',
-      registrationAddress: params.address || 'Istanbul, Turkiye',
-      ip: params.userIp,
-      city: params.city || 'Istanbul',
-      country: 'Turkey',
-    },
-    shippingAddress: {
-      contactName: `${params.firstName} ${params.lastName}`.trim() || 'FocusON',
-      city: params.city || 'Istanbul',
-      country: 'Turkey',
-      address: params.address || 'Istanbul, Turkiye',
-    },
-    billingAddress: {
-      contactName: `${params.firstName} ${params.lastName}`.trim() || 'FocusON',
-      city: params.city || 'Istanbul',
-      country: 'Turkey',
-      address: params.address || 'Istanbul, Turkiye',
-    },
-    basketItems: [
-      {
-        id: params.merchantOid,
-        name: params.basketTitle.slice(0, 64),
-        category1: 'Egitim',
-        itemType: 'VIRTUAL',
-        price: priceStr,
-      },
-    ],
-  };
-
-  const requestBody = JSON.stringify(bodyObj);
-  const authHeader = buildIyzicoAuthorizationHeader({
-    apiKey: params.apiKey,
-    secretKey: params.secretKey,
-    randomKey,
-    uriPath,
-    requestBody,
-  });
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15000);
-  try {
-    const resp = await fetch(`${baseUrl}${uriPath}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: authHeader,
-        'x-iyzi-rnd': randomKey,
-      },
-      body: requestBody,
-      signal: controller.signal,
-    });
-    const json = (await resp.json()) as {
-      status?: string;
-      token?: string;
-      paymentPageUrl?: string;
-      errorMessage?: string;
-    };
-    if (json.status !== 'success' || !json.token || !json.paymentPageUrl) {
-      throw new HttpsError(
-        'unavailable',
-        `iyzico ödeme oturumu başlatılamadı: ${json.errorMessage ?? 'Bilinmeyen hata'}`
-      );
-    }
-    return {
-      token: json.token,
-      redirectUrl: json.paymentPageUrl,
-    };
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
 /**
  * 2) createPaymentCheckoutSession — YALNIZCA 1. Taraf FocusON Akademi Ödemeleri İçin Zero-Trust Oturum Başlatıcı
  * İzin verilen 4 kalem:
@@ -607,13 +493,11 @@ export const createPaymentCheckoutSession = onCall(
 
     const requestedProvider = String(input.provider ?? '').trim();
     const provider: PaymentGatewayProvider =
-      requestedProvider === 'iyzico'
-        ? 'iyzico'
-        : requestedProvider === 'paytr'
-          ? 'paytr'
-          : requestedProvider === 'emulator_mock'
-            ? 'emulator_mock'
-            : financialSettings.activeProvider;
+      requestedProvider === 'paytr'
+        ? 'paytr'
+        : requestedProvider === 'emulator_mock'
+          ? 'emulator_mock'
+          : financialSettings.activeProvider;
 
     const referenceId =
       typeof input.referenceId === 'string' ? input.referenceId.trim() : '';
@@ -871,19 +755,16 @@ export const createPaymentCheckoutSession = onCall(
     const paytrMerchantId = getServerSecret('PAYTR_MERCHANT_ID') ?? '';
     const paytrMerchantKey = getServerSecret('PAYTR_MERCHANT_KEY') ?? '';
     const paytrMerchantSalt = getServerSecret('PAYTR_MERCHANT_SALT') ?? '';
-    const iyzicoApiKey = getServerSecret('IYZICO_API_KEY') ?? '';
-    const iyzicoSecretKey = getServerSecret('IYZICO_SECRET_KEY') ?? '';
 
     let gatewayMode: 'live' | 'emulator_mock' = 'emulator_mock';
     let resolvedProvider: PaymentGatewayProvider = provider;
     let token = `MOCK_${merchantOid}`;
     let iframeUrl: string | null = null;
-    let redirectUrl: string | null = null;
+    const redirectUrl: string | null = null;
 
     const hasPaytrSecrets = Boolean(
       paytrMerchantId && paytrMerchantKey && paytrMerchantSalt
     );
-    const hasIyzicoSecrets = Boolean(iyzicoApiKey && iyzicoSecretKey);
 
     if (provider === 'paytr' && hasPaytrSecrets && !isEmulatorRuntime()) {
       const paytrRes = await requestPaytrIframeToken({
@@ -905,33 +786,10 @@ export const createPaymentCheckoutSession = onCall(
       resolvedProvider = 'paytr';
       token = paytrRes.token;
       iframeUrl = paytrRes.iframeUrl;
-    } else if (provider === 'iyzico' && hasIyzicoSecrets && !isEmulatorRuntime()) {
-      const projectId = process.env.GCLOUD_PROJECT || 'omernasuhakademi2';
-      const callbackUrl = `https://${REGION}-${projectId}.cloudfunctions.net/handlePaymentGatewayWebhook?provider=iyzico&merchantOid=${merchantOid}`;
-      const iyzicoRes = await requestIyzicoCheckoutForm({
-        apiKey: iyzicoApiKey,
-        secretKey: iyzicoSecretKey,
-        merchantOid,
-        amountTry: finalAmount,
-        email: buyerEmail,
-        userId: uid,
-        firstName,
-        lastName,
-        phone: buyerPhone,
-        city: buyerCity,
-        address: `${buyerCity}, Turkiye`,
-        userIp,
-        basketTitle,
-        callbackUrl,
-      });
-      gatewayMode = 'live';
-      resolvedProvider = 'iyzico';
-      token = iyzicoRes.token;
-      redirectUrl = iyzicoRes.redirectUrl;
     } else if (!isEmulatorRuntime()) {
       throw new HttpsError(
         'failed-precondition',
-        'Canlı ortamda seçili ödeme sağlayıcısının sunucu .env / secret anahtarları tanımlı değil.'
+        'Canlı ortamda PayTR sunucu .env / secret anahtarları tanımlı değil.'
       );
     } else {
       gatewayMode = 'emulator_mock';

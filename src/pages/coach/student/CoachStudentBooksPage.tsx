@@ -227,7 +227,7 @@ export const CoachStudentBooksPage: React.FC<PageComponentProps> = ({
 
   const studentFullName = bundle?.student
     ? `${bundle.student.firstName} ${bundle.student.lastName}`.trim()
-    : bundle?.access.primaryLink?.studentSnapshot?.fullName ?? studentId;
+    : bundle?.access.primaryLink?.studentSnapshot?.fullName ?? 'Öğrenci';
 
   return (
     <DataStateBoundary

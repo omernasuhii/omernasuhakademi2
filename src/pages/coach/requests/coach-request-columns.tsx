@@ -17,6 +17,19 @@ export interface BuildCoachRequestColumnsParams {
   onOpenStudentWallet: (studentId: string) => void;
 }
 
+function resolveRoleLabel(role: string): string {
+  switch (role) {
+    case 'coach':
+      return 'Eğitim Koçu';
+    case 'private_tutor':
+      return 'Özel Ders';
+    case 'counselor':
+      return 'Rehberlik';
+    default:
+      return 'Eğitimci';
+  }
+}
+
 export function buildCoachRequestColumns({
   activeUid,
   convMap,
@@ -34,11 +47,13 @@ export function buildCoachRequestColumns({
       render: (row) => (
         <div>
           <div className="font-semibold text-[var(--text-primary)]">
-            {row.studentSnapshot?.fullName || row.studentId}
+            {row.studentSnapshot?.fullName || 'Kayıtlı Öğrenci'}
           </div>
           <div className="text-xs text-[var(--text-muted)]">
-            {row.studentSnapshot?.city || '-'} · {row.providerRole} ·{' '}
-            {row.contextType}
+            {row.studentSnapshot?.city || '-'} · {resolveRoleLabel(row.providerRole)} ·{' '}
+            {row.contextType === 'organization'
+              ? t('coachPortfolio.contextOrganization')
+              : t('coachPortfolio.contextIndependent')}
           </div>
         </div>
       ),
@@ -56,15 +71,24 @@ export function buildCoachRequestColumns({
       key: 'accessStatus',
       label: t('coachRequests.colStatus'),
       render: (row) => {
+        const isAwaitingSub =
+          row.accessStatus === LINK_ACCESS_STATUSES.FROZEN_LOCKED &&
+          Array.isArray(row.lockedFeatures) &&
+          row.lockedFeatures.includes('awaiting_student_subscription');
         const tone =
           row.accessStatus === LINK_ACCESS_STATUSES.ACTIVE
             ? 'success'
-            : row.accessStatus === LINK_ACCESS_STATUSES.PENDING_APPROVAL
+            : row.accessStatus === LINK_ACCESS_STATUSES.PENDING_APPROVAL ||
+                isAwaitingSub
               ? 'warning'
-              : row.accessStatus === LINK_ACCESS_STATUSES.REJECTED
+              : row.accessStatus === LINK_ACCESS_STATUSES.REJECTED ||
+                  row.accessStatus === LINK_ACCESS_STATUSES.FROZEN_LOCKED
                 ? 'danger'
                 : 'neutral';
-        return <Badge tone={tone}>{row.accessStatus}</Badge>;
+        const label = isAwaitingSub
+          ? t('coachPortfolio.status_awaiting_subscription')
+          : t(`coachPortfolio.status_${row.accessStatus}`);
+        return <Badge tone={tone}>{label}</Badge>;
       },
     },
     {
@@ -85,6 +109,10 @@ export function buildCoachRequestColumns({
         const unread = conv?.unreadCounts?.[activeUid] ?? 0;
         const isPending =
           row.accessStatus === LINK_ACCESS_STATUSES.PENDING_APPROVAL;
+        const canOpenWallet =
+          row.accessStatus === LINK_ACCESS_STATUSES.ACTIVE ||
+          row.accessStatus === LINK_ACCESS_STATUSES.GRACE_PERIOD ||
+          row.accessStatus === LINK_ACCESS_STATUSES.FROZEN_LOCKED;
 
         return (
           <div className="flex items-center justify-end gap-2">
@@ -119,7 +147,7 @@ export function buildCoachRequestColumns({
               </>
             )}
 
-            {row.accessStatus === LINK_ACCESS_STATUSES.ACTIVE && (
+            {canOpenWallet && (
               <Button
                 variant="secondary"
                 size="sm"

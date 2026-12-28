@@ -29,6 +29,31 @@ function resolveFullName(userData, fallback = 'Kullanıcı') {
     const combined = `${first} ${last}`.trim();
     return combined || fallback;
 }
+function readTimestampMillis(value) {
+    if (!value)
+        return null;
+    if (value instanceof firebase_admin_js_1.Timestamp)
+        return value.toMillis();
+    if (typeof value === 'object' && 'toMillis' in value) {
+        const fn = value.toMillis;
+        if (typeof fn === 'function') {
+            const ms = fn();
+            return Number.isFinite(ms) ? ms : null;
+        }
+    }
+    return null;
+}
+function resolveActiveStudentSubscriptionEnd(studentData, nowMs) {
+    const status = String(studentData.subscriptionStatus ?? 'none');
+    if (status !== 'active' && status !== 'trial') {
+        return null;
+    }
+    const endMs = readTimestampMillis(studentData.subscriptionEndDate);
+    if (endMs === null || endMs <= nowMs) {
+        return null;
+    }
+    return firebase_admin_js_1.Timestamp.fromMillis(endMs);
+}
 exports.getPublicProviderDisplayBatch = (0, https_1.onCall)(FUNCTION_OPTIONS, async (request) => {
     requireAuthUid(request.auth);
     const payload = (request.data ?? {});
@@ -395,16 +420,12 @@ exports.respondToProviderLink = (0, https_1.onCall)(FUNCTION_OPTIONS, async (req
         throw new https_1.HttpsError('invalid-argument', 'Karar "approve" veya "reject" olmalıdır.');
     }
     const decision = raw.decision;
-    const tierCode = typeof raw.tierCode === 'string' && VALID_TIERS.has(raw.tierCode)
-        ? raw.tierCode
-        : 'bronze';
     const rejectionReason = typeof raw.rejectionReason === 'string'
         ? raw.rejectionReason.trim().slice(0, 500)
         : '';
     const linkRef = firebase_admin_js_1.db.collection('student_provider_links').doc(linkId);
     const convRef = firebase_admin_js_1.db.collection('conversations').doc(`discovery_${linkId}`);
     const providerProfileRef = firebase_admin_js_1.db.collection('provider_profiles').doc(providerUid);
-    const walletRef = firebase_admin_js_1.db.collection('wallets').doc(providerUid);
     return firebase_admin_js_1.db.runTransaction(async (tx) => {
         const linkSnap = await tx.get(linkRef);
         if (!linkSnap.exists) {
@@ -470,13 +491,13 @@ exports.respondToProviderLink = (0, https_1.onCall)(FUNCTION_OPTIONS, async (req
                 transactionId: null,
             };
         }
-        // Karar == 'approve': önce tüm okumalar
+        // Karar == 'approve': Öğrenci onayı tamamen ÜCRETSİZDİR (0 TL kesinti).
+        // Bağımsız öğrenci aktif bir abonelik (7G deneme / 28G paket) başlatana kadar
+        // bağ 'frozen_locked' + ['awaiting_student_subscription'] durumunda kilitli kalır.
         const studentRef = firebase_admin_js_1.db.collection('users').doc(studentId);
-        const [pricing, studentSnap, providerProfileSnap, walletSnap, convSnap] = await Promise.all([
-            (0, link_guards_js_1.getCoachCyclePricing)(firebase_admin_js_1.db, tx),
+        const [studentSnap, providerProfileSnap, convSnap] = await Promise.all([
             tx.get(studentRef),
             tx.get(providerProfileRef),
-            tx.get(walletRef),
             tx.get(convRef),
         ]);
         if (!studentSnap.exists) {
@@ -490,85 +511,33 @@ exports.respondToProviderLink = (0, https_1.onCall)(FUNCTION_OPTIONS, async (req
             throw new https_1.HttpsError('failed-precondition', 'STUDENT_ALREADY_HAS_ACTIVE_COACH: Öğrencinin başka bir aktif koçu bulunuyor.');
         }
         await (0, link_guards_js_1.assertNoAntiPoachingViolation)(firebase_admin_js_1.db, studentData, providerUid, contextType, tx);
-        const requiresWalletDeduction = billingModel === 'prepaid_28d_per_student';
-        const fee = requiresWalletDeduction
-            ? pricing.prepaidTiers[tierCode] ?? pricing.coachPrepaid28dPerStudent
-            : 0;
-        let lastTxId = null;
-        if (requiresWalletDeduction && fee > 0) {
-            const walletData = walletSnap.exists ? walletSnap.data() ?? {} : {};
-            const cashBalance = typeof walletData.cashBalance === 'number' ? walletData.cashBalance : 0;
-            const bonusBalance = typeof walletData.bonusBalance === 'number' ? walletData.bonusBalance : 0;
-            if (cashBalance + bonusBalance < fee) {
-                throw new https_1.HttpsError('failed-precondition', `INSUFFICIENT_WALLET_BALANCE: 28 günlük aktivasyon için ${fee} ${pricing.currency} bakiye gerekiyor (Mevcut: ${cashBalance + bonusBalance} ${pricing.currency}).`);
-            }
-            const cashUsed = Math.min(cashBalance, fee);
-            const bonusUsed = fee - cashUsed;
-            const nextCash = cashBalance - cashUsed;
-            const nextBonus = bonusBalance - bonusUsed;
-            if (walletSnap.exists) {
-                tx.update(walletRef, {
-                    cashBalance: nextCash,
-                    bonusBalance: nextBonus,
-                    updatedAt: now,
-                });
-            }
-            else {
-                tx.set(walletRef, {
-                    id: providerUid,
-                    ownerType: 'user',
-                    ownerUserId: providerUid,
-                    ownerOrgId: null,
-                    cashBalance: nextCash,
-                    bonusBalance: nextBonus,
-                    currency: pricing.currency,
-                    updatedAt: now,
-                });
-            }
-            if (cashUsed > 0) {
-                const txRef = firebase_admin_js_1.db.collection('wallet_transactions').doc();
-                lastTxId = txRef.id;
-                tx.set(txRef, {
-                    id: txRef.id,
-                    walletId: providerUid,
-                    transactionType: 'coach_28d_activation',
-                    balanceBucket: 'cash',
-                    amount: -cashUsed,
-                    balanceAfter: nextCash,
-                    referenceType: 'student_provider_link',
-                    referenceId: linkId,
-                    description: `28 günlük koçluk aktivasyonu (${tierCode})`,
-                    createdAt: now,
-                });
-            }
-            if (bonusUsed > 0) {
-                const bonusTxRef = firebase_admin_js_1.db.collection('wallet_transactions').doc();
-                lastTxId = lastTxId ?? bonusTxRef.id;
-                tx.set(bonusTxRef, {
-                    id: bonusTxRef.id,
-                    walletId: providerUid,
-                    transactionType: 'coach_28d_activation',
-                    balanceBucket: 'bonus',
-                    amount: -bonusUsed,
-                    balanceAfter: nextBonus,
-                    referenceType: 'student_provider_link',
-                    referenceId: linkId,
-                    description: `28 günlük koçluk aktivasyonu bonus kullanımı (${tierCode})`,
-                    createdAt: now,
-                });
-            }
-        }
-        const periodEnd = (0, link_guards_js_1.addDaysToTimestamp)(now, 28);
-        const graceEnd = (0, link_guards_js_1.addDaysToTimestamp)(periodEnd, pricing.gracePeriodDays);
+        const isInstitutionalStudent = contextType === 'organization' ||
+            billingModel === 'org_seat_license' ||
+            (typeof studentData.activeCoachOrgId === 'string' &&
+                studentData.activeCoachOrgId.trim().length > 0);
+        const activeSubEndTs = resolveActiveStudentSubscriptionEnd(studentData, now.toMillis());
+        const shouldUnlockImmediately = providerRole !== 'coach' ||
+            isInstitutionalStudent ||
+            activeSubEndTs !== null;
+        const nextAccessStatus = shouldUnlockImmediately ? 'active' : 'frozen_locked';
+        const nextPeriodStart = shouldUnlockImmediately ? now : null;
+        const nextPeriodEnd = shouldUnlockImmediately
+            ? (activeSubEndTs ?? (0, link_guards_js_1.addDaysToTimestamp)(now, 28))
+            : null;
+        const nextGraceEnd = shouldUnlockImmediately ? nextPeriodEnd : null;
+        const nextLockedAt = shouldUnlockImmediately ? null : now;
+        const nextLockedFeatures = shouldUnlockImmediately
+            ? []
+            : ['awaiting_student_subscription'];
         tx.update(linkRef, {
-            accessStatus: 'active',
-            prepaidTierCode: requiresWalletDeduction ? tierCode : null,
-            currentPeriodStart: now,
-            currentPeriodEnd: periodEnd,
-            gracePeriodEnd: graceEnd,
-            lockedAt: null,
-            lockedFeatures: [],
-            lastPrepaidDeductionTxId: lastTxId,
+            accessStatus: nextAccessStatus,
+            prepaidTierCode: null,
+            currentPeriodStart: nextPeriodStart,
+            currentPeriodEnd: nextPeriodEnd,
+            gracePeriodEnd: nextGraceEnd,
+            lockedAt: nextLockedAt,
+            lockedFeatures: nextLockedFeatures,
+            lastPrepaidDeductionTxId: null,
             startedAt: linkData.startedAt ?? now,
             endedAt: null,
             updatedAt: now,
@@ -600,9 +569,15 @@ exports.respondToProviderLink = (0, https_1.onCall)(FUNCTION_OPTIONS, async (req
             userId: studentId,
             orgId,
             notifType: 'coaching',
-            title: 'Koçluk Bağlantınız Aktifleştirildi',
-            message: 'Talebiniz onaylandı ve 28 günlük koçluk döneminiz başladı. Haftalık programınızı görüntüleyebilirsiniz.',
-            actionLink: '/ogrenci/kocluk',
+            title: shouldUnlockImmediately
+                ? 'Koçluk Bağlantınız Aktifleştirildi'
+                : 'Koçluk Talebiniz Ücretsiz Onaylandı',
+            message: shouldUnlockImmediately
+                ? 'Talebiniz ücretsiz olarak onaylandı ve koçluk çalışma alanınız açıldı.'
+                : 'Koçunuz talebinizi ücretsiz olarak onayladı! Koçluk işlemlerini başlatmak için Abonelikler sayfasından 7 günlük ücretsiz denemenizi veya 28 günlük paketinizi seçebilirsiniz.',
+            actionLink: shouldUnlockImmediately
+                ? '/ogrenci/kocluk'
+                : '/ogrenci/abonelikler',
             isRead: false,
             expiresAt: (0, link_guards_js_1.buildTtlTimestamp)(90),
             createdAt: now,
@@ -616,17 +591,17 @@ exports.respondToProviderLink = (0, https_1.onCall)(FUNCTION_OPTIONS, async (req
             targetCollection: 'student_provider_links',
             targetDocId: linkId,
             changesDiff: {
-                accessStatus: { from: 'pending_approval', to: 'active' },
-                deductionAmount: { from: 0, to: fee },
+                accessStatus: { from: 'pending_approval', to: nextAccessStatus },
+                deductionAmount: { from: 0, to: 0 },
             },
             expiresAt: (0, link_guards_js_1.buildTtlTimestamp)(365),
             createdAt: now,
         });
         return {
             linkId,
-            accessStatus: 'active',
-            deductionAmount: fee,
-            transactionId: lastTxId,
+            accessStatus: nextAccessStatus,
+            deductionAmount: 0,
+            transactionId: null,
         };
     });
 });

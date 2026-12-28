@@ -5,8 +5,8 @@ import { ParentObservationGuard } from '@/components/parent';
 import { Tabs } from '@/components/ui';
 import type { PageComponentProps } from '@/lib/config/page-registry';
 import { useI18nStore } from '@/lib/stores/i18n.store';
+import { WeeklyProgramStudioView } from '@/components/program/WeeklyProgramStudioView';
 import { ParentStudyDisciplineView } from './academic/ParentStudyDisciplineView';
-import { ParentWeeklyProgramTab } from './academic/ParentWeeklyProgramTab';
 
 type StudyProgramsTabKey = 'weekly' | 'discipline';
 
@@ -53,9 +53,9 @@ export default function ParentStudyProgramsPage({
             />
 
             {activeTab === 'weekly' ? (
-              <ParentWeeklyProgramTab
+              <WeeklyProgramStudioView
                 key={`weekly_${familyLink.id}`}
-                familyLink={familyLink}
+                explicitStudentUid={familyLink.studentUserId}
               />
             ) : (
               <ParentStudyDisciplineView

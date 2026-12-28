@@ -18,8 +18,10 @@ import {
   DataTable,
   Input,
   Modal,
+  UserSelectField,
   type ColumnDef,
 } from '@/components/ui';
+import { useUserNamesMap } from '@/lib/hooks/useUserNamesMap';
 import { useLibraryContext } from '@/components/library/LibraryContextGuard';
 import {
   callCancelLibraryDeskReservation,
@@ -28,6 +30,7 @@ import {
   type LibraryReservationTargetStatus,
 } from '@/lib/services/functions-client.service';
 import { libraryAdminService } from '@/lib/services/library-admin.service';
+import { resolveUserLabel } from '@/lib/services/user-directory.service';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import { toast } from '@/lib/stores/toast.store';
 import type {
@@ -90,6 +93,11 @@ export const LibraryReservationsOpsView: React.FC = () => {
     }
     return map;
   }, [desks]);
+
+  const studentNamesMap = useUserNamesMap(
+    items.map((item) => item.studentId),
+    { orgId }
+  );
 
   const loadReservations = useCallback(
     async (append = false, nextCursor?: QueryDocumentSnapshot<DocumentData> | null) => {
@@ -228,8 +236,8 @@ export const LibraryReservationsOpsView: React.FC = () => {
       key: 'studentId',
       label: t('libraryAdmin.reservations.colStudent'),
       render: (row) => (
-        <span className="font-mono text-xs text-[var(--text-muted)]">
-          {row.studentId}
+        <span className="text-xs font-medium text-[var(--text-primary)]">
+          {resolveUserLabel(row.studentId, studentNamesMap, 'Öğrenci')}
         </span>
       ),
     },
@@ -413,11 +421,14 @@ export const LibraryReservationsOpsView: React.FC = () => {
                 ))}
             </select>
           </div>
-          <Input
+          <UserSelectField
             label={t('libraryAdmin.reservations.manualStudentUidLabel')}
             value={manualStudentId}
-            onChange={(e) => setManualStudentId(e.target.value)}
-            placeholder="student_uid"
+            onChange={setManualStudentId}
+            orgId={orgId}
+            roleFilter="student"
+            placeholder="Öğrenci seçin..."
+            required
           />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Input

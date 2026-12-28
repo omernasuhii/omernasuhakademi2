@@ -17,6 +17,7 @@ import {
   Input,
   Select,
   Switch,
+  UserSelectField,
   toast,
 } from '@/components/ui';
 import {
@@ -49,8 +50,6 @@ const REQUIRED_SECRET_KEYS = [
   'Twilio Hesap SID (Sunucu .env / Secrets)',
   'Twilio Kimlik Doğrulama (Sunucu .env / Secrets)',
   'Twilio WhatsApp Gönderen (Sunucu .env / Secrets)',
-  'Meta WhatsApp Erişim (Sunucu .env / Secrets)',
-  'Meta Telefon Numarası ID (Sunucu .env / Secrets)',
 ];
 
 export function CommsProvidersAutomationTab({
@@ -159,7 +158,6 @@ export function CommsProvidersAutomationTab({
               }
               options={[
                 { value: 'twilio', label: 'Twilio WhatsApp Business' },
-                { value: 'meta_cloud', label: 'Meta Cloud API (Graph)' },
               ]}
             />
             <Select
@@ -436,11 +434,12 @@ export function CommsProvidersAutomationTab({
             value={testContact}
             onChange={(e) => setTestContact(e.target.value)}
           />
-          <Input
+          <UserSelectField
             label={t('commsAdmin.testTargetUidLabel')}
-            placeholder={t('commsAdmin.testTargetUidPlaceholder')}
+            emptyOptionLabel={t('commsAdmin.testTargetUidPlaceholder')}
+            showSearchInput={false}
             value={testTargetUid}
-            onChange={(e) => setTestTargetUid(e.target.value)}
+            onChange={setTestTargetUid}
           />
         </div>
 

@@ -130,6 +130,7 @@ export async function fallbackEnrollOrgStudent(
     orgType,
     userId: studentId,
     roleId: 'student',
+    membershipScope: 'full_course',
     secondaryRoleIds: [],
     branchId: input.branchId ?? null,
     classId: input.classId ?? null,

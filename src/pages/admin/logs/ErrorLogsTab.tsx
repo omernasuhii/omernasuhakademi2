@@ -14,6 +14,7 @@ import {
 import { auditErrorTrashService, type ErrorLogStatus } from '@/lib/services';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import type { ErrorLogDoc } from '@/lib/types/domains/system';
+import { formatStatusLabel } from '@/lib/utils/display-labels';
 import { ErrorDetailDrawer } from './LogsDetailDrawers';
 
 interface ErrorLogsTabProps {
@@ -122,7 +123,7 @@ export function ErrorLogsTab({ onDataChanged }: ErrorLogsTabProps) {
           }
           size="sm"
         >
-          {row.severity}
+          {formatStatusLabel(row.severity)}
         </Badge>
       ),
     },
@@ -154,7 +155,7 @@ export function ErrorLogsTab({ onDataChanged }: ErrorLogsTabProps) {
           }
           size="sm"
         >
-          {row.status}
+          {formatStatusLabel(row.status)}
         </Badge>
       ),
     },
@@ -227,9 +228,9 @@ export function ErrorLogsTab({ onDataChanged }: ErrorLogsTabProps) {
           }
           options={[
             { value: 'all', label: t('adminLogs.filterAllSeverities') },
-            { value: 'critical', label: 'critical' },
-            { value: 'error', label: 'error' },
-            { value: 'warning', label: 'warning' },
+            { value: 'critical', label: formatStatusLabel('critical') },
+            { value: 'error', label: formatStatusLabel('error') },
+            { value: 'warning', label: formatStatusLabel('warning') },
           ]}
         />
       </div>

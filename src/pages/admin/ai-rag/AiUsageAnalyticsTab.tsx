@@ -14,11 +14,13 @@ import {
   toast,
   type ColumnDef,
 } from '@/components/ui';
+import { useUserNamesMap } from '@/lib/hooks/useUserNamesMap';
 import {
   aiRagAdminService,
   summarizeAiUsageMetrics,
   type AiUsageLogRow,
 } from '@/lib/services/ai-rag-admin.service';
+import { resolveUserLabel } from '@/lib/services/user-directory.service';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import type { FirestoreTimestamp } from '@/lib/types/primitives';
 
@@ -49,6 +51,9 @@ export function AiUsageAnalyticsTab() {
   const [featureQuery, setFeatureQuery] = useState('');
   const [modelFilter, setModelFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
+
+  const logUserIds = useMemo(() => rows.map((r) => r.userId), [rows]);
+  const userNamesMap = useUserNamesMap(logUserIds);
 
   const loadFirstPage = useCallback(async () => {
     setIsLoading(true);
@@ -96,16 +101,19 @@ export function AiUsageAnalyticsTab() {
     return rows.filter((row) => {
       if (modelFilter !== 'all' && row.modelUsed !== modelFilter) return false;
       if (statusFilter !== 'all' && row.status !== statusFilter) return false;
-      if (
-        q &&
-        !row.featureKey.toLowerCase().includes(q) &&
-        !row.userId.toLowerCase().includes(q)
-      ) {
-        return false;
+      if (q) {
+        const userName = resolveUserLabel(row.userId, userNamesMap).toLowerCase();
+        if (
+          !row.featureKey.toLowerCase().includes(q) &&
+          !userName.includes(q) &&
+          !row.userId.toLowerCase().includes(q)
+        ) {
+          return false;
+        }
       }
       return true;
     });
-  }, [featureQuery, modelFilter, rows, statusFilter]);
+  }, [featureQuery, modelFilter, rows, statusFilter, userNamesMap]);
 
   const summary = useMemo(
     () => summarizeAiUsageMetrics(filteredRows),
@@ -131,8 +139,8 @@ export function AiUsageAnalyticsTab() {
             <p className="font-medium text-[var(--text-primary)]">
               {row.featureKey}
             </p>
-            <p className="text-[length:var(--text-xs)] text-[var(--text-muted)] font-mono">
-              {row.userId}
+            <p className="text-[length:var(--text-xs)] text-[var(--text-muted)]">
+              {resolveUserLabel(row.userId, userNamesMap)}
             </p>
           </div>
         ),
@@ -186,7 +194,7 @@ export function AiUsageAnalyticsTab() {
         ),
       },
     ],
-    [t]
+    [t, userNamesMap]
   );
 
   if (isLoading) {

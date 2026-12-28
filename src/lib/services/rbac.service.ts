@@ -178,6 +178,14 @@ export function evaluateAccess(params: EvaluateAccessParams): AccessDecision {
     ? normalizePath(params.routePath)
     : undefined;
 
+  // Süper Admin her panel, rota ve özellikte sınırsız tam yetkiye sahiptir
+  if (
+    params.isSuperAdmin ||
+    params.roleId === ROLE_IDS.SUPER_ADMIN
+  ) {
+    return { allowed: true, reason: 'ok' };
+  }
+
   // 1. Katman: Demo süresi kontrolü
   if (
     params.isDemo &&
@@ -189,14 +197,6 @@ export function evaluateAccess(params: EvaluateAccessParams): AccessDecision {
       reason: 'demo_expired',
       lockedFeatureKey: 'demo_sandbox',
     };
-  }
-
-  // Süper Admin tam geçiş yetkisi
-  if (
-    params.isSuperAdmin ||
-    params.roleId === ROLE_IDS.SUPER_ADMIN
-  ) {
-    return { allowed: true, reason: 'ok' };
   }
 
   // 2. Katman: Rol + Permission Overrides (Panel, Rota ve Yetki Anahtarları)

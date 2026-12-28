@@ -480,41 +480,24 @@ exports.runCommsAutomationNow = (0, https_1.onCall)({
     return { job, ...summary };
 });
 /**
- * 7. WhatsApp (Twilio / Meta Cloud) Teslimat Durumu (Delivery Receipt) Webhook'u.
+ * 7. WhatsApp (Twilio) Teslimat Durumu (Delivery Receipt) Webhook'u.
  * İmza doğrulaması başarısız olursa `403 Forbidden` döner ve `error_logs` yazar.
  */
 exports.handleWhatsAppStatusWebhook = (0, https_1.onRequest)({
     region: REGION,
 }, async (req, res) => {
-    // Meta Cloud API webhook verification challenge (GET)
-    if (req.method === 'GET') {
-        const mode = String(req.query['hub.mode'] ?? '');
-        const token = String(req.query['hub.verify_token'] ?? '');
-        const challenge = String(req.query['hub.challenge'] ?? '');
-        const expectedToken = (0, channel_adapters_js_1.getWhatsAppWebhookSecret)('meta_cloud');
-        if (mode === 'subscribe' && expectedToken && token === expectedToken && challenge) {
-            res.status(200).send(challenge);
-            return;
-        }
-        res.status(403).json({ ok: false, error: 'forbidden' });
-        return;
-    }
     if (req.method !== 'POST') {
         res.status(405).json({ ok: false, error: 'method_not_allowed' });
         return;
     }
-    const twilioSig = req.get('X-Twilio-Signature') ?? '';
-    const metaSig = req.get('X-Hub-Signature-256') ?? '';
-    const provider = twilioSig ? 'twilio' : 'meta_cloud';
-    const signatureHeader = provider === 'twilio' ? twilioSig : metaSig;
-    const secret = (0, channel_adapters_js_1.getWhatsAppWebhookSecret)(provider);
+    const provider = 'twilio';
+    const signatureHeader = req.get('X-Twilio-Signature') ?? '';
+    const secret = (0, channel_adapters_js_1.getWhatsAppWebhookSecret)();
     const requestUrl = `${req.protocol}://${req.get('host') ?? ''}${req.originalUrl}`;
     const bodyObj = req.body && typeof req.body === 'object' ? req.body : {};
     const twilioFormParams = {};
-    if (provider === 'twilio') {
-        for (const [k, v] of Object.entries(bodyObj)) {
-            twilioFormParams[k] = String(v ?? '');
-        }
+    for (const [k, v] of Object.entries(bodyObj)) {
+        twilioFormParams[k] = String(v ?? '');
     }
     const isValidSignature = (0, comms_utils_js_1.verifyWhatsAppWebhookSignature)(provider, {
         secret,
@@ -528,7 +511,7 @@ exports.handleWhatsAppStatusWebhook = (0, https_1.onRequest)({
             source: 'cloud_function',
             severity: 'critical',
             errorCode: 'WHATSAPP_WEBHOOK_INVALID_SIGNATURE',
-            message: `Geçersiz WhatsApp (${provider}) webhook imzası reddedildi.`,
+            message: 'Geçersiz WhatsApp (twilio) webhook imzası reddedildi.',
             stackTrace: null,
             routePath: '/handleWhatsAppStatusWebhook',
             userId: null,
@@ -544,56 +527,21 @@ exports.handleWhatsAppStatusWebhook = (0, https_1.onRequest)({
         return;
     }
     const statusUpdates = [];
-    if (provider === 'twilio') {
-        const sid = String(bodyObj.MessageSid ?? bodyObj.SmsSid ?? '').trim();
-        const rawStatus = String(bodyObj.MessageStatus ?? bodyObj.SmsStatus ?? '').toLowerCase();
-        if (sid) {
-            if (rawStatus === 'delivered') {
-                statusUpdates.push({ providerMessageId: sid, nextStatus: 'delivered' });
-            }
-            else if (rawStatus === 'read') {
-                statusUpdates.push({ providerMessageId: sid, nextStatus: 'read' });
-            }
-            else if (rawStatus === 'failed' || rawStatus === 'undelivered') {
-                statusUpdates.push({
-                    providerMessageId: sid,
-                    nextStatus: 'failed',
-                    errorMessage: String(bodyObj.ErrorCode ?? rawStatus),
-                });
-            }
+    const sid = String(bodyObj.MessageSid ?? bodyObj.SmsSid ?? '').trim();
+    const rawStatus = String(bodyObj.MessageStatus ?? bodyObj.SmsStatus ?? '').toLowerCase();
+    if (sid) {
+        if (rawStatus === 'delivered') {
+            statusUpdates.push({ providerMessageId: sid, nextStatus: 'delivered' });
         }
-    }
-    else {
-        // Meta Cloud API nested status updates
-        const entries = Array.isArray(bodyObj.entry) ? bodyObj.entry : [];
-        for (const entry of entries) {
-            const changes = Array.isArray(entry.changes)
-                ? (entry.changes)
-                : [];
-            for (const change of changes) {
-                const val = change.value;
-                const statuses = Array.isArray(val?.statuses) ? val.statuses : [];
-                for (const st of statuses) {
-                    const stObj = st;
-                    const id = String(stObj.id ?? '').trim();
-                    const rawStatus = String(stObj.status ?? '').toLowerCase();
-                    if (!id)
-                        continue;
-                    if (rawStatus === 'delivered') {
-                        statusUpdates.push({ providerMessageId: id, nextStatus: 'delivered' });
-                    }
-                    else if (rawStatus === 'read') {
-                        statusUpdates.push({ providerMessageId: id, nextStatus: 'read' });
-                    }
-                    else if (rawStatus === 'failed') {
-                        statusUpdates.push({
-                            providerMessageId: id,
-                            nextStatus: 'failed',
-                            errorMessage: stObj.errors?.[0]?.title ?? 'meta_delivery_failed',
-                        });
-                    }
-                }
-            }
+        else if (rawStatus === 'read') {
+            statusUpdates.push({ providerMessageId: sid, nextStatus: 'read' });
+        }
+        else if (rawStatus === 'failed' || rawStatus === 'undelivered') {
+            statusUpdates.push({
+                providerMessageId: sid,
+                nextStatus: 'failed',
+                errorMessage: String(bodyObj.ErrorCode ?? rawStatus),
+            });
         }
     }
     for (const upd of statusUpdates) {

@@ -395,8 +395,7 @@ class PrivateTutorService {
 
     const studentNameMap: Record<string, string> = {};
     for (const l of linksPage.items) {
-      studentNameMap[l.studentId] =
-        l.studentSnapshot?.fullName || l.studentId;
+      studentNameMap[l.studentId] = l.studentSnapshot?.fullName || 'Öğrenci';
     }
 
     const todayLessons = apptsPage.items
@@ -478,7 +477,7 @@ class PrivateTutorService {
     return {
       rows: linksPage.items.map((link) => ({
         link,
-        studentName: link.studentSnapshot?.fullName || link.studentId,
+        studentName: link.studentSnapshot?.fullName || 'Öğrenci',
         openQuestionsCount: qCountByStudent.get(link.studentId) ?? 0,
       })),
       nextCursor: linksPage.lastCursor,
@@ -842,11 +841,11 @@ class PrivateTutorService {
         );
         candidates.push({
           studentId: link.studentId,
-          studentName: link.studentSnapshot?.fullName || link.studentId,
+          studentName: link.studentSnapshot?.fullName || 'Öğrenci',
           familyLink: fl,
           parentDisplayName:
             existingConv?.participantMeta?.[fl.parentUserId]?.fullName ||
-            `${link.studentSnapshot?.fullName || link.studentId} Velisi`,
+            `${link.studentSnapshot?.fullName || 'Öğrenci'} Velisi`,
           existingConversationId: existingConv?.id ?? null,
         });
       }
@@ -1017,10 +1016,26 @@ class PrivateTutorService {
         ? Math.round(Number(input.displayHourlyRate))
         : null;
 
-    const existing = await firestoreService.getById('provider_profiles', cleanUid);
+    const [existing, ownerUser] = await Promise.all([
+      firestoreService.getById('provider_profiles', cleanUid),
+      firestoreService.getById('users', cleanUid).catch(() => null),
+    ]);
+    const ownerDisplayName =
+      [ownerUser?.firstName, ownerUser?.lastName]
+        .filter((v): v is string => Boolean(v && v.trim()))
+        .join(' ')
+        .trim()
+        .slice(0, 120) || null;
+    const ownerAvatarUrl =
+      ownerUser?.avatarUrl && ownerUser.avatarUrl.length <= 512
+        ? ownerUser.avatarUrl
+        : null;
+
     if (!existing) {
       await firestoreService.setWithId('provider_profiles', cleanUid, {
         userId: cleanUid,
+        displayName: ownerDisplayName,
+        avatarUrl: ownerAvatarUrl,
         providerRoles: [PROVIDER_ROLES.PRIVATE_TUTOR],
         city: cleanCity,
         district: input.district?.trim() || null,
@@ -1053,6 +1068,8 @@ class PrivateTutorService {
         new Set([...(existing.providerRoles ?? []), PROVIDER_ROLES.PRIVATE_TUTOR])
       ).slice(0, 5);
       await firestoreService.update('provider_profiles', cleanUid, {
+        ...(ownerDisplayName ? { displayName: ownerDisplayName } : {}),
+        ...(ownerAvatarUrl ? { avatarUrl: ownerAvatarUrl } : {}),
         providerRoles: nextRoles,
         city: cleanCity,
         district: input.district?.trim() || null,
@@ -1182,6 +1199,12 @@ class PrivateTutorService {
       .getById('provider_schedules', scheduleId)
       .catch(() => null);
 
+    const safeChangeWindowHours =
+      typeof input.changeWindowHours === 'number' &&
+      Number.isFinite(input.changeWindowHours)
+        ? Math.max(0, Math.min(168, Math.round(input.changeWindowHours)))
+        : 24;
+
     await firestoreService.setWithId(
       'provider_schedules',
       scheduleId,
@@ -1192,6 +1215,7 @@ class PrivateTutorService {
         providerRole: PROVIDER_ROLES.PRIVATE_TUTOR,
         weeklyHours: cleanWeeklyHours,
         blockedDates: (input.blockedDates ?? []).slice(0, 120),
+        changeWindowHours: safeChangeWindowHours,
       },
       { audit: false, orgId: cleanOrgId }
     );

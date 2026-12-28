@@ -10,7 +10,7 @@ import {
 import { getApps, getApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
-import { getServerSecret, hasServerSecret } from '../config/server-secrets.js';
+import { getServerSecret } from '../config/server-secrets.js';
 import { db, Timestamp } from '../infra/firebase-admin.js';
 import { sendWhatsAppMessage } from '../comms/channel-adapters.js';
 import { normalizeTurkishPhoneE164 } from '../comms/comms-utils.js';
@@ -187,11 +187,8 @@ export const sendWhatsAppOtp = onCall(
     const expiresAtMs = nowMs + OTP_TTL_MS;
     const expiresTs = Timestamp.fromMillis(expiresAtMs);
 
-    const hasMetaSecret =
-      hasServerSecret('META_WHATSAPP_TOKEN') &&
-      hasServerSecret('META_WHATSAPP_PHONE_ID');
     const delivery = await sendWhatsAppMessage({
-      provider: hasMetaSecret ? 'meta_cloud' : 'twilio',
+      provider: 'twilio',
       toPhoneRaw: norm.e164,
       bodyText: `FocusON Akademi doğrulama kodunuz: ${otpCode}. Bu kod 5 dakika geçerlidir.`,
       templateName: 'otp_verification_6digit',

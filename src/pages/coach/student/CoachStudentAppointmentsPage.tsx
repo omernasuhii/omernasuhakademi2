@@ -127,7 +127,7 @@ export function CoachStudentAppointmentsPage({
   const studentFullName = student
     ? [student.firstName, student.lastName].filter(Boolean).join(' ') ||
       student.username
-    : access?.primaryLink?.studentSnapshot?.fullName ?? studentId;
+    : access?.primaryLink?.studentSnapshot?.fullName ?? 'Öğrenci';
 
   const stats = useMemo(() => {
     const completed = appointments.filter((a) => a.status === 'completed').length;

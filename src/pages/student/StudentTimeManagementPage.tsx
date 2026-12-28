@@ -282,6 +282,12 @@ export const StudentTimeManagementPage: React.FC<PageComponentProps> = () => {
             studentId={studentId}
             orgId={orgId}
             examLevels={studentScope.examLevels}
+            studentTrackId={
+              profile?.studentProfile?.trackId ??
+              profile?.studentProfile?.branchCode ??
+              null
+            }
+            tracks={taxonomy.tracks}
             isSubmitting={isSubmitting}
             onSaveSession={handleSaveSession}
           />

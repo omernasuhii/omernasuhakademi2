@@ -43,5 +43,6 @@ export * from './auth-onboarding.service';
 export * from './crm-hr.service';
 export * from './comms-admin.service';
 export * from './taxonomy.service';
+export * from './user-directory.service';
 
 

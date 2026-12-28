@@ -16,6 +16,7 @@ import type {
 } from '@/lib/types/domains/library';
 import {
   FAMILY_LINK_STATUSES,
+  ORG_STATUSES,
   ORG_TYPES,
 } from '@/lib/types/constants';
 import { AppError } from './error.service';
@@ -69,18 +70,13 @@ class StudentStoreService {
         .getPaginated('organizations', {
           where: [
             { field: 'orgType', op: '==', value: ORG_TYPES.BOOKSTORE },
+            { field: 'status', op: '==', value: ORG_STATUSES.ACTIVE },
             { field: 'isDiscoverable', op: '==', value: true },
           ],
           limit: 50,
           enforceActiveOrg: false,
         })
-        .catch(async () =>
-          firestoreService.getPaginated('organizations', {
-            where: [{ field: 'orgType', op: '==', value: ORG_TYPES.BOOKSTORE }],
-            limit: 50,
-            enforceActiveOrg: false,
-          })
-        ),
+        .catch(() => ({ items: [] as OrganizationDoc[] })),
       firestoreService
         .getPaginated('resources_catalog', {
           where: [{ field: 'verificationStatus', op: '==', value: 'verified' }],

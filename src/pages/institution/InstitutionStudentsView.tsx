@@ -44,9 +44,11 @@ import type {
   OrganizationBranchDoc,
   OrganizationClassDoc,
 } from '@/lib/types/domains/institution-publisher';
+import { WeeklyProgramStudioView } from '@/components/program/WeeklyProgramStudioView';
+import { formatRoleLabel } from '@/lib/utils/display-labels';
 
 export interface InstitutionStudentsViewProps {
-  defaultTab?: 'students' | 'branches_classes';
+  defaultTab?: 'students' | 'branches_classes' | 'weekly_program';
 }
 
 const InstitutionStudentsInner: React.FC<InstitutionStudentsViewProps> = ({
@@ -66,6 +68,9 @@ const InstitutionStudentsInner: React.FC<InstitutionStudentsViewProps> = ({
   const [selectedBranchFilter, setSelectedBranchFilter] =
     useState<string>('all');
   const [selectedClassFilter, setSelectedClassFilter] = useState<string>('all');
+  const [selectedScopeFilter, setSelectedScopeFilter] = useState<
+    'all' | 'full_course' | 'coaching_only'
+  >('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -175,7 +180,7 @@ const InstitutionStudentsInner: React.FC<InstitutionStudentsViewProps> = ({
   const coachNameMap = useMemo(() => {
     const map = new Map<string, string>();
     for (const coach of staffCoaches) {
-      map.set(coach.userId, coach.userSnapshot?.fullName || coach.userId);
+      map.set(coach.userId, coach.userSnapshot?.fullName || 'Kurumsal Koç');
     }
     return map;
   }, [staffCoaches]);
@@ -199,6 +204,11 @@ const InstitutionStudentsInner: React.FC<InstitutionStudentsViewProps> = ({
   const filteredStudents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return students.filter((st) => {
+      const scope =
+        st.membershipScope === 'coaching_only' ? 'coaching_only' : 'full_course';
+      if (selectedScopeFilter !== 'all' && scope !== selectedScopeFilter) {
+        return false;
+      }
       if (
         selectedBranchFilter !== 'all' &&
         st.branchId !== selectedBranchFilter
@@ -217,7 +227,13 @@ const InstitutionStudentsInner: React.FC<InstitutionStudentsViewProps> = ({
       }
       return true;
     });
-  }, [searchQuery, selectedBranchFilter, selectedClassFilter, students]);
+  }, [
+    searchQuery,
+    selectedBranchFilter,
+    selectedClassFilter,
+    selectedScopeFilter,
+    students,
+  ]);
 
   const handleEnrollStudent = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -395,16 +411,29 @@ const InstitutionStudentsInner: React.FC<InstitutionStudentsViewProps> = ({
     {
       key: 'student',
       label: 'Öğrenci Adı & E-Posta',
-      render: (row) => (
-        <div>
-          <div className="font-semibold text-[var(--text-primary)]">
-            {row.userSnapshot?.fullName || row.userId}
+      render: (row) => {
+        const isExternalCoaching = row.membershipScope === 'coaching_only';
+        return (
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-semibold text-[var(--text-primary)]">
+                {row.userSnapshot?.fullName || 'Kurum Öğrencisi'}
+              </span>
+              <Badge
+                tone={isExternalCoaching ? 'info' : 'neutral'}
+                size="sm"
+              >
+                {isExternalCoaching
+                  ? t('relationModel.orgStudentBadgeExternalCoaching')
+                  : t('relationModel.orgStudentBadgeFullCourse')}
+              </Badge>
+            </div>
+            <div className="text-xs text-[var(--text-muted)]">
+              {row.userSnapshot?.email || '—'}
+            </div>
           </div>
-          <div className="text-xs text-[var(--text-muted)]">
-            {row.userSnapshot?.email || row.userId}
-          </div>
-        </div>
-      ),
+        );
+      },
     },
     {
       key: 'branchClass',
@@ -466,12 +495,12 @@ const InstitutionStudentsInner: React.FC<InstitutionStudentsViewProps> = ({
           return <Badge tone="warning">Koç Atanmadı</Badge>;
         }
         const coachName =
-          coachNameMap.get(activeLink.providerId) || activeLink.providerId;
+          coachNameMap.get(activeLink.providerId) || 'Kurumsal Koç';
         return (
           <div>
             <Badge tone="success">{coachName}</Badge>
             <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-              Kurum Kotası (org_quota)
+              Kurum Kotası
             </div>
           </div>
         );
@@ -589,19 +618,43 @@ const InstitutionStudentsInner: React.FC<InstitutionStudentsViewProps> = ({
             key: 'branches_classes',
             label: `Şubeler (${branches.length}) & Sınıflar (${classes.length})`,
           },
+          {
+            key: 'weekly_program',
+            label: t('weeklyProgram.studio.tabWeeklyProgram'),
+          },
         ]}
       />
 
-      {activeTab === 'students' ? (
+      {activeTab === 'weekly_program' ? (
+        <WeeklyProgramStudioView />
+      ) : activeTab === 'students' ? (
         <Card className="border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
-          <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+          <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-4">
             <input
               type="text"
-              placeholder="Öğrenci adı, e-posta veya UID ara..."
+              placeholder="Öğrenci adı veya e-posta ara..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2 text-sm text-[var(--text-primary)]"
             />
+            <select
+              aria-label={t('relationModel.orgScopeFilterAria')}
+              value={selectedScopeFilter}
+              onChange={(e) =>
+                setSelectedScopeFilter(
+                  e.target.value as 'all' | 'full_course' | 'coaching_only'
+                )
+              }
+              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2 text-sm text-[var(--text-primary)]"
+            >
+              <option value="all">{t('relationModel.orgScopeFilterAll')}</option>
+              <option value="full_course">
+                {t('relationModel.orgScopeFilterFullCourse')}
+              </option>
+              <option value="coaching_only">
+                {t('relationModel.orgScopeFilterCoachingOnly')}
+              </option>
+            </select>
             <select
               aria-label="Şube Filtresi"
               value={selectedBranchFilter}
@@ -739,7 +792,7 @@ const InstitutionStudentsInner: React.FC<InstitutionStudentsViewProps> = ({
                         • Danışman:{' '}
                         {cls.advisorCoachId
                           ? coachNameMap.get(cls.advisorCoachId) ||
-                            cls.advisorCoachId
+                            'Kurumsal Koç'
                           : 'Atanmadı'}
                       </div>
                     </div>
@@ -770,7 +823,7 @@ const InstitutionStudentsInner: React.FC<InstitutionStudentsViewProps> = ({
             <input
               type="text"
               required
-              placeholder="ornek.ogrenci@eposta.com veya UID"
+              placeholder="ornek.ogrenci@eposta.com veya davet kodu"
               value={enrollEmailOrCode}
               onChange={(e) => setEnrollEmailOrCode(e.target.value)}
               className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)]"
@@ -842,13 +895,12 @@ const InstitutionStudentsInner: React.FC<InstitutionStudentsViewProps> = ({
             <strong className="text-[var(--text-primary)]">
               Öğrenci:{' '}
               {assignTargetStudent?.userSnapshot?.fullName ||
-                assignTargetStudent?.userId}
+                assignTargetStudent?.userSnapshot?.email ||
+                'Kurum Öğrencisi'}
             </strong>
             <p className="mt-1">
-              Bu atama <code>contextType: &apos;organization&apos;</code> ve{' '}
-              <code>billingModel: &apos;org_quota&apos;</code> kapsamında
-              yapılır. Eğitim koçunun bireysel ön ödemeli sistem cüzdanından
-              kesinlikle bakiye düşülmez.
+              Bu atama kurumsal kota kapsamında yapılır. Eğitim koçunun
+              bireysel ön ödemeli sistem cüzdanından kesinlikle bakiye düşülmez.
             </p>
           </div>
 
@@ -862,8 +914,8 @@ const InstitutionStudentsInner: React.FC<InstitutionStudentsViewProps> = ({
               <option value="">Koç Seçin...</option>
               {staffCoaches.map((coach) => (
                 <option key={coach.userId} value={coach.userId}>
-                  {coach.userSnapshot?.fullName || coach.userId} (
-                  {coach.roleId})
+                  {coach.userSnapshot?.fullName || coach.userSnapshot?.email || 'Kurumsal Koç'} (
+                  {formatRoleLabel(coach.roleId)})
                 </option>
               ))}
             </select>
@@ -893,13 +945,14 @@ const InstitutionStudentsInner: React.FC<InstitutionStudentsViewProps> = ({
       <Modal
         open={Boolean(removeTargetStudent)}
         onClose={() => setRemoveTargetStudent(null)}
-        title="Öğrenciyi Kurumdan Çıkar (Soft Delete)"
+        title="Öğrenciyi Kurumdan Çıkar"
       >
         <div className="space-y-4">
           <p className="text-sm text-[var(--text-muted)]">
             <strong className="text-[var(--text-primary)]">
               {removeTargetStudent?.userSnapshot?.fullName ||
-                removeTargetStudent?.userId}
+                removeTargetStudent?.userSnapshot?.email ||
+                'Kurum Öğrencisi'}
             </strong>{' '}
             öğrencisinin kurum üyeliği sonlandırılacak, aktif dershane bağı (
             <code>activeCourseOrgId</code>) sıfırlanacak ve bu kurum
@@ -1056,7 +1109,7 @@ const InstitutionStudentsInner: React.FC<InstitutionStudentsViewProps> = ({
               <option value="">Danışman Koç Seçin...</option>
               {staffCoaches.map((c) => (
                 <option key={c.userId} value={c.userId}>
-                  {c.userSnapshot?.fullName || c.userId}
+                  {c.userSnapshot?.fullName || c.userSnapshot?.email || 'Kurumsal Koç'}
                 </option>
               ))}
             </select>

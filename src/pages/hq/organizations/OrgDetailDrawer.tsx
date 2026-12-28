@@ -18,6 +18,12 @@ import { useI18nStore } from '@/lib/stores/i18n.store';
 import type { SubscriptionDoc } from '@/lib/types/domains/commerce';
 import type { MembershipDoc, OrganizationDoc } from '@/lib/types/domains/identity';
 import { formatDateTr } from '@/lib/utils/date';
+import {
+  formatOrgTypeLabel,
+  formatPlanCodeLabel,
+  formatRoleLabel,
+  formatStatusLabel,
+} from '@/lib/utils/display-labels';
 import { OrgSubscriptionModal } from './OrgSubscriptionModal';
 import {
   getOrgStatusTone,
@@ -118,10 +124,10 @@ export function OrgDetailDrawer({
               <div className="space-y-4">
                 <div className="flex flex-wrap gap-2">
                   <Badge tone={getOrgTypeTone(organization.orgType)} size="sm">
-                    {organization.orgType}
+                    {formatOrgTypeLabel(organization.orgType)}
                   </Badge>
                   <Badge tone={getOrgStatusTone(organization.status)} size="sm">
-                    {organization.status}
+                    {formatStatusLabel(organization.status)}
                   </Badge>
                   {organization.antiPoachingEnabled && (
                     <Badge tone="info" size="sm">
@@ -146,7 +152,9 @@ export function OrgDetailDrawer({
                         {t('hqOrganizations.fieldPlanCodeLabel')}
                       </div>
                       <div className="font-semibold text-[var(--text-primary)]">
-                        {organization.license?.planId ?? '—'}
+                        {organization.license?.planId
+                          ? formatPlanCodeLabel(organization.license.planId)
+                          : '—'}
                       </div>
                     </div>
                     <div>
@@ -221,21 +229,21 @@ export function OrgDetailDrawer({
                         >
                           <div className="min-w-0">
                             <div className="text-[length:var(--text-sm)] font-medium text-[var(--text-primary)] truncate">
-                              {m.userSnapshot?.fullName ?? m.userId}
+                              {m.userSnapshot?.fullName || 'Kurum Üyesi'}
                             </div>
                             <div className="text-[length:var(--text-xs)] text-[var(--text-muted)] truncate">
-                              {m.userSnapshot?.email ?? m.userId}
+                              {m.userSnapshot?.email || '—'}
                             </div>
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
                             <Badge tone="accent" size="sm">
-                              {m.roleId}
+                              {formatRoleLabel(m.roleId)}
                             </Badge>
                             <Badge
                               tone={m.status === 'active' ? 'success' : 'warning'}
                               size="sm"
                             >
-                              {m.status}
+                              {formatStatusLabel(m.status)}
                             </Badge>
                           </div>
                         </div>
@@ -278,13 +286,13 @@ export function OrgDetailDrawer({
                             <div className="space-y-1">
                               <div className="flex items-center gap-2">
                                 <span className="text-[length:var(--text-sm)] font-semibold text-[var(--text-primary)]">
-                                  {sub.planCode}
+                                  {formatPlanCodeLabel(sub.planCode)}
                                 </span>
                                 <Badge
                                   tone={getSubscriptionStatusTone(sub.status)}
                                   size="sm"
                                 >
-                                  {sub.status}
+                                  {formatStatusLabel(sub.status)}
                                 </Badge>
                               </div>
                               <div className="text-[length:var(--text-xs)] text-[var(--text-secondary)]">

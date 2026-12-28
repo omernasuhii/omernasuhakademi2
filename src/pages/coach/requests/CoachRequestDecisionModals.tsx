@@ -1,21 +1,14 @@
 // FILE: src/pages/coach/requests/CoachRequestDecisionModals.tsx
-import { Button, Modal, Select, Textarea } from '@/components/ui';
+import { CheckCircle2, Lock } from 'lucide-react';
+import { Badge, Button, Modal, Textarea } from '@/components/ui';
 import { useI18nStore } from '@/lib/stores/i18n.store';
-import type { PrepaidTierCode } from '@/lib/types/constants';
 import type { StudentProviderLinkDoc } from '@/lib/types/domains/identity';
 
 export interface CoachRequestDecisionModalsProps {
   approveTarget: StudentProviderLinkDoc | null;
   onCloseApprove: () => void;
-  approveTier: PrepaidTierCode;
-  onApproveTierChange: (tier: PrepaidTierCode) => void;
-  tierPrices: { bronze: number; silver: number; gold: number };
-  totalAvailable: number;
-  selectedFee: number;
-  insufficientBalance: boolean;
   isSubmitting: boolean;
   onConfirmApprove: () => void;
-  onGoToWallet: () => void;
   rejectTarget: StudentProviderLinkDoc | null;
   onCloseReject: () => void;
   rejectReason: string;
@@ -26,22 +19,20 @@ export interface CoachRequestDecisionModalsProps {
 export function CoachRequestDecisionModals({
   approveTarget,
   onCloseApprove,
-  approveTier,
-  onApproveTierChange,
-  tierPrices,
-  totalAvailable,
-  selectedFee,
-  insufficientBalance,
   isSubmitting,
   onConfirmApprove,
-  onGoToWallet,
   rejectTarget,
   onCloseReject,
   rejectReason,
   onRejectReasonChange,
   onConfirmReject,
 }: CoachRequestDecisionModalsProps) {
-  const { t, formatCurrency } = useI18nStore();
+  const { t } = useI18nStore();
+
+  const studentName =
+    approveTarget?.studentSnapshot?.fullName ||
+    t('coachRequests.studentFallback');
+  const isOrganizationLink = approveTarget?.contextType === 'organization';
 
   return (
     <>
@@ -52,10 +43,7 @@ export function CoachRequestDecisionModals({
         }}
         title={t('coachRequests.approveModalTitle')}
         description={t('coachRequests.approveModalDesc', {
-          student:
-            approveTarget?.studentSnapshot?.fullName ??
-            approveTarget?.studentId ??
-            '',
+          student: studentName,
         })}
         size="sm"
         footer={
@@ -67,80 +55,47 @@ export function CoachRequestDecisionModals({
             >
               {t('common.cancel')}
             </Button>
-            {insufficientBalance ? (
-              <Button variant="secondary" onClick={onGoToWallet}>
-                {t('coachRequests.topUpRedirectCta')}
-              </Button>
-            ) : (
-              <Button
-                variant="primary"
-                isSubmitting={isSubmitting}
-                onClick={onConfirmApprove}
-              >
-                {t('coachRequests.confirmApproveCta')}
-              </Button>
-            )}
+            <Button
+              variant="primary"
+              isSubmitting={isSubmitting}
+              onClick={onConfirmApprove}
+            >
+              {t('coachRequests.confirmApproveCta')}
+            </Button>
           </>
         }
       >
-        <div className="space-y-4 text-sm">
-          {approveTarget?.billingModel === 'prepaid_28d_per_student' && (
-            <>
-              <Select
-                label={t('coachRequests.selectTierLabel')}
-                value={approveTier}
-                onChange={(e) =>
-                  onApproveTierChange(e.target.value as PrepaidTierCode)
-                }
-                options={[
-                  {
-                    value: 'bronze',
-                    label: `Bronze — ${formatCurrency(tierPrices.bronze)}`,
-                  },
-                  {
-                    value: 'silver',
-                    label: `Silver — ${formatCurrency(tierPrices.silver)}`,
-                  },
-                  {
-                    value: 'gold',
-                    label: `Gold — ${formatCurrency(tierPrices.gold)}`,
-                  },
-                ]}
-              />
-
-              <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-3.5 space-y-2 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-[var(--text-muted)]">
-                    {t('coachRequests.breakdownCurrent')}
-                  </span>
-                  <span className="font-mono font-semibold tabular-nums">
-                    {formatCurrency(totalAvailable)}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[var(--text-muted)]">
-                    {t('coachRequests.breakdownDeduction')}
-                  </span>
-                  <span className="font-mono font-semibold tabular-nums text-[var(--status-danger)]">
-                    -{formatCurrency(selectedFee)}
-                  </span>
-                </div>
-                <div className="pt-2 border-t border-[var(--border-subtle)] flex justify-between">
-                  <span className="font-semibold text-[var(--text-primary)]">
-                    {t('coachRequests.breakdownAfter')}
-                  </span>
-                  <span className="font-mono font-bold tabular-nums">
-                    {formatCurrency(Math.max(0, totalAvailable - selectedFee))}
-                  </span>
-                </div>
+        <div className="space-y-3 text-sm">
+          <div className="rounded-[var(--radius-md)] border border-[var(--status-success)]/35 bg-[var(--status-success-soft)]/50 p-3.5 flex items-start gap-2.5">
+            <CheckCircle2
+              className="h-4 w-4 text-[var(--status-success)] shrink-0 mt-0.5"
+              aria-hidden="true"
+            />
+            <div className="space-y-1 text-xs">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-semibold text-[var(--text-primary)]">
+                  {t('coachRequests.freeApprovalHeadline')}
+                </span>
+                <Badge tone="success" size="sm">
+                  0 ₺
+                </Badge>
               </div>
+              <p className="text-[var(--text-secondary)] leading-relaxed">
+                {t('coachRequests.freeApprovalSubnote')}
+              </p>
+            </div>
+          </div>
 
-              {insufficientBalance && (
-                <div className="rounded-[var(--radius-sm)] border border-[var(--status-danger)] bg-[var(--status-danger-soft)] p-3 text-xs text-[var(--text-primary)]">
-                  {t('coachRequests.insufficientBalanceNotice')}
-                </div>
-              )}
-            </>
+          {!isOrganizationLink && (
+            <div className="rounded-[var(--radius-md)] border border-[var(--status-warning)]/35 bg-[var(--status-warning-soft)]/40 p-3.5 flex items-start gap-2.5">
+              <Lock
+                className="h-4 w-4 text-[var(--status-warning)] shrink-0 mt-0.5"
+                aria-hidden="true"
+              />
+              <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                {t('coachRequests.subscriptionGateNotice')}
+              </p>
+            </div>
           )}
         </div>
       </Modal>

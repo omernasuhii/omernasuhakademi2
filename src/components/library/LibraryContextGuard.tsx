@@ -24,11 +24,16 @@ import { firestoreService } from '@/lib/services/firestore.service';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { useContextStore } from '@/lib/stores/context.store';
 import { useI18nStore } from '@/lib/stores/i18n.store';
+import { ORG_TYPES } from '@/lib/types/constants';
 import type {
   OrgEnabledModules,
   OrganizationDoc,
 } from '@/lib/types/domains/identity';
 import type { LibrarySeatDoc } from '@/lib/types/domains/library';
+import {
+  createSuperAdminPreviewOrg,
+  isSuperAdminPreviewOrgId,
+} from '@/lib/utils/super-admin-preview';
 
 export interface LibraryGuardContextValue {
   orgId: string;
@@ -62,8 +67,10 @@ export const LibraryContextGuard: React.FC<LibraryContextGuardProps> = ({
   children,
 }) => {
   const { t } = useI18nStore();
-  const { claims, profile } = useAuthStore();
+  const { firebaseUser, claims, profile } = useAuthStore();
   const { activeOrgId } = useContextStore();
+  const isSuperAdmin = Boolean(claims.isSuperAdmin);
+  const actorUid = firebaseUser?.uid ?? profile?.uid ?? 'super_admin';
 
   const [resolvedOrgId, setResolvedOrgId] = useState<string | null>(
     activeOrgId ?? profile?.defaultOrgId ?? null
@@ -114,14 +121,33 @@ export const LibraryContextGuard: React.FC<LibraryContextGuardProps> = ({
       }
 
       if (!orgDoc || !targetOrgId) {
-        setOrganization(null);
-        setResolvedOrgId(null);
+        if (isSuperAdmin) {
+          const previewOrg = createSuperAdminPreviewOrg(
+            ORG_TYPES.LIBRARY,
+            actorUid
+          );
+          setAvailableOrgs([previewOrg]);
+          setResolvedOrgId(previewOrg.id);
+          setOrganization(previewOrg);
+          setActiveDesksCount(0);
+          setOccupiedDesksCount(0);
+        } else {
+          setOrganization(null);
+          setResolvedOrgId(null);
+        }
         setIsLoading(false);
         return;
       }
 
       setResolvedOrgId(orgDoc.id);
       setOrganization(orgDoc);
+
+      if (isSuperAdminPreviewOrgId(orgDoc.id)) {
+        setActiveDesksCount(0);
+        setOccupiedDesksCount(0);
+        setIsLoading(false);
+        return;
+      }
 
       const seatsPage = await firestoreService
         .getPaginated('library_seats', {
@@ -145,15 +171,27 @@ export const LibraryContextGuard: React.FC<LibraryContextGuardProps> = ({
       setActiveDesksCount(activeSeats.length);
       setOccupiedDesksCount(occupiedSeats.length);
     } catch (err) {
-      setErrorMessage(
-        err instanceof Error
-          ? err.message
-          : t('libraryAdmin.guard.errorMessage')
-      );
+      if (isSuperAdmin) {
+        const previewOrg = createSuperAdminPreviewOrg(
+          ORG_TYPES.LIBRARY,
+          actorUid
+        );
+        setAvailableOrgs([previewOrg]);
+        setResolvedOrgId(previewOrg.id);
+        setOrganization(previewOrg);
+        setActiveDesksCount(0);
+        setOccupiedDesksCount(0);
+      } else {
+        setErrorMessage(
+          err instanceof Error
+            ? err.message
+            : t('libraryAdmin.guard.errorMessage')
+        );
+      }
     } finally {
       setIsLoading(false);
     }
-  }, [activeOrgId, profile?.defaultOrgId, resolvedOrgId, t]);
+  }, [activeOrgId, actorUid, isSuperAdmin, profile?.defaultOrgId, resolvedOrgId, t]);
 
   useEffect(() => {
     if (activeOrgId && activeOrgId !== resolvedOrgId) {
@@ -196,7 +234,7 @@ export const LibraryContextGuard: React.FC<LibraryContextGuardProps> = ({
     );
   }
 
-  if (organization.status === 'suspended') {
+  if (organization.status === 'suspended' && !isSuperAdmin) {
     return (
       <LockedState
         decision={{
@@ -210,6 +248,7 @@ export const LibraryContextGuard: React.FC<LibraryContextGuardProps> = ({
   }
 
   if (
+    !isSuperAdmin &&
     requiredModule &&
     organization.enabledModules?.[String(requiredModule)] === false
   ) {

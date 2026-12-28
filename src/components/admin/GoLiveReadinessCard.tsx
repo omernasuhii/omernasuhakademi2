@@ -60,13 +60,6 @@ export function GoLiveReadinessCard() {
     }
   };
 
-  const hasAnyPayment =
-    report ? report.secrets.paytr.configured || report.secrets.iyzico.configured : false;
-  const hasAnyWhatsApp =
-    report
-      ? report.secrets.twilioWhatsApp.configured || report.secrets.metaWhatsApp.configured
-      : false;
-
   const secretItems = report
     ? ([
         {
@@ -80,30 +73,14 @@ export function GoLiveReadinessCard() {
           key: 'paytr',
           label: t('goLiveReadiness.servicePaytr'),
           status: report.secrets.paytr,
-          optionalNotRequired: !report.secrets.paytr.configured && hasAnyPayment,
-          isNativeMail: false,
-        },
-        {
-          key: 'iyzico',
-          label: t('goLiveReadiness.serviceIyzico'),
-          status: report.secrets.iyzico,
-          optionalNotRequired: !report.secrets.iyzico.configured && hasAnyPayment,
+          optionalNotRequired: false,
           isNativeMail: false,
         },
         {
           key: 'twilioWhatsApp',
           label: t('goLiveReadiness.serviceTwilio'),
           status: report.secrets.twilioWhatsApp,
-          optionalNotRequired:
-            !report.secrets.twilioWhatsApp.configured && hasAnyWhatsApp,
-          isNativeMail: false,
-        },
-        {
-          key: 'metaWhatsApp',
-          label: t('goLiveReadiness.serviceMeta'),
-          status: report.secrets.metaWhatsApp,
-          optionalNotRequired:
-            !report.secrets.metaWhatsApp.configured && hasAnyWhatsApp,
+          optionalNotRequired: false,
           isNativeMail: false,
         },
         {

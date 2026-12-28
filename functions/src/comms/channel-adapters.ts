@@ -22,21 +22,21 @@ function isEmulatorRuntime(): boolean {
 }
 
 export interface SendWhatsAppInput {
-  provider: 'twilio' | 'meta_cloud';
+  provider: 'twilio';
   toPhoneRaw: string;
   bodyText: string;
   templateName?: string;
 }
 
 /**
- * WhatsApp adaptörü (Twilio WhatsApp Business API & Meta Cloud API).
+ * WhatsApp adaptörü (Twilio WhatsApp Business API).
  * Emülatörde veya gizli anahtarlar atanmamışsa güvenli `emulator_mock` modunda çalışır.
  */
 export async function sendWhatsAppMessage(
   input: SendWhatsAppInput
 ): Promise<ChannelDeliveryResult> {
   const normalized = normalizeTurkishPhoneE164(input.toPhoneRaw);
-  if (!normalized.valid || !normalized.e164 || !normalized.twilioWhatsApp || !normalized.metaDigits) {
+  if (!normalized.valid || !normalized.e164 || !normalized.twilioWhatsApp) {
     return {
       ok: false,
       status: 'failed',
@@ -45,70 +45,6 @@ export async function sendWhatsAppMessage(
       errorCode: 'INVALID_PHONE',
       errorMessage: normalized.reason ?? 'invalid_turkish_mobile_number',
     };
-  }
-
-  if (input.provider === 'meta_cloud') {
-    const token = getServerSecret('META_WHATSAPP_TOKEN') ?? '';
-    const phoneId = getServerSecret('META_WHATSAPP_PHONE_ID') ?? '';
-
-    if (isEmulatorRuntime() || !token || !phoneId) {
-      return {
-        ok: true,
-        status: 'mock_sent',
-        deliveryMode: 'emulator_mock',
-        providerMessageId: `mock_meta_${randomUUID().slice(0, 12)}`,
-      };
-    }
-
-    try {
-      const endpoint = `https://graph.facebook.com/v20.0/${encodeURIComponent(phoneId)}/messages`;
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          messaging_product: 'whatsapp',
-          to: normalized.metaDigits,
-          type: 'text',
-          text: { preview_url: false, body: input.bodyText.slice(0, 1024) },
-        }),
-        signal: AbortSignal.timeout(10_000),
-      });
-
-      const payload = (await response.json().catch(() => ({}))) as {
-        messages?: Array<{ id?: string }>;
-        error?: { code?: number | string; message?: string };
-      };
-
-      if (!response.ok) {
-        return {
-          ok: false,
-          status: 'failed',
-          deliveryMode: 'live',
-          providerMessageId: null,
-          errorCode: String(payload.error?.code ?? response.status),
-          errorMessage: payload.error?.message ?? `Meta Cloud API HTTP ${response.status}`,
-        };
-      }
-
-      return {
-        ok: true,
-        status: 'sent',
-        deliveryMode: 'live',
-        providerMessageId: payload.messages?.[0]?.id ?? `meta_${randomUUID().slice(0, 12)}`,
-      };
-    } catch (err) {
-      return {
-        ok: false,
-        status: 'failed',
-        deliveryMode: 'live',
-        providerMessageId: null,
-        errorCode: 'META_NETWORK_ERROR',
-        errorMessage: err instanceof Error ? err.message : 'Meta Cloud request failed',
-      };
-    }
   }
 
   // Twilio WhatsApp Business API
@@ -408,9 +344,6 @@ export async function sendFcmPushToUser(
   }
 }
 
-export function getWhatsAppWebhookSecret(provider: 'twilio' | 'meta_cloud'): string {
-  if (provider === 'twilio') {
-    return getServerSecret('TWILIO_AUTH_TOKEN') ?? '';
-  }
-  return getServerSecret('META_WHATSAPP_TOKEN') ?? '';
+export function getWhatsAppWebhookSecret(): string {
+  return getServerSecret('TWILIO_AUTH_TOKEN') ?? '';
 }

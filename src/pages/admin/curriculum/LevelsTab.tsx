@@ -11,19 +11,28 @@ import {
 } from '@/components/ui';
 import { AppError, curriculumService } from '@/lib/services';
 import { useI18nStore } from '@/lib/stores/i18n.store';
-import type { CurriculumLevelDoc } from '@/lib/types/domains/academic';
+import type {
+  CurriculumLevelDoc,
+  CurriculumSubjectDoc,
+} from '@/lib/types/domains/academic';
+import {
+  computeLevelQuestionSummary,
+  resolveMetronomeMetricsForLevel,
+} from '@/lib/utils/exam-blueprint';
 import { resolveExamRulesForLevel } from '@/lib/utils/taxonomy-resolver';
 import { getColorSwatchClass } from './curriculum-ui-helpers';
 import { LevelFormModal } from './LevelFormModal';
 
 export interface LevelsTabProps {
   levels: readonly CurriculumLevelDoc[];
+  subjects: readonly CurriculumSubjectDoc[];
   canManage: boolean;
   onLevelsChanged: () => Promise<void>;
 }
 
 export function LevelsTab({
   levels,
+  subjects,
   canManage,
   onLevelsChanged,
 }: LevelsTabProps) {
@@ -163,10 +172,58 @@ export function LevelsTab({
       ),
     },
     {
+      key: 'subjectBlueprintSummary',
+      label: t('examBlueprint.colMatrixSummary'),
+      render: (row) => {
+        const rules = resolveExamRulesForLevel(row);
+        const summary = computeLevelQuestionSummary(rules.subjectBlueprints);
+        const subjectCount =
+          summary.activeSubjectCount > 0
+            ? summary.activeSubjectCount
+            : Object.keys(rules.subjectQuestionLimits ?? {}).length;
+        const effectiveTotal =
+          summary.effectiveQuestionsPerStudent > 0
+            ? summary.effectiveQuestionsPerStudent
+            : rules.effectiveQuestionsPerStudent ?? rules.totalQuestionCount ?? 0;
+        const trackEntries = Object.entries(
+          Object.keys(summary.trackQuestionTotals).length > 0
+            ? summary.trackQuestionTotals
+            : (rules.trackQuestionTotals ?? {})
+        );
+
+        return (
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge tone="neutral" size="sm">
+                {t('examBlueprint.subjectCountBadge', { count: subjectCount })}
+              </Badge>
+              {effectiveTotal > 0 ? (
+                <Badge tone="accent" size="sm">
+                  {t('examBlueprint.effectiveQuestionBadge', {
+                    count: effectiveTotal,
+                  })}
+                </Badge>
+              ) : (
+                <Badge tone="neutral" size="sm">
+                  {t('examBlueprint.unlimitedQuestionBadge')}
+                </Badge>
+              )}
+            </div>
+            {trackEntries.length > 0 && (
+              <p className="text-[length:var(--text-xs)] text-[var(--text-muted)] tabular-nums">
+                {trackEntries.map(([code, n]) => `${code}: ${n}`).join(' • ')}
+              </p>
+            )}
+          </div>
+        );
+      },
+    },
+    {
       key: 'examRules',
       label: t('taxonomyAdmin.colExamRules'),
       render: (row) => {
         const rules = resolveExamRulesForLevel(row);
+        const metrics = resolveMetronomeMetricsForLevel(rules);
         return (
           <div className="flex flex-wrap gap-1">
             <Badge
@@ -178,10 +235,14 @@ export function LevelsTab({
                 : `${rules.wrongToCorrectDivisor}Y = 1D`}
             </Badge>
             <Badge tone="neutral" size="sm">
-              {rules.defaultDurationMinutes} dk
+              {metrics.durationMinutes} dk
+              {metrics.bufferMinutes > 0 ? ` (-${metrics.bufferMinutes})` : ''}
             </Badge>
-            <Badge tone="neutral" size="sm">
-              {rules.rhythmTickSeconds} sn/soru
+            <Badge
+              tone={metrics.rhythmMode === 'auto' ? 'accent' : 'warning'}
+              size="sm"
+            >
+              {metrics.paceSeconds} sn/soru
             </Badge>
           </div>
         );
@@ -257,6 +318,7 @@ export function LevelsTab({
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         level={editingLevel}
+        subjects={subjects}
         defaultSortOrder={defaultSortOrder}
         onSaved={onLevelsChanged}
       />

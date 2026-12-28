@@ -15,6 +15,13 @@ import type {
   ProviderRole,
 } from '@/lib/types/constants';
 import type { FamilyPermissions } from '@/lib/types/domains/identity';
+import type {
+  ProgramBlockStatus,
+  WeeklyProgramBlock,
+  WeeklyProgramSummary,
+  WeeklyProgramTemplateBlock,
+} from '@/lib/utils/weekly-program-engine';
+import { stripUndefinedDeep } from '@/lib/utils/firestore-safe';
 import { AppError, errorService } from './error.service';
 
 const FUNCTIONS_REGION = 'europe-west1';
@@ -104,6 +111,31 @@ function mapFunctionsError(err: unknown, operation: string): AppError {
       { operation }
     );
   }
+  if (rawMessage.includes('MISSING_STAFF_PERMISSION')) {
+    return new AppError(
+      'MISSING_STAFF_PERMISSION',
+      rawMessage.replace(/^.*MISSING_STAFF_PERMISSION:\s*/, '') ||
+        'Bu işlem için gerekli personel yetkisine sahip değilsiniz.',
+      'warning',
+      { operation }
+    );
+  }
+  if (rawMessage.includes('SUPER_ADMIN_IMMUTABLE')) {
+    return new AppError(
+      'SUPER_ADMIN_IMMUTABLE',
+      'Süper Yönetici rolü kilitlidir ve yetkileri değiştirilemez.',
+      'warning',
+      { operation }
+    );
+  }
+  if (rawMessage.includes('END_USER_ROLE_NOT_IN_MATRIX')) {
+    return new AppError(
+      'END_USER_ROLE_NOT_IN_MATRIX',
+      'Son kullanıcı rolleri personel izin matrisinde yer almaz.',
+      'warning',
+      { operation }
+    );
+  }
   if (rawMessage.includes('STUDENT_NOT_FOUND')) {
     return new AppError(
       'STUDENT_NOT_FOUND',
@@ -140,6 +172,42 @@ function mapFunctionsError(err: unknown, operation: string): AppError {
     return new AppError(
       'NO_ACTIVE_COACH',
       'Öğrencinin şu anda iletişim kurulabilecek aktif bir eğitim koçu bulunmuyor.',
+      'warning',
+      { operation }
+    );
+  }
+  if (rawMessage.includes('CHANGE_WINDOW_EXPIRED')) {
+    return new AppError(
+      'CHANGE_WINDOW_EXPIRED',
+      rawMessage.replace(/^.*CHANGE_WINDOW_EXPIRED:\s*/, '') ||
+        'Randevuya izin verilen süreden az kaldığı için değişiklik veya iptal yapılamaz.',
+      'warning',
+      { operation }
+    );
+  }
+  if (rawMessage.includes('PROVIDER_SLOT_CONFLICT')) {
+    return new AppError(
+      'PROVIDER_SLOT_CONFLICT',
+      rawMessage.replace(/^.*PROVIDER_SLOT_CONFLICT:\s*/, '') ||
+        'Seçilen saat diliminde eğitmenin başka bir görüşmesi veya kapalı saati bulunuyor.',
+      'warning',
+      { operation }
+    );
+  }
+  if (rawMessage.includes('STUDENT_SLOT_CONFLICT')) {
+    return new AppError(
+      'STUDENT_SLOT_CONFLICT',
+      rawMessage.replace(/^.*STUDENT_SLOT_CONFLICT:\s*/, '') ||
+        'Bu saat aralığında zaten başka bir randevunuz bulunuyor.',
+      'warning',
+      { operation }
+    );
+  }
+  if (rawMessage.includes('SUBSCRIPTION_REQUIRED_FOR_COACHING')) {
+    return new AppError(
+      'SUBSCRIPTION_REQUIRED_FOR_COACHING',
+      rawMessage.replace(/^.*SUBSCRIPTION_REQUIRED_FOR_COACHING:\s*/, '') ||
+        'Koçluk görüşmesi planlayabilmek için aktif aboneliğiniz bulunmalıdır.',
       'warning',
       { operation }
     );
@@ -521,6 +589,51 @@ function mapFunctionsError(err: unknown, operation: string): AppError {
       'COACH_CODE_TAKEN',
       rawMessage.replace(/^.*COACH_CODE_TAKEN:\s*/, '') ||
         'Bu koç/davet kodu başka bir eğitimci tarafından kullanılıyor.',
+      'warning',
+      { operation }
+    );
+  }
+  if (rawMessage.includes('COACH_SYSTEM_BALANCE_INSUFFICIENT')) {
+    return new AppError(
+      'COACH_SYSTEM_BALANCE_INSUFFICIENT',
+      rawMessage.replace(/^.*COACH_SYSTEM_BALANCE_INSUFFICIENT:\s*/, '') ||
+        'Koçunuzun sistem bakiyesi yetersiz olduğu için aktivasyon tamamlanamadı. Koçunuza acil bildirim iletildi.',
+      'warning',
+      { operation }
+    );
+  }
+  if (rawMessage.includes('INSUFFICIENT_STUDENT_BALANCE')) {
+    return new AppError(
+      'INSUFFICIENT_STUDENT_BALANCE',
+      rawMessage.replace(/^.*INSUFFICIENT_STUDENT_BALANCE:\s*/, '') ||
+        'Öğrenci TL cüzdan bakiyeniz bu paket için yetersiz. Koçunuzla iletişime geçerek cüzdanınıza bakiye tanımlatabilirsiniz.',
+      'warning',
+      { operation }
+    );
+  }
+  if (rawMessage.includes('NO_COACH_ASSIGNED')) {
+    return new AppError(
+      'NO_COACH_ASSIGNED',
+      rawMessage.replace(/^.*NO_COACH_ASSIGNED:\s*/, '') ||
+        'Bu işlem için önce bir eğitim koçuna bağlı olmalısınız.',
+      'warning',
+      { operation }
+    );
+  }
+  if (rawMessage.includes('TRIAL_ALREADY_USED')) {
+    return new AppError(
+      'TRIAL_ALREADY_USED',
+      rawMessage.replace(/^.*TRIAL_ALREADY_USED:\s*/, '') ||
+        '7 günlük ücretsiz deneme hakkınızı daha önce kullandınız.',
+      'warning',
+      { operation }
+    );
+  }
+  if (rawMessage.includes('SUBSCRIPTION_ALREADY_ACTIVE')) {
+    return new AppError(
+      'SUBSCRIPTION_ALREADY_ACTIVE',
+      rawMessage.replace(/^.*SUBSCRIPTION_ALREADY_ACTIVE:\s*/, '') ||
+        'Zaten aktif bir aboneliğiniz bulunuyor.',
       'warning',
       { operation }
     );
@@ -2098,7 +2211,7 @@ export type PaymentCheckoutType =
   | 'platform_online_course'
   | 'platform_event';
 
-export type PaymentGatewayProvider = 'paytr' | 'iyzico' | 'emulator_mock';
+export type PaymentGatewayProvider = 'paytr' | 'emulator_mock';
 
 export interface ValidateCouponCodeInput {
   code: string;
@@ -2525,9 +2638,7 @@ export interface GoLiveReadinessReport {
   secrets: {
     gemini: GoLiveSecretServiceStatus;
     paytr: GoLiveSecretServiceStatus;
-    iyzico: GoLiveSecretServiceStatus;
     twilioWhatsApp: GoLiveSecretServiceStatus;
-    metaWhatsApp: GoLiveSecretServiceStatus;
     firebaseNativeMail: GoLiveNativeMailStatus;
   };
   coreData: {
@@ -2672,9 +2783,17 @@ export interface ResolveAndConnectByCodeInput {
 
 export interface ResolveAndConnectByCodeResult {
   connected: boolean;
-  targetType: 'focus' | 'coach' | 'tutor' | 'organization' | 'class' | 'none';
+  targetType:
+    | 'focus'
+    | 'coach'
+    | 'tutor'
+    | 'organization'
+    | 'class'
+    | 'external_org_coaching'
+    | 'none';
   targetId: string | null;
   targetName: string | null;
+  awaitingCoachAssignment?: boolean;
 }
 
 export interface CompleteStudentStep3OnboardingResult {
@@ -2685,6 +2804,32 @@ export interface CompleteStudentStep3OnboardingResult {
 
 export interface DisconnectIndependentCoachResult {
   disconnected: boolean;
+}
+
+export interface DisconnectStudentCoachingOrOrgInput {
+  target: 'coaching' | 'course_org';
+  reason?: string | null;
+}
+
+export interface DisconnectStudentCoachingOrOrgResult {
+  disconnected: boolean;
+  target: 'coaching' | 'course_org';
+}
+
+export interface GenerateOrUpdateOrgExternalCoachingCodeInput {
+  orgId: string;
+  regenerateCode?: boolean;
+  allowExternalCoachingSales?: boolean;
+  externalCoachingDefaultCoachId?: string | null;
+  blockExternalCoachingCodes?: boolean;
+}
+
+export interface GenerateOrUpdateOrgExternalCoachingCodeResult {
+  orgId: string;
+  externalCoachingCode: string | null;
+  allowExternalCoachingSales: boolean;
+  externalCoachingDefaultCoachId: string | null;
+  blockExternalCoachingCodes: boolean;
 }
 
 export interface RegisterEducatorApplicationInput {
@@ -2860,6 +3005,34 @@ export async function callResolveAndConnectByCode(
   });
 }
 
+export async function callDisconnectStudentCoachingOrOrg(
+  input: DisconnectStudentCoachingOrOrgInput
+): Promise<DisconnectStudentCoachingOrOrgResult> {
+  return invokeWithFallback<
+    DisconnectStudentCoachingOrOrgInput,
+    DisconnectStudentCoachingOrOrgResult
+  >('disconnectStudentCoachingOrOrg', input, async (req) => {
+    const { fallbackDisconnectStudentCoachingOrOrg } = await import(
+      './fallback-auth-registration.service'
+    );
+    return fallbackDisconnectStudentCoachingOrOrg(req);
+  });
+}
+
+export async function callGenerateOrUpdateOrgExternalCoachingCode(
+  input: GenerateOrUpdateOrgExternalCoachingCodeInput
+): Promise<GenerateOrUpdateOrgExternalCoachingCodeResult> {
+  return invokeWithFallback<
+    GenerateOrUpdateOrgExternalCoachingCodeInput,
+    GenerateOrUpdateOrgExternalCoachingCodeResult
+  >('generateOrUpdateOrgExternalCoachingCode', input, async (req) => {
+    const { fallbackGenerateOrUpdateOrgExternalCoachingCode } = await import(
+      './fallback-auth-registration.service'
+    );
+    return fallbackGenerateOrUpdateOrgExternalCoachingCode(req);
+  });
+}
+
 export async function callDisconnectIndependentCoach(): Promise<DisconnectIndependentCoachResult> {
   return invokeWithFallback<Record<string, never>, DisconnectIndependentCoachResult>(
     'disconnectIndependentCoach',
@@ -2915,4 +3088,1529 @@ export async function callUpdateCoachCustomCode(
   });
 }
 
+// ============================================================================
+// Faz 6.9 — B2B2C Çift Katmanlı Cüzdan & Dinamik Abonelik Motoru
+// ============================================================================
 
+export interface AdminDepositCoachSystemBalanceInput {
+  coachId: string;
+  amount: number;
+  bucket?: 'cash' | 'bonus';
+  note?: string;
+}
+
+export interface AdminDepositCoachSystemBalanceResult {
+  coachId: string;
+  newSystemBalance: number;
+  cashBalance: number;
+  bonusBalance: number;
+  transactionId: string;
+  referralReward?: { rewarded: boolean; referrerUserId?: string; bonusAmount?: number };
+}
+
+export interface AdminUpdateCoachPricingOverridesInput {
+  coachId: string;
+  specialDeductionRate: number | null;
+  specialMinDeductionBronze: number | null;
+  specialMinDeductionSilver: number | null;
+  specialMinDeductionGold: number | null;
+}
+
+export interface CoachDepositStudentWalletInput {
+  studentId: string;
+  amount: number;
+  note?: string;
+}
+
+export interface AutoRenewalOutcomeResult {
+  status: 'exempt' | 'still_active' | 'renewed' | 'expired';
+  reason?: string;
+  packageId?: string;
+  finalStudentPrice?: number;
+  totalCoachDeduction?: number;
+  subscriptionEndDateIso?: string;
+}
+
+export interface CoachDepositStudentWalletResult {
+  studentId: string;
+  transactionId: string;
+  newStudentBalance: number;
+  autoRenewalResult: AutoRenewalOutcomeResult;
+}
+
+export interface CoachUpsertPackageOrDiscountInput {
+  action:
+    | 'update_template_price'
+    | 'upsert_custom_package'
+    | 'delete_custom_package'
+    | 'set_student_discount';
+  templateKey?: 'bronze' | 'silver' | 'gold';
+  listPrice?: number;
+  packageId?: string;
+  packageData?: Record<string, unknown>;
+  studentId?: string;
+  discountPercent?: number;
+}
+
+export interface StartStudentFreeTrialResult {
+  packageId: string;
+  packageName: string;
+  subscriptionEndDateIso: string;
+  entitlementSnapshot: Record<string, unknown>;
+}
+
+export interface PurchaseOrUpgradeStudentSubscriptionInput {
+  packageId: string;
+  couponCode?: string | null;
+}
+
+export interface PurchaseOrUpgradeStudentSubscriptionResult {
+  packageId: string;
+  packageName: string;
+  newStudentBalance: number;
+  subscriptionEndDateIso: string;
+  transactionId: string;
+  action: 'started' | 'upgraded';
+  pricing: {
+    coachOriginalPrice: number;
+    studentSpecialDiscountPercent: number;
+    studentSpecialDiscountAmount: number;
+    studentPriceBeforeCoupon: number;
+    couponDiscountAmount: number;
+    finalStudentPrice: number;
+    totalCoachDeduction: number;
+  };
+}
+
+export interface SubscriptionRemindersSummaryResult {
+  dateKey: string;
+  scannedStudents: number;
+  coachAlertsSent: number;
+  parentWhatsAppSent: number;
+  studentInAppSent: number;
+  skippedDisabled: boolean;
+}
+
+export async function callAdminDepositCoachSystemBalance(
+  input: AdminDepositCoachSystemBalanceInput
+): Promise<AdminDepositCoachSystemBalanceResult> {
+  return invokeWithFallback<
+    AdminDepositCoachSystemBalanceInput,
+    AdminDepositCoachSystemBalanceResult
+  >('adminDepositCoachSystemBalance', input, async (req) => {
+    const { fallbackAdminDepositCoachSystemBalance } = await import(
+      './fallback-dual-wallet.service'
+    );
+    return fallbackAdminDepositCoachSystemBalance(req);
+  });
+}
+
+export async function callAdminUpdateCoachPricingOverrides(
+  input: AdminUpdateCoachPricingOverridesInput
+): Promise<AdminUpdateCoachPricingOverridesInput> {
+  return invokeWithFallback<
+    AdminUpdateCoachPricingOverridesInput,
+    AdminUpdateCoachPricingOverridesInput
+  >('adminUpdateCoachPricingOverrides', input, async (req) => {
+    const { fallbackAdminUpdateCoachPricingOverrides } = await import(
+      './fallback-dual-wallet.service'
+    );
+    return fallbackAdminUpdateCoachPricingOverrides(req);
+  });
+}
+
+export async function callCoachDepositStudentWallet(
+  input: CoachDepositStudentWalletInput
+): Promise<CoachDepositStudentWalletResult> {
+  return invokeWithFallback<
+    CoachDepositStudentWalletInput,
+    CoachDepositStudentWalletResult
+  >('coachDepositStudentWallet', input, async (req) => {
+    const { fallbackCoachDepositStudentWallet } = await import(
+      './fallback-dual-wallet.service'
+    );
+    return fallbackCoachDepositStudentWallet(req);
+  });
+}
+
+export async function callCoachUpsertPackageOrDiscount(
+  input: CoachUpsertPackageOrDiscountInput
+): Promise<Record<string, unknown>> {
+  return invokeWithFallback<CoachUpsertPackageOrDiscountInput, Record<string, unknown>>(
+    'coachUpsertPackageOrDiscount',
+    input,
+    async (req) => {
+      const { fallbackCoachUpsertPackageOrDiscount } = await import(
+        './fallback-dual-wallet.service'
+      );
+      return fallbackCoachUpsertPackageOrDiscount(req);
+    }
+  );
+}
+
+export async function callStartStudentFreeTrial(
+  input: { packageId?: string } = {}
+): Promise<StartStudentFreeTrialResult> {
+  return invokeWithFallback<{ packageId?: string }, StartStudentFreeTrialResult>(
+    'startStudentFreeTrial',
+    input,
+    async (req) => {
+      const { fallbackStartStudentFreeTrial } = await import(
+        './fallback-dual-wallet.service'
+      );
+      return fallbackStartStudentFreeTrial(req);
+    }
+  );
+}
+
+export async function callPurchaseOrUpgradeStudentSubscription(
+  input: PurchaseOrUpgradeStudentSubscriptionInput
+): Promise<PurchaseOrUpgradeStudentSubscriptionResult> {
+  return invokeWithFallback<
+    PurchaseOrUpgradeStudentSubscriptionInput,
+    PurchaseOrUpgradeStudentSubscriptionResult
+  >('purchaseOrUpgradeStudentSubscription', input, async (req) => {
+    const { fallbackPurchaseOrUpgradeStudentSubscription } = await import(
+      './fallback-dual-wallet.service'
+    );
+    return fallbackPurchaseOrUpgradeStudentSubscription(req);
+  });
+}
+
+export async function callCheckAndRenewStudentSubscription(
+  input: { studentId?: string } = {}
+): Promise<AutoRenewalOutcomeResult> {
+  return invokeWithFallback<{ studentId?: string }, AutoRenewalOutcomeResult>(
+    'checkAndRenewStudentSubscription',
+    input,
+    async (req) => {
+      const { fallbackCheckAndRenewStudentSubscription } = await import(
+        './fallback-dual-wallet.service'
+      );
+      return fallbackCheckAndRenewStudentSubscription(req);
+    }
+  );
+}
+
+export async function callToggleStudentAutoRenew(input: {
+  autoRenew: boolean;
+}): Promise<{ autoRenew: boolean }> {
+  return invokeWithFallback<{ autoRenew: boolean }, { autoRenew: boolean }>(
+    'toggleStudentAutoRenew',
+    input,
+    async (req) => {
+      const { fallbackToggleStudentAutoRenew } = await import(
+        './fallback-dual-wallet.service'
+      );
+      return fallbackToggleStudentAutoRenew(req);
+    }
+  );
+}
+
+export async function callRunSubscriptionRemindersNow(): Promise<SubscriptionRemindersSummaryResult> {
+  return invokeWithFallback<Record<string, never>, SubscriptionRemindersSummaryResult>(
+    'runSubscriptionRemindersNow',
+    {},
+    async () => {
+      const { fallbackRunSubscriptionRemindersNow } = await import(
+        './fallback-dual-wallet.service'
+      );
+      return fallbackRunSubscriptionRemindersNow();
+    }
+  );
+}
+
+export interface SyncStudentOverviewStateResult {
+  streakInfo: {
+    count: number;
+    currentStreak: number;
+    longestStreak: number;
+    freezeRights: number;
+    freezeCount: number;
+    lastActivityDate: string | null;
+    lastStreakCalculatedDate: string;
+    frozenDates: string[];
+    secretStreak: {
+      isActive: boolean;
+      weeklyExamCount: number;
+      weeklyAiQuestionCount: number;
+      weekStartIso: string;
+    };
+  };
+  secretStreak: {
+    isActive: boolean;
+    weeklyExamCount: number;
+    weeklyAiQuestionCount: number;
+    weekStartIso: string;
+  };
+  pendingExamWarningsCount: number;
+  overdueExamPenaltyCount: number;
+  xpTotal: number;
+  generatedRemindersCount: number;
+}
+
+export async function callSyncStudentOverviewState(): Promise<SyncStudentOverviewStateResult> {
+  return invokeWithFallback<Record<string, never>, SyncStudentOverviewStateResult>(
+    'syncStudentOverviewState',
+    {},
+    async () => {
+      const { computeReadOnlyStudentOverviewSyncFallback } = await import(
+        './student-overview.service'
+      );
+      return computeReadOnlyStudentOverviewSyncFallback();
+    }
+  );
+}
+
+// ============================================================================
+// Faz 6.11 — Dinamik Çok-Eğitmenli Öğrenci Randevu Yönetimi (Zero-Trust)
+// ============================================================================
+
+export type StudentAppointmentProviderRole = 'coach' | 'private_tutor';
+export type StudentAppointmentDeliveryMode = 'online' | 'in_person';
+
+export interface SyncStudentPastAppointmentsResult {
+  updatedCount: number;
+}
+
+export interface GetDynamicProviderSlotsInput {
+  providerId: string;
+  providerRole: StudentAppointmentProviderRole;
+  serviceId?: string | null;
+  isoDate: string;
+  excludeAppointmentId?: string | null;
+}
+
+export interface DynamicProviderSlotItem {
+  startTime: string;
+  endTime: string;
+  startsAtMs: number;
+  endsAtMs: number;
+  available: boolean;
+  unavailableReason?: 'past' | 'blocked_date' | 'provider_busy' | 'student_busy';
+}
+
+export interface GetDynamicProviderSlotsResult {
+  isoDate: string;
+  schedulingMode: 'slotted' | 'flexible';
+  changeWindowHours: number;
+  isBlockedDate: boolean;
+  slots: DynamicProviderSlotItem[];
+  providerBusyRanges: Array<{ startTime: string; endTime: string }>;
+  studentBusyRanges: Array<{ startTime: string; endTime: string }>;
+  serviceSummary: {
+    serviceId: string;
+    title: string;
+    durationMinutes: number;
+    bufferMinutes: number;
+    deliveryMode: 'online' | 'in_person' | 'hybrid';
+    isOnlineAvailable: boolean;
+    maxParticipants: number;
+    requiresApproval: boolean;
+    roomId: string | null;
+    roomName: string | null;
+    subjectName: string | null;
+  };
+}
+
+export interface BookStudentAppointmentInput {
+  providerId: string;
+  providerRole: StudentAppointmentProviderRole;
+  serviceId?: string | null;
+  startsAtMs: number;
+  deliveryMode: StudentAppointmentDeliveryMode;
+  studentNote?: string | null;
+}
+
+export interface BookStudentAppointmentResult {
+  appointmentId: string;
+  status: 'pending' | 'confirmed';
+  appointmentDate: string;
+  startTime: string;
+  endTime: string;
+  startsAtMs: number;
+  endsAtMs: number;
+}
+
+export interface RescheduleStudentAppointmentInput {
+  appointmentId: string;
+  newStartsAtMs: number;
+  deliveryMode?: StudentAppointmentDeliveryMode;
+  studentNote?: string | null;
+}
+
+export interface CancelStudentAppointmentInput {
+  appointmentId: string;
+  reason?: string | null;
+}
+
+export interface CancelStudentAppointmentResult {
+  appointmentId: string;
+  status: 'cancelled';
+}
+
+export async function callSyncStudentPastAppointments(): Promise<SyncStudentPastAppointmentsResult> {
+  return invokeWithFallback<
+    Record<string, never>,
+    SyncStudentPastAppointmentsResult
+  >('syncStudentPastAppointments', {}, async () => ({ updatedCount: 0 }));
+}
+
+export async function callGetDynamicProviderSlotsForStudent(
+  input: GetDynamicProviderSlotsInput
+): Promise<GetDynamicProviderSlotsResult> {
+  return invokeWithFallback<
+    GetDynamicProviderSlotsInput,
+    GetDynamicProviderSlotsResult
+  >('getDynamicProviderSlotsForStudent', input, async (req) => {
+    const { computeReadOnlyDynamicProviderSlotsFallback } = await import(
+      './student-appointments.service'
+    );
+    return computeReadOnlyDynamicProviderSlotsFallback(req);
+  });
+}
+
+export async function callBookStudentAppointment(
+  input: BookStudentAppointmentInput
+): Promise<BookStudentAppointmentResult> {
+  return invokeCallable<
+    BookStudentAppointmentInput,
+    BookStudentAppointmentResult
+  >('bookStudentAppointment', input);
+}
+
+export async function callRescheduleStudentAppointment(
+  input: RescheduleStudentAppointmentInput
+): Promise<BookStudentAppointmentResult> {
+  return invokeCallable<
+    RescheduleStudentAppointmentInput,
+    BookStudentAppointmentResult
+  >('rescheduleStudentAppointment', input);
+}
+
+export async function callCancelStudentAppointment(
+  input: CancelStudentAppointmentInput
+): Promise<CancelStudentAppointmentResult> {
+  return invokeCallable<
+    CancelStudentAppointmentInput,
+    CancelStudentAppointmentResult
+  >('cancelStudentAppointment', input);
+}
+
+// ============================================================================
+// FAZ 6.14 — EYLEM BAZLI PERSONEL RBAC & GLOBAL MODÜL AÇ / KAPA
+// ============================================================================
+
+export interface UpdateStaffRolePermissionsInput {
+  roleId: string;
+  permissions: string[];
+  label?: string;
+  description?: string | null;
+  isActive?: boolean;
+}
+
+export interface UpdateStaffRolePermissionsResult {
+  roleId: string;
+  permissions: string[];
+  version: number;
+  isActive: boolean;
+}
+
+export interface UpdateGlobalModuleFlagsInput {
+  flags: Record<
+    string,
+    {
+      enabled: boolean;
+      maintenanceMessage?: string | null;
+    }
+  >;
+}
+
+export interface UpdateGlobalModuleFlagsResult {
+  flags: Record<
+    string,
+    {
+      enabled: boolean;
+      maintenanceMessage: string | null;
+    }
+  >;
+  updatedAtIso: string;
+}
+
+export async function callUpdateStaffRolePermissions(
+  input: UpdateStaffRolePermissionsInput
+): Promise<UpdateStaffRolePermissionsResult> {
+  return invokeWithFallback<
+    UpdateStaffRolePermissionsInput,
+    UpdateStaffRolePermissionsResult
+  >('updateStaffRolePermissions', input, async (req) => {
+    const { fallbackUpdateStaffRolePermissions } = await import(
+      './fallback-admin-ops.service'
+    );
+    return fallbackUpdateStaffRolePermissions(req);
+  });
+}
+
+export async function callUpdateGlobalModuleFlags(
+  input: UpdateGlobalModuleFlagsInput
+): Promise<UpdateGlobalModuleFlagsResult> {
+  return invokeWithFallback<
+    UpdateGlobalModuleFlagsInput,
+    UpdateGlobalModuleFlagsResult
+  >('updateGlobalModuleFlags', input, async (req) => {
+    const { fallbackUpdateGlobalModuleFlags } = await import(
+      './fallback-admin-ops.service'
+    );
+    return fallbackUpdateGlobalModuleFlags(req);
+  });
+}
+
+// ============================================================================
+// ADIM 1.4 — MERKEZİ SİSTEM HATA GÜNLÜĞÜ (system_error_logs) CALLABLE KÖPRÜLERİ
+// ============================================================================
+
+export type SystemErrorSource =
+  | 'client_boundary'
+  | 'client_async'
+  | 'client_window'
+  | 'server';
+
+export type SystemErrorSeverity = 'info' | 'warning' | 'error' | 'critical';
+
+export type SystemErrorStatus =
+  | 'open'
+  | 'investigating'
+  | 'resolved'
+  | 'archived';
+
+export interface SystemErrorLogDto {
+  id: string;
+  fingerprint: string;
+  source: SystemErrorSource;
+  severity: SystemErrorSeverity;
+  status: SystemErrorStatus;
+  route: string;
+  message: string;
+  stack: string | null;
+  componentStack: string | null;
+  metadata: Record<string, unknown> | null;
+  userUid: string | null;
+  userRoleId: string | null;
+  userAgent: string | null;
+  appVersion: string | null;
+  occurrenceCount: number;
+  firstOccurredAtIso: string | null;
+  lastOccurredAtIso: string | null;
+  resolutionNote: string | null;
+  resolvedByUid: string | null;
+  resolvedAtIso: string | null;
+  isDeleted: boolean;
+  createdAtIso: string | null;
+  updatedAtIso: string | null;
+}
+
+export interface LogSystemErrorInput {
+  source: SystemErrorSource;
+  severity?: SystemErrorSeverity;
+  route?: string;
+  message: string;
+  stack?: string | null;
+  componentStack?: string | null;
+  userAgent?: string | null;
+  appVersion?: string | null;
+  metadata?: Record<string, unknown> | null;
+}
+
+export interface LogSystemErrorResult {
+  logged: boolean;
+  deduplicated: boolean;
+  logId: string;
+}
+
+export interface ListSystemErrorLogsInput {
+  status?: SystemErrorStatus | 'all';
+  severity?: SystemErrorSeverity | 'all';
+  source?: SystemErrorSource | 'all';
+  searchQuery?: string;
+  includeArchived?: boolean;
+  limit?: number;
+}
+
+export interface ListSystemErrorLogsCounts {
+  open: number;
+  investigating: number;
+  resolved: number;
+  archived: number;
+  criticalOpen: number;
+}
+
+export interface ListSystemErrorLogsResult {
+  items: SystemErrorLogDto[];
+  totalMatched: number;
+  counts: ListSystemErrorLogsCounts;
+}
+
+export interface UpdateSystemErrorLogStatusInput {
+  logId: string;
+  status: SystemErrorStatus;
+  resolutionNote?: string | null;
+}
+
+export interface UpdateSystemErrorLogStatusResult {
+  updated: boolean;
+  logId: string;
+  status: SystemErrorStatus;
+  isDeleted: boolean;
+}
+
+export async function callLogSystemError(
+  input: LogSystemErrorInput
+): Promise<LogSystemErrorResult> {
+  const sanitized = stripUndefinedDeep(input);
+  try {
+    const fn = httpsCallable<LogSystemErrorInput, LogSystemErrorResult>(
+      getFunctionsClient(),
+      'logSystemError'
+    );
+    const result = await fn(sanitized);
+    return result.data;
+  } catch (err) {
+    throw mapFunctionsError(err, 'logSystemError');
+  }
+}
+
+export async function callListSystemErrorLogs(
+  input?: ListSystemErrorLogsInput
+): Promise<ListSystemErrorLogsResult> {
+  const sanitized = stripUndefinedDeep(input ?? {});
+  return invokeCallable<ListSystemErrorLogsInput, ListSystemErrorLogsResult>(
+    'listSystemErrorLogs',
+    sanitized
+  );
+}
+
+export async function callUpdateSystemErrorLogStatus(
+  input: UpdateSystemErrorLogStatusInput
+): Promise<UpdateSystemErrorLogStatusResult> {
+  const sanitized = stripUndefinedDeep(input);
+  return invokeCallable<
+    UpdateSystemErrorLogStatusInput,
+    UpdateSystemErrorLogStatusResult
+  >('updateSystemErrorLogStatus', sanitized);
+}
+
+export async function reportClientErrorSafely(
+  input: LogSystemErrorInput
+): Promise<LogSystemErrorResult | null> {
+  try {
+    return await callLogSystemError(input);
+  } catch {
+    return null;
+  }
+}
+
+export type PushDevicePlatform = 'web' | 'android' | 'ios';
+
+export interface UserDeviceSummaryDto {
+  deviceId: string;
+  platform: PushDevicePlatform;
+  deviceLabel: string | null;
+  lastSeenAtIso: string | null;
+}
+
+export interface SaveUserFcmTokenInput {
+  token: string;
+  platform?: PushDevicePlatform;
+  deviceLabel?: string | null;
+  userAgent?: string | null;
+}
+
+export interface SaveUserFcmTokenResult {
+  saved: boolean;
+  deviceId: string;
+  platform: PushDevicePlatform;
+  reassignedFromAnotherUser: boolean;
+}
+
+export interface DeactivateUserFcmTokenInput {
+  token?: string;
+  deviceId?: string;
+  deactivateAllForCurrentUser?: boolean;
+}
+
+export interface DeactivateUserFcmTokenResult {
+  deactivated: boolean;
+  count: number;
+}
+
+export interface GetPushChannelStatusResult {
+  ready: boolean;
+  activeDeviceCount: number;
+  devices: UserDeviceSummaryDto[];
+}
+
+export interface MarkNotificationsReadInput {
+  notificationIds?: string[];
+  markAll?: boolean;
+}
+
+export interface MarkNotificationsReadResult {
+  updatedCount: number;
+  hasMore: boolean;
+}
+
+export async function callSaveUserFcmToken(
+  input: SaveUserFcmTokenInput
+): Promise<SaveUserFcmTokenResult> {
+  const sanitized = stripUndefinedDeep(input);
+  return invokeCallable<SaveUserFcmTokenInput, SaveUserFcmTokenResult>(
+    'saveUserFcmToken',
+    sanitized
+  );
+}
+
+export async function callDeactivateUserFcmToken(
+  input: DeactivateUserFcmTokenInput
+): Promise<DeactivateUserFcmTokenResult> {
+  const sanitized = stripUndefinedDeep(input);
+  return invokeCallable<DeactivateUserFcmTokenInput, DeactivateUserFcmTokenResult>(
+    'deactivateUserFcmToken',
+    sanitized
+  );
+}
+
+export async function callGetPushChannelStatus(): Promise<GetPushChannelStatusResult> {
+  return invokeCallable<Record<string, never>, GetPushChannelStatusResult>(
+    'getPushChannelStatus',
+    {}
+  );
+}
+
+export async function callMarkNotificationsRead(
+  input: MarkNotificationsReadInput
+): Promise<MarkNotificationsReadResult> {
+  const sanitized = stripUndefinedDeep(input);
+  return invokeCallable<MarkNotificationsReadInput, MarkNotificationsReadResult>(
+    'markNotificationsRead',
+    sanitized
+  );
+}
+
+export type DelayedNotificationCategory =
+  | 'system'
+  | 'program'
+  | 'exam'
+  | 'appointment'
+  | 'payment'
+  | 'chat'
+  | 'announcement'
+  | 'reminder';
+
+export interface ScheduleDelayedNotificationInput {
+  targetUserId: string;
+  title: string;
+  body: string;
+  scheduledForMs: number;
+  category?: DelayedNotificationCategory;
+  actionUrl?: string | null;
+  urgent?: boolean;
+  dedupKey?: string | null;
+  metadata?: Record<string, unknown> | null;
+}
+
+export interface ScheduleDelayedNotificationResult {
+  scheduled: boolean;
+  deduplicated: boolean;
+  logId: string;
+  scheduledForMs: number;
+}
+
+export interface CancelScheduledNotificationInput {
+  logId: string;
+  reason?: string | null;
+}
+
+export interface CancelScheduledNotificationResult {
+  cancelled: boolean;
+  logId: string;
+}
+
+export async function callScheduleDelayedNotification(
+  input: ScheduleDelayedNotificationInput
+): Promise<ScheduleDelayedNotificationResult> {
+  const sanitized = stripUndefinedDeep(input);
+  return invokeCallable<
+    ScheduleDelayedNotificationInput,
+    ScheduleDelayedNotificationResult
+  >('scheduleDelayedNotification', sanitized);
+}
+
+export async function callCancelScheduledNotification(
+  input: CancelScheduledNotificationInput
+): Promise<CancelScheduledNotificationResult> {
+  const sanitized = stripUndefinedDeep(input);
+  return invokeCallable<
+    CancelScheduledNotificationInput,
+    CancelScheduledNotificationResult
+  >('cancelScheduledNotification', sanitized);
+}
+
+export type ChatContactContextRole =
+  | 'coach'
+  | 'private_tutor'
+  | 'student'
+  | 'parent'
+  | 'org_admin'
+  | 'support';
+
+export type DirectConversationContextType =
+  | 'student_coach'
+  | 'student_tutor'
+  | 'parent_coach'
+  | 'parent_tutor'
+  | 'org_coordination'
+  | 'support';
+
+export interface ChatParticipantMetaDto {
+  uid: string;
+  displayName: string;
+  roleId: string;
+  avatarUrl: string | null;
+  contextRole: ChatContactContextRole;
+}
+
+export interface AuthorizedChatContactDto {
+  uid: string;
+  displayName: string;
+  roleId: string;
+  avatarUrl: string | null;
+  contextRole: ChatContactContextRole;
+  relationLabel: string;
+  orgId: string | null;
+  orgName: string | null;
+}
+
+export interface DirectConversationDto {
+  id: string;
+  participantIds: string[];
+  participantMeta: Record<string, ChatParticipantMetaDto>;
+  contextType: DirectConversationContextType;
+  orgId: string | null;
+  lastMessageText: string | null;
+  lastMessageAtIso: string | null;
+  lastSenderUid: string | null;
+  unreadCounts: Record<string, number>;
+  createdAtIso: string | null;
+  updatedAtIso: string | null;
+}
+
+export interface ListAuthorizedChatContactsResult {
+  contacts: AuthorizedChatContactDto[];
+}
+
+export interface GetOrCreateDirectConversationInput {
+  peerUid: string;
+  preferredContextRole?: ChatContactContextRole;
+}
+
+export interface GetOrCreateDirectConversationResult {
+  created: boolean;
+  conversation: DirectConversationDto;
+}
+
+export interface SendDirectChatMessageInput {
+  conversationId: string;
+  text: string;
+}
+
+export interface SendDirectChatMessageResult {
+  sent: boolean;
+  conversationId: string;
+  messageId: string;
+  createdAtMs: number;
+  notifiedPeer: boolean;
+}
+
+export interface MarkConversationReadInput {
+  conversationId: string;
+}
+
+export interface MarkConversationReadResult {
+  updated: boolean;
+  conversationId: string;
+}
+
+export async function callListAuthorizedChatContacts(): Promise<ListAuthorizedChatContactsResult> {
+  return invokeCallable<Record<string, never>, ListAuthorizedChatContactsResult>(
+    'listAuthorizedChatContacts',
+    {}
+  );
+}
+
+export async function callGetOrCreateDirectConversation(
+  input: GetOrCreateDirectConversationInput
+): Promise<GetOrCreateDirectConversationResult> {
+  const sanitized = stripUndefinedDeep(input);
+  return invokeCallable<
+    GetOrCreateDirectConversationInput,
+    GetOrCreateDirectConversationResult
+  >('getOrCreateDirectConversation', sanitized);
+}
+
+export async function callSendDirectChatMessage(
+  input: SendDirectChatMessageInput
+): Promise<SendDirectChatMessageResult> {
+  const sanitized = stripUndefinedDeep(input);
+  return invokeCallable<SendDirectChatMessageInput, SendDirectChatMessageResult>(
+    'sendDirectChatMessage',
+    sanitized
+  );
+}
+
+export async function callMarkConversationRead(
+  input: MarkConversationReadInput
+): Promise<MarkConversationReadResult> {
+  const sanitized = stripUndefinedDeep(input);
+  return invokeCallable<MarkConversationReadInput, MarkConversationReadResult>(
+    'markConversationRead',
+    sanitized
+  );
+}
+
+export type OnboardingTourOutcome = 'completed' | 'skipped';
+
+export interface MarkOnboardingTourCompletedInput {
+  tourKey: string;
+  version: number;
+  outcome?: OnboardingTourOutcome;
+}
+
+export interface MarkOnboardingTourCompletedResult {
+  saved: boolean;
+  tourKey: string;
+  version: number;
+  outcome: OnboardingTourOutcome;
+}
+
+export async function callMarkOnboardingTourCompleted(
+  input: MarkOnboardingTourCompletedInput
+): Promise<MarkOnboardingTourCompletedResult> {
+  const sanitized = stripUndefinedDeep(input);
+  return invokeCallable<
+    MarkOnboardingTourCompletedInput,
+    MarkOnboardingTourCompletedResult
+  >('markOnboardingTourCompleted', sanitized);
+}
+
+export async function markOnboardingTourCompletedSafely(
+  input: MarkOnboardingTourCompletedInput
+): Promise<MarkOnboardingTourCompletedResult | null> {
+  try {
+    return await callMarkOnboardingTourCompleted(input);
+  } catch {
+    return null;
+  }
+}
+
+export interface CatalogImportDiffSampleItem {
+  id: string;
+  label: string;
+}
+
+export interface CatalogImportCollectionPreviewDto {
+  collectionName: string;
+  summary: {
+    toCreate: number;
+    toUpdate: number;
+    unchanged: number;
+    invalid: number;
+    totalIncoming: number;
+  };
+  sampleCreates: CatalogImportDiffSampleItem[];
+  sampleUpdates: CatalogImportDiffSampleItem[];
+}
+
+export interface CatalogImportServerIssueDto {
+  index: number;
+  collectionName: string;
+  code: string;
+  message: string;
+  recordId?: string;
+}
+
+export interface PreviewCatalogImportDryRunInput {
+  domain: 'curriculum' | 'youtube' | 'tercih' | 'rag';
+  curriculum?: {
+    levels?: readonly Record<string, unknown>[];
+    subjects?: readonly Record<string, unknown>[];
+    topics?: readonly Record<string, unknown>[];
+  };
+  youtube?: { items?: readonly Record<string, unknown>[] };
+  tercih?: { items?: readonly Record<string, unknown>[] };
+  rag?: { chunks?: readonly Record<string, unknown>[] };
+  sourceLabel?: string | null;
+}
+
+export interface PreviewCatalogImportDryRunResult {
+  domain: 'curriculum' | 'youtube' | 'tercih' | 'rag';
+  previewDigest: string;
+  totals: {
+    toCreate: number;
+    toUpdate: number;
+    unchanged: number;
+    invalid: number;
+    totalIncoming: number;
+  };
+  collections: CatalogImportCollectionPreviewDto[];
+  invalidCount: number;
+  issues: CatalogImportServerIssueDto[];
+  hasMoreIssues: boolean;
+}
+
+export interface CommitCatalogImportBatchInput extends PreviewCatalogImportDryRunInput {
+  expectedPreviewDigest?: string | null;
+  chunkIndex?: number;
+  totalChunks?: number;
+}
+
+export interface CommitCatalogImportBatchCollectionResultDto {
+  collectionName: string;
+  created: number;
+  updated: number;
+  unchanged: number;
+  invalid: number;
+  written: number;
+  batchCount: number;
+}
+
+export interface CommitCatalogImportBatchResult {
+  committed: boolean;
+  domain: 'curriculum' | 'youtube' | 'tercih' | 'rag';
+  previewDigest: string;
+  totals: {
+    created: number;
+    updated: number;
+    unchanged: number;
+    invalid: number;
+    written: number;
+  };
+  collections: CommitCatalogImportBatchCollectionResultDto[];
+  invalidCount: number;
+  issues: CatalogImportServerIssueDto[];
+  auditLogId: string | null;
+}
+
+export async function callPreviewCatalogImportDryRun(
+  input: PreviewCatalogImportDryRunInput
+): Promise<PreviewCatalogImportDryRunResult> {
+  const sanitized = stripUndefinedDeep(input);
+  return invokeCallable<PreviewCatalogImportDryRunInput, PreviewCatalogImportDryRunResult>(
+    'previewCatalogImportDryRun',
+    sanitized
+  );
+}
+
+export async function callCommitCatalogImportBatch(
+  input: CommitCatalogImportBatchInput
+): Promise<CommitCatalogImportBatchResult> {
+  const sanitized = stripUndefinedDeep(input);
+  return invokeCallable<CommitCatalogImportBatchInput, CommitCatalogImportBatchResult>(
+    'commitCatalogImportBatch',
+    sanitized
+  );
+}
+
+// ============================================================================
+// BLOK 3 — HAFTALIK PROGRAM VE ŞABLON CLOUD FUNCTIONS KÖPRÜLERİ
+// ============================================================================
+
+export interface SaveWeeklyProgramInput {
+  studentUid: string;
+  weekStartIso: string;
+  blocks: WeeklyProgramBlock[];
+  coachWeeklyGoalNote?: string | null;
+  expectedContentHash?: string | null;
+}
+
+export interface SaveWeeklyProgramResult {
+  saved: true;
+  programId: string;
+  weekStartIso: string;
+  isoWeekKey: string;
+  contentHash: string;
+  summary: WeeklyProgramSummary;
+  blockCount: number;
+}
+
+export interface LogProgramBlockExecutionInput {
+  studentUid: string;
+  weekStartIso: string;
+  blockId: string;
+  status: Exclude<ProgramBlockStatus, 'carried_over'>;
+  actualMinutes?: number;
+  completedQuestions?: number;
+  correctCount?: number | null;
+  wrongCount?: number | null;
+  blankCount?: number | null;
+  studentReflection?: string | null;
+}
+
+export interface LogProgramBlockExecutionResult {
+  updated: true;
+  programId: string;
+  blockId: string;
+  block: WeeklyProgramBlock;
+  contentHash: string;
+  summary: WeeklyProgramSummary;
+}
+
+export interface CarryOverWeeklyProgramBlocksInput {
+  studentUid: string;
+  sourceWeekStartIso: string;
+  blockIds?: string[];
+  targetDayStrategy?: 'preserve_day' | 'start_of_week';
+  markSourceAsCarriedOver?: boolean;
+}
+
+export interface CarryOverWeeklyProgramBlocksResult {
+  carried: boolean;
+  sourceWeekStartIso: string;
+  targetWeekStartIso: string;
+  targetProgramId: string;
+  carriedCount: number;
+  skippedAlreadyCarriedCount: number;
+  skippedLockedIds: string[];
+  targetSummary: WeeklyProgramSummary;
+}
+
+export interface SaveWeeklyProgramTemplateInput {
+  templateId?: string;
+  scope?: 'personal' | 'institution' | 'system';
+  title?: string;
+  description?: string | null;
+  examCategory?: 'YKS' | 'LGS' | 'KPSS' | 'SCHOOL' | 'OTHER';
+  trackId?: string | null;
+  tags?: string[];
+  blocks?: WeeklyProgramTemplateBlock[];
+  archive?: boolean;
+}
+
+export interface SaveWeeklyProgramTemplateResult {
+  saved: true;
+  templateId: string;
+  archived: boolean;
+  blockCount: number;
+}
+
+export interface ApplyWeeklyProgramTemplateInput {
+  templateId: string;
+  studentUid: string;
+  targetWeekStartIso: string;
+  mode: 'replace_planned' | 'merge_append';
+  lockAppliedBlocks?: boolean;
+}
+
+export interface ApplyWeeklyProgramTemplateResult {
+  applied: true;
+  programId: string;
+  weekStartIso: string;
+  addedCount: number;
+  replacedCount: number;
+  preservedCompletedCount: number;
+  contentHash: string;
+  summary: WeeklyProgramSummary;
+}
+
+export async function callSaveWeeklyProgram(
+  input: SaveWeeklyProgramInput
+): Promise<SaveWeeklyProgramResult> {
+  const sanitized = stripUndefinedDeep(input);
+  return invokeCallable<SaveWeeklyProgramInput, SaveWeeklyProgramResult>(
+    'saveWeeklyProgram',
+    sanitized
+  );
+}
+
+export async function callLogProgramBlockExecution(
+  input: LogProgramBlockExecutionInput
+): Promise<LogProgramBlockExecutionResult> {
+  const sanitized = stripUndefinedDeep(input);
+  return invokeCallable<LogProgramBlockExecutionInput, LogProgramBlockExecutionResult>(
+    'logProgramBlockExecution',
+    sanitized
+  );
+}
+
+export async function callCarryOverWeeklyProgramBlocks(
+  input: CarryOverWeeklyProgramBlocksInput
+): Promise<CarryOverWeeklyProgramBlocksResult> {
+  const sanitized = stripUndefinedDeep(input);
+  return invokeCallable<CarryOverWeeklyProgramBlocksInput, CarryOverWeeklyProgramBlocksResult>(
+    'carryOverWeeklyProgramBlocks',
+    sanitized
+  );
+}
+
+export async function callSaveWeeklyProgramTemplate(
+  input: SaveWeeklyProgramTemplateInput
+): Promise<SaveWeeklyProgramTemplateResult> {
+  const sanitized = stripUndefinedDeep(input);
+  return invokeCallable<SaveWeeklyProgramTemplateInput, SaveWeeklyProgramTemplateResult>(
+    'saveWeeklyProgramTemplate',
+    sanitized
+  );
+}
+
+export async function callApplyWeeklyProgramTemplate(
+  input: ApplyWeeklyProgramTemplateInput
+): Promise<ApplyWeeklyProgramTemplateResult> {
+  const sanitized = stripUndefinedDeep(input);
+  return invokeCallable<ApplyWeeklyProgramTemplateInput, ApplyWeeklyProgramTemplateResult>(
+    'applyWeeklyProgramTemplate',
+    sanitized
+  );
+}
+
+// ============================================================================
+// BLOK 3 (ADIM 3.8) — KOÇ TASLAK / YAYIN / HAFTA KOPYALAMA KÖPRÜLERİ
+// ============================================================================
+
+export type WeeklyProgramDraftInputBlock =
+  | WeeklyProgramBlock
+  | (Omit<WeeklyProgramBlock, 'status'> & {
+      status: ProgramBlockStatus | 'awaiting_result';
+      taskTypeId?: string | null;
+      measurementMode?: 'numeric' | 'boolean' | null;
+      weight?: number | null;
+      bookId?: string | null;
+      bookTitle?: string | null;
+      spacedRepetitionEnabled?: boolean;
+      spacedRepetitionSourceBlockId?: string | null;
+      spacedRepetitionOffsetDays?: number | null;
+      awaitingResultSinceIso?: string | null;
+      linkedExamResultId?: string | null;
+    });
+
+export interface SaveWeeklyProgramDraftInput {
+  studentUid: string;
+  weekStartIso: string;
+  blocks: WeeklyProgramDraftInputBlock[];
+  coachWeeklyGoalNote?: string | null;
+  expectedDraftContentHash?: string | null;
+}
+
+export interface SaveWeeklyProgramDraftResult {
+  saved: true;
+  programId: string;
+  weekStartIso: string;
+  isoWeekKey: string;
+  publishState: 'draft' | 'published';
+  hasPendingDraftRevision: true;
+  draftContentHash: string;
+  draftSummary: WeeklyProgramSummary & {
+    awaitingResultBlocksCount?: number;
+    weightedCompletionPercent?: number;
+  };
+  blockCount: number;
+}
+
+export interface PublishWeeklyProgramInput {
+  studentUid: string;
+  weekStartIso: string;
+  blocks?: WeeklyProgramDraftInputBlock[];
+  coachWeeklyGoalNote?: string | null;
+  applySpacedRepetition?: boolean;
+  notifyStudent?: boolean;
+}
+
+export interface PublishWeeklyProgramResult {
+  published: true;
+  programId: string;
+  weekStartIso: string;
+  isoWeekKey: string;
+  contentHash: string;
+  summary: WeeklyProgramSummary & {
+    awaitingResultBlocksCount?: number;
+    weightedCompletionPercent?: number;
+  };
+  blockCount: number;
+  preservedStudentExecutionCount: number;
+  spacedRepetitionCreatedCount: number;
+  spacedRepetitionAffectedWeeks: string[];
+}
+
+export interface CopyWeekProgramInput {
+  sourceStudentUid: string;
+  sourceWeekStartIso: string;
+  targetStudentUid?: string | null;
+  targetWeekStartIso: string;
+  mode: 'replace_planned' | 'merge_append';
+  targetDestination?: 'draft' | 'published';
+  preferSourceDraft?: boolean;
+  includeSpacedRepetitionBlocks?: boolean;
+  lockCopiedBlocks?: boolean;
+}
+
+export interface CopyWeekProgramResult {
+  copied: true;
+  sourceProgramId: string;
+  targetProgramId: string;
+  targetWeekStartIso: string;
+  targetDestination: 'draft' | 'published';
+  copiedCount: number;
+  replacedCount: number;
+  preservedCompletedCount: number;
+  summary: WeeklyProgramSummary & {
+    awaitingResultBlocksCount?: number;
+    weightedCompletionPercent?: number;
+  };
+  contentHash: string;
+}
+
+export async function callSaveWeeklyProgramDraft(
+  input: SaveWeeklyProgramDraftInput
+): Promise<SaveWeeklyProgramDraftResult> {
+  const sanitized = stripUndefinedDeep(input);
+  return invokeCallable<SaveWeeklyProgramDraftInput, SaveWeeklyProgramDraftResult>(
+    'saveWeeklyProgramDraft',
+    sanitized
+  );
+}
+
+export async function callPublishWeeklyProgram(
+  input: PublishWeeklyProgramInput
+): Promise<PublishWeeklyProgramResult> {
+  const sanitized = stripUndefinedDeep(input);
+  return invokeCallable<PublishWeeklyProgramInput, PublishWeeklyProgramResult>(
+    'publishWeeklyProgram',
+    sanitized
+  );
+}
+
+export async function callCopyWeekProgram(
+  input: CopyWeekProgramInput
+): Promise<CopyWeekProgramResult> {
+  const sanitized = stripUndefinedDeep(input);
+  return invokeCallable<CopyWeekProgramInput, CopyWeekProgramResult>(
+    'copyWeekProgram',
+    sanitized
+  );
+}
+
+// ============================================================================
+// BLOK 3 (ADIM 3.9) — ÖĞRENCİ GÖREV YÜRÜTME & CANLI KRONOMETRE KÖPRÜLERİ
+// ============================================================================
+
+export type StudentTaskTargetStatus =
+  | 'planned'
+  | 'in_progress'
+  | 'completed'
+  | 'partial'
+  | 'missed'
+  | 'awaiting_result';
+
+export type WeeklyProgramExecutionBlock = Omit<WeeklyProgramBlock, 'status'> & {
+  status: ProgramBlockStatus | 'awaiting_result';
+  taskTypeId?: string | null;
+  measurementMode?: 'numeric' | 'boolean' | null;
+  weight?: number | null;
+  bookId?: string | null;
+  bookTitle?: string | null;
+  spacedRepetitionEnabled?: boolean;
+  spacedRepetitionSourceBlockId?: string | null;
+  spacedRepetitionOffsetDays?: number | null;
+  awaitingResultSinceIso?: string | null;
+  linkedExamResultId?: string | null;
+  requiresExamResultOnComplete?: boolean;
+  stopwatchSecondsTotal?: number;
+  stopwatchSessionCount?: number;
+  lastStopwatchAtMs?: number | null;
+};
+
+export interface UpdateStudentTaskProgressInput {
+  studentUid: string;
+  weekStartIso: string;
+  blockId: string;
+  status: StudentTaskTargetStatus;
+  actualMinutes?: number;
+  completedQuestions?: number;
+  correctCount?: number | null;
+  wrongCount?: number | null;
+  blankCount?: number | null;
+  studentReflection?: string | null;
+}
+
+export interface UpdateStudentTaskProgressResult {
+  updated: true;
+  programId: string;
+  weekStartIso: string;
+  blockId: string;
+  block: WeeklyProgramExecutionBlock;
+  requiresExamResultEntry: boolean;
+  lockedToAwaitingResult: boolean;
+  awaitingResultSinceIso: string | null;
+  dayWeightedCompletionPercent: number;
+  dayMeetsStreakThreshold: boolean;
+  contentHash: string;
+  summary: WeeklyProgramSummary & {
+    awaitingResultBlocksCount?: number;
+    weightedCompletionPercent?: number;
+  };
+}
+
+export interface LogTaskStopwatchSessionInput {
+  studentUid: string;
+  weekStartIso: string;
+  blockId: string;
+  sessionId: string;
+  startedAtMs: number;
+  endedAtMs: number;
+  elapsedSeconds: number;
+  autoMarkInProgress?: boolean;
+  studentNote?: string | null;
+}
+
+export interface LogTaskStopwatchSessionResult {
+  logged: true;
+  deduplicated: boolean;
+  programId: string;
+  blockId: string;
+  sessionId: string;
+  addedMinutes: number;
+  stopwatchSecondsTotal: number;
+  stopwatchSessionCount: number;
+  actualMinutes: number;
+  status: ProgramBlockStatus | 'awaiting_result';
+  dayWeightedCompletionPercent: number;
+  dayMeetsStreakThreshold: boolean;
+  contentHash: string;
+  summary: WeeklyProgramSummary & {
+    awaitingResultBlocksCount?: number;
+    weightedCompletionPercent?: number;
+  };
+}
+
+export async function callUpdateStudentTaskProgress(
+  input: UpdateStudentTaskProgressInput
+): Promise<UpdateStudentTaskProgressResult> {
+  const sanitized = stripUndefinedDeep(input);
+  return invokeCallable<UpdateStudentTaskProgressInput, UpdateStudentTaskProgressResult>(
+    'updateStudentTaskProgress',
+    sanitized
+  );
+}
+
+export async function callLogTaskStopwatchSession(
+  input: LogTaskStopwatchSessionInput
+): Promise<LogTaskStopwatchSessionResult> {
+  const sanitized = stripUndefinedDeep(input);
+  return invokeCallable<LogTaskStopwatchSessionInput, LogTaskStopwatchSessionResult>(
+    'logTaskStopwatchSession',
+    sanitized
+  );
+}
+
+// ============================================================================
+// BLOK 3 (ADIM 3.13) — YOUTUBE OYNATMA LİSTESİ & SIRALI HAFTALIK DAĞITICI
+// ============================================================================
+
+export type YoutubeDistributionMode =
+  | 'by_duration'
+  | 'by_video_count'
+  | 'balanced_ai';
+
+export interface YoutubePlaylistVideoDto {
+  videoId: string;
+  position: number;
+  title: string;
+  durationSeconds: number;
+  durationMinutes: number;
+  url: string;
+  thumbnailUrl: string | null;
+}
+
+export interface FetchYoutubePlaylistInput {
+  playlistUrlOrId: string;
+  maxVideos?: number;
+  forceRefresh?: boolean;
+}
+
+export interface FetchYoutubePlaylistResult {
+  playlistId: string;
+  playlistUrl: string;
+  title: string;
+  channelTitle: string;
+  totalVideoCount: number;
+  totalDurationMinutes: number;
+  videos: YoutubePlaylistVideoDto[];
+  cached: boolean;
+  fetchedAtMs: number;
+}
+
+export interface DistributedYoutubeBlockPlanDto {
+  dayOfWeek: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  title: string;
+  plannedMinutes: number;
+  videoCount: number;
+  videoStartPosition: number;
+  videoEndPosition: number;
+  videoIds: string[];
+  videoTitles: string[];
+  firstVideoUrl: string;
+  coachNote: string;
+}
+
+export interface AiDistributeWeeklyTasksInput {
+  studentUid: string;
+  weekStartIso: string;
+  playlistId?: string | null;
+  playlistTitle: string;
+  videos: Array<{
+    videoId: string;
+    position: number;
+    title: string;
+    durationSeconds?: number;
+    durationMinutes: number;
+    url?: string;
+  }>;
+  mode: YoutubeDistributionMode;
+  selectedDays: number[];
+  maxMinutesPerDay: number;
+  maxVideosPerDay: number;
+  existingDayLoadMinutes?: Record<number, number>;
+  subjectTitle?: string | null;
+  useAiEnrichment?: boolean;
+}
+
+export interface AiDistributeWeeklyTasksResult {
+  weekStartIso: string;
+  mode: YoutubeDistributionMode;
+  aiEnhanced: boolean;
+  blocks: DistributedYoutubeBlockPlanDto[];
+  assignedVideoCount: number;
+  assignedMinutesTotal: number;
+  overflowVideoCount: number;
+  overflowMinutesTotal: number;
+  overflowStartPosition: number | null;
+  estimatedWeeksNeeded: number;
+}
+
+export async function callFetchYoutubePlaylist(
+  input: FetchYoutubePlaylistInput
+): Promise<FetchYoutubePlaylistResult> {
+  const sanitized = stripUndefinedDeep(input);
+  return invokeCallable<FetchYoutubePlaylistInput, FetchYoutubePlaylistResult>(
+    'fetchYoutubePlaylist',
+    sanitized
+  );
+}
+
+export async function callAiDistributeWeeklyTasks(
+  input: AiDistributeWeeklyTasksInput
+): Promise<AiDistributeWeeklyTasksResult> {
+  const sanitized = stripUndefinedDeep(input);
+  return invokeCallable<AiDistributeWeeklyTasksInput, AiDistributeWeeklyTasksResult>(
+    'aiDistributeWeeklyTasks',
+    sanitized
+  );
+}

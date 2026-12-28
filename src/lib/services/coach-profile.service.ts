@@ -93,6 +93,7 @@ export interface UpsertIndependentCoachServiceInput {
 export interface SaveCoachScheduleInput {
   weeklyHours: WeeklyHoursMap;
   blockedDates: ISODateString[];
+  changeWindowHours?: number;
 }
 
 export interface WeeklyHoursValidationResult {
@@ -427,12 +428,27 @@ class CoachProfileService {
         ? Math.round(Number(input.displayMonthlyCoachingFee))
         : null;
 
-    const existing = await firestoreService.getById('provider_profiles', cleanUid);
+    const [existing, ownerUser] = await Promise.all([
+      firestoreService.getById('provider_profiles', cleanUid),
+      firestoreService.getById('users', cleanUid).catch(() => null),
+    ]);
+    const ownerDisplayName =
+      [ownerUser?.firstName, ownerUser?.lastName]
+        .filter((v): v is string => Boolean(v && v.trim()))
+        .join(' ')
+        .trim()
+        .slice(0, 120) || null;
+    const ownerAvatarUrl =
+      ownerUser?.avatarUrl && ownerUser.avatarUrl.length <= 512
+        ? ownerUser.avatarUrl
+        : null;
 
     if (!existing) {
       // Yeni oluşturmada salt okunur alanlar sıfır/false olarak kilitlenir
       await firestoreService.setWithId('provider_profiles', cleanUid, {
         userId: cleanUid,
+        displayName: ownerDisplayName,
+        avatarUrl: ownerAvatarUrl,
         providerRoles: [PROVIDER_ROLES.COACH],
         city: cleanCity,
         district: cleanDistrict,
@@ -461,6 +477,8 @@ class CoachProfileService {
       ).slice(0, 5);
 
       await firestoreService.update('provider_profiles', cleanUid, {
+        ...(ownerDisplayName ? { displayName: ownerDisplayName } : {}),
+        ...(ownerAvatarUrl ? { avatarUrl: ownerAvatarUrl } : {}),
         providerRoles: nextRoles,
         city: cleanCity,
         district: cleanDistrict,
@@ -632,6 +650,12 @@ class CoachProfileService {
       scheduleId
     );
 
+    const safeChangeWindowHours =
+      typeof input.changeWindowHours === 'number' &&
+      Number.isFinite(input.changeWindowHours)
+        ? Math.max(0, Math.min(168, Math.round(input.changeWindowHours)))
+        : 24;
+
     await firestoreService.setWithId(
       'provider_schedules',
       scheduleId,
@@ -642,6 +666,7 @@ class CoachProfileService {
         providerRole: PROVIDER_ROLES.COACH,
         weeklyHours: cleanWeeklyHours,
         blockedDates: cleanBlockedDates,
+        changeWindowHours: safeChangeWindowHours,
       },
       { audit: false, orgId: cleanOrgId }
     );

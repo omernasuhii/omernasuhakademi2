@@ -22,7 +22,7 @@ import {
 import type { CommsChannelKey, CommsEventKey } from './functions-client.service';
 import { assertNoSecretKeysInConfig } from './system-settings.service';
 
-export type WhatsAppProviderOption = 'twilio' | 'meta_cloud';
+export type WhatsAppProviderOption = 'twilio';
 
 export interface CommsTemplateEntry {
   title: string;
@@ -264,8 +264,7 @@ export const commsAdminService = {
       }
 
       return {
-        whatsappProvider:
-          raw.whatsappProvider === 'meta_cloud' ? 'meta_cloud' : 'twilio',
+        whatsappProvider: 'twilio',
         channels: {
           inApp: rawChannels.inApp !== false,
           whatsapp: rawChannels.whatsapp !== false,

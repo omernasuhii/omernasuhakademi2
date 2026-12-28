@@ -54,9 +54,12 @@ export interface SaveCoachEvaluationInput {
 
 function isMissingIndexError(err: unknown): boolean {
   if (err instanceof AppError) {
+    const causeMsg =
+      err.cause instanceof Error ? err.cause.message.toLowerCase() : '';
     return (
       err.code === 'FAILED_PRECONDITION' ||
-      err.message.toLowerCase().includes('index')
+      err.message.toLowerCase().includes('index') ||
+      causeMsg.includes('index')
     );
   }
   return err instanceof Error && err.message.toLowerCase().includes('index');
@@ -75,31 +78,42 @@ export const personalityAssessmentsService = {
   async listActiveAssessmentTemplates(
     category: string = 'all'
   ): Promise<AssessmentTemplateDoc[]> {
-    let items: AssessmentTemplateDoc[] = [];
+    const activeOrgId = firestoreService.getActiveActorContext()?.orgId ?? null;
 
-    try {
-      const res = await firestoreService.getPaginated('assessment_templates', {
-        where: [{ field: 'isActive', op: '==', value: true }],
-        orderBy: [{ field: 'updatedAt', direction: 'desc' }],
+    const [globalRes, orgRes] = await Promise.all([
+      firestoreService.getPaginated('assessment_templates', {
+        where: [
+          { field: 'isActive', op: '==', value: true },
+          { field: 'orgId', op: '==', value: null },
+        ],
         limit: 50,
-      });
-      items = res.items;
-    } catch (error) {
-      if (!isMissingIndexError(error)) {
-        throw error;
-      }
-      const fallback = await firestoreService.getPaginated(
-        'assessment_templates',
-        {
-          where: [{ field: 'isActive', op: '==', value: true }],
-          limit: 50,
-        }
-      );
-      items = [...fallback.items].sort(
-        (a, b) =>
-          getTimestampMillis(b.updatedAt) - getTimestampMillis(a.updatedAt)
-      );
+      }),
+      activeOrgId
+        ? firestoreService
+            .getPaginated('assessment_templates', {
+              where: [
+                { field: 'isActive', op: '==', value: true },
+                { field: 'orgId', op: '==', value: activeOrgId },
+              ],
+              limit: 25,
+              silentOnPermissionDenied: true,
+            })
+            .catch(() => ({ items: [] as AssessmentTemplateDoc[] }))
+        : Promise.resolve({ items: [] as AssessmentTemplateDoc[] }),
+    ]);
+
+    const mergedMap = new Map<string, AssessmentTemplateDoc>();
+    for (const tpl of globalRes.items) {
+      mergedMap.set(tpl.id, tpl);
     }
+    for (const tpl of orgRes.items) {
+      mergedMap.set(tpl.id, tpl);
+    }
+
+    const items = Array.from(mergedMap.values()).sort(
+      (a, b) =>
+        getTimestampMillis(b.updatedAt) - getTimestampMillis(a.updatedAt)
+    );
 
     if (category && category !== 'all') {
       return items.filter((tpl) => tpl.category === category);
@@ -123,6 +137,36 @@ export const personalityAssessmentsService = {
     }
 
     const safeLimit = Math.min(50, Math.max(1, filters.limit ?? 25));
+
+    // İlk yüklemede tek alanlı studentId sorgusu + bellek içi completedAt DESC sıralaması kullanılır.
+    // Böylece composite index eksikliği durumunda FAILED_PRECONDITION / error_logs gürültüsü oluşmaz.
+    if (!filters.cursor) {
+      const res = await firestoreService.getPaginated('assessment_responses', {
+        where: [{ field: 'studentId', op: '==', value: studentId }],
+        limit: 50,
+      });
+
+      const filtered = res.items
+        .filter((item) =>
+          filters.templateId && filters.templateId !== 'all'
+            ? item.templateId === filters.templateId
+            : true
+        )
+        .sort(
+          (a, b) =>
+            getTimestampMillis(b.completedAt) -
+            getTimestampMillis(a.completedAt)
+        )
+        .slice(0, safeLimit);
+
+      return {
+        items: filtered,
+        nextCursor: null,
+        lastCursor: null,
+        hasMore: false,
+      };
+    }
+
     const whereClauses: WhereClause[] = [
       { field: 'studentId', op: '==', value: studentId },
     ];
@@ -139,7 +183,7 @@ export const personalityAssessmentsService = {
         where: whereClauses,
         orderBy: [{ field: 'completedAt', direction: 'desc' }],
         limit: safeLimit,
-        cursor: filters.cursor ?? null,
+        cursor: filters.cursor,
       });
     } catch (error) {
       if (!isMissingIndexError(error)) {
@@ -197,7 +241,9 @@ export const personalityAssessmentsService = {
       const fetched = await Promise.all(
         missingIds.map((id) =>
           firestoreService
-            .getById('assessment_templates', id)
+            .getById('assessment_templates', id, {
+              silentOnPermissionDenied: true,
+            })
             .catch(() => null)
         )
       );

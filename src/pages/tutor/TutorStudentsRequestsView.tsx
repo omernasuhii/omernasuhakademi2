@@ -26,6 +26,7 @@ import {
 } from '@/lib/services/private-tutor.service';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { useI18nStore } from '@/lib/stores/i18n.store';
+import { formatStatusLabel } from '@/lib/utils/display-labels';
 import {
   CONTEXT_TYPES,
   LINK_ACCESS_STATUSES,
@@ -173,7 +174,7 @@ export function TutorStudentsRequestsView({
                 : 'neutral'
           }
         >
-          {row.link.accessStatus}
+          {formatStatusLabel(row.link.accessStatus)}
         </Badge>
       ),
     },

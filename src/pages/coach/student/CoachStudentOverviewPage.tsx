@@ -61,7 +61,7 @@ export function CoachStudentOverviewPage({
     ? [bundle.student.firstName, bundle.student.lastName]
         .filter(Boolean)
         .join(' ') || bundle.student.username
-    : bundle?.access.primaryLink?.studentSnapshot?.fullName ?? studentId;
+    : bundle?.access.primaryLink?.studentSnapshot?.fullName ?? 'Öğrenci';
 
   return (
     <div className="max-w-[var(--container-max)] mx-auto space-y-[var(--space-5)]">

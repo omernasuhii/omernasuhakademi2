@@ -10,7 +10,8 @@ import {
   DataTable,
   Select,
 } from '@/components/ui';
-import { AppError, usersAdminService } from '@/lib/services';
+import { useUserNamesMap } from '@/lib/hooks/useUserNamesMap';
+import { AppError, resolveUserLabel, usersAdminService } from '@/lib/services';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import type {
   ContextType,
@@ -54,6 +55,12 @@ export function LinksAuditTab({
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+
+  const participantUids = useMemo(
+    () => links.flatMap((l) => [l.studentId, l.providerId]),
+    [links]
+  );
+  const userNamesMap = useUserNamesMap(participantUids);
 
   const fetchLinks = useCallback(
     async (
@@ -101,10 +108,8 @@ export function LinksAuditTab({
       render: (l) => (
         <div className="min-w-0">
           <div className="font-medium text-[var(--text-primary)] truncate">
-            {l.studentSnapshot?.fullName ?? l.studentId}
-          </div>
-          <div className="text-[length:var(--text-xs)] font-mono text-[var(--text-muted)]">
-            {l.studentId}
+            {l.studentSnapshot?.fullName ||
+              resolveUserLabel(l.studentId, userNamesMap, 'Öğrenci')}
           </div>
         </div>
       ),
@@ -115,7 +120,8 @@ export function LinksAuditTab({
       render: (l) => (
         <div className="min-w-0">
           <div className="font-medium text-[var(--text-primary)] truncate">
-            {l.providerSnapshot?.fullName ?? l.providerId}
+            {l.providerSnapshot?.fullName ||
+              resolveUserLabel(l.providerId, userNamesMap, 'Eğitimci')}
           </div>
           <div className="flex items-center gap-1 mt-0.5">
             <Badge tone="accent" size="sm">

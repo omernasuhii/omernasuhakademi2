@@ -5,7 +5,14 @@ import { ACADEMIC_TAXONOMY_SETTING_ID } from '../../src/lib/types/constants';
 import type {
   AcademicTaxonomySettings,
   CurriculumLevelExamRules,
+  ExamLevelSubjectBlueprint,
+  ExamRhythmMode,
 } from '../../src/lib/types/domains/academic';
+import {
+  buildSyncedSubjectQuestionLimits,
+  computeAutoRhythmSeconds,
+  computeLevelQuestionSummary,
+} from '../../src/lib/utils/exam-blueprint';
 import { DEFAULT_ACADEMIC_TAXONOMY } from '../../src/lib/utils/taxonomy-resolver';
 
 const LIVE_PRODUCTION_PROJECT_IDS = new Set<string>([
@@ -104,6 +111,50 @@ export function enforceTaxonomySeedGuard(
   }
 }
 
+function buildSeedExamRules(params: {
+  wrongToCorrectDivisor: number;
+  defaultDurationMinutes: number;
+  bufferMinutes?: number;
+  rhythmMode?: ExamRhythmMode;
+  fallbackRhythmTickSeconds?: number;
+  blockAlertMinutes: number[];
+  startTimeHint: string;
+  subjectBlueprints: ExamLevelSubjectBlueprint[];
+}): CurriculumLevelExamRules {
+  const summary = computeLevelQuestionSummary(
+    params.subjectBlueprints,
+    DEFAULT_ACADEMIC_TAXONOMY.tracks
+  );
+  const bufferMinutes = params.bufferMinutes ?? 0;
+  const rhythmMode: ExamRhythmMode = params.rhythmMode ?? 'auto';
+  const autoRhythm = computeAutoRhythmSeconds({
+    durationMinutes: params.defaultDurationMinutes,
+    effectiveQuestionCount: summary.effectiveQuestionsPerStudent,
+    bufferMinutes,
+  });
+  const rhythmTickSeconds =
+    rhythmMode === 'manual' || summary.effectiveQuestionsPerStudent <= 0
+      ? (params.fallbackRhythmTickSeconds ?? autoRhythm.effectivePaceSeconds)
+      : autoRhythm.effectivePaceSeconds;
+
+  return {
+    wrongToCorrectDivisor: params.wrongToCorrectDivisor,
+    defaultDurationMinutes: params.defaultDurationMinutes,
+    bufferMinutes,
+    rhythmMode,
+    blockAlertMinutes: params.blockAlertMinutes,
+    rhythmTickSeconds,
+    startTimeHint: params.startTimeHint,
+    subjectBlueprints: params.subjectBlueprints,
+    subjectQuestionLimits: buildSyncedSubjectQuestionLimits(
+      params.subjectBlueprints
+    ),
+    totalQuestionCount: summary.catalogTotalQuestions,
+    effectiveQuestionsPerStudent: summary.effectiveQuestionsPerStudent,
+    trackQuestionTotals: summary.trackQuestionTotals,
+  };
+}
+
 export function buildTaxonomySeedBundle(): TaxonomySeedBundle {
   const curriculumLevels: TaxonomyCurriculumLevelSeed[] = [
     {
@@ -117,21 +168,22 @@ export function buildTaxonomySeedBundle(): TaxonomySeedBundle {
       curriculumVersion: 'mevcut_mufredat',
       applicableGradeIds: ['grade_7', 'grade_8'],
       applicableTrackIds: ['track_genel'],
-      examRules: {
+      examRules: buildSeedExamRules({
         wrongToCorrectDivisor: 3,
         defaultDurationMinutes: 155,
+        bufferMinutes: 0,
+        rhythmMode: 'auto',
         blockAlertMinutes: [75, 135],
-        rhythmTickSeconds: 90,
         startTimeHint: '09:30',
-        subjectQuestionLimits: {
-          turkce: 20,
-          inkilap: 10,
-          din: 10,
-          ingilizce: 10,
-          matematik: 20,
-          fen: 20,
-        },
-      },
+        subjectBlueprints: [
+          { subjectId: 'turkce', questionCount: 20, orderIndex: 10 },
+          { subjectId: 'inkilap', questionCount: 10, orderIndex: 20 },
+          { subjectId: 'din', questionCount: 10, orderIndex: 30 },
+          { subjectId: 'ingilizce', questionCount: 10, orderIndex: 40 },
+          { subjectId: 'matematik', questionCount: 20, orderIndex: 50 },
+          { subjectId: 'fen', questionCount: 20, orderIndex: 60 },
+        ],
+      }),
     },
     {
       id: 'tyt',
@@ -144,19 +196,20 @@ export function buildTaxonomySeedBundle(): TaxonomySeedBundle {
       curriculumVersion: 'mevcut_mufredat',
       applicableGradeIds: ['grade_9', 'grade_10', 'grade_11', 'grade_12', 'grade_mezun'],
       applicableTrackIds: ['track_genel', 'track_say', 'track_ea', 'track_soz', 'track_dil'],
-      examRules: {
+      examRules: buildSeedExamRules({
         wrongToCorrectDivisor: 4,
         defaultDurationMinutes: 165,
+        bufferMinutes: 15,
+        rhythmMode: 'auto',
         blockAlertMinutes: [60, 120, 150],
-        rhythmTickSeconds: 75,
         startTimeHint: '10:15',
-        subjectQuestionLimits: {
-          turkce: 40,
-          sosyal: 20,
-          matematik: 40,
-          fen: 20,
-        },
-      },
+        subjectBlueprints: [
+          { subjectId: 'turkce', questionCount: 40, orderIndex: 10 },
+          { subjectId: 'sosyal', questionCount: 20, orderIndex: 20 },
+          { subjectId: 'matematik', questionCount: 40, orderIndex: 30 },
+          { subjectId: 'fen', questionCount: 20, orderIndex: 40 },
+        ],
+      }),
     },
     {
       id: 'ayt',
@@ -169,22 +222,40 @@ export function buildTaxonomySeedBundle(): TaxonomySeedBundle {
       curriculumVersion: 'mevcut_mufredat',
       applicableGradeIds: ['grade_11', 'grade_12', 'grade_mezun'],
       applicableTrackIds: ['track_say', 'track_ea', 'track_soz'],
-      examRules: {
+      examRules: buildSeedExamRules({
         wrongToCorrectDivisor: 4,
         defaultDurationMinutes: 180,
+        bufferMinutes: 0,
+        rhythmMode: 'auto',
         blockAlertMinutes: [60, 120, 165],
-        rhythmTickSeconds: 135,
         startTimeHint: '10:15',
-        subjectQuestionLimits: {
-          matematik: 40,
-          fizik: 14,
-          kimya: 13,
-          biyoloji: 13,
-          edebiyat: 24,
-          tarih_1: 10,
-          cografya_1: 6,
-        },
-      },
+        subjectBlueprints: [
+          {
+            subjectId: 'matematik',
+            questionCount: 40,
+            orderIndex: 10,
+            applicableTrackIds: ['SAY', 'EA'],
+          },
+          {
+            subjectId: 'fen',
+            questionCount: 40,
+            orderIndex: 20,
+            applicableTrackIds: ['SAY'],
+          },
+          {
+            subjectId: 'edebiyat_sos1',
+            questionCount: 40,
+            orderIndex: 30,
+            applicableTrackIds: ['EA', 'SOZ'],
+          },
+          {
+            subjectId: 'sosyal_2',
+            questionCount: 40,
+            orderIndex: 40,
+            applicableTrackIds: ['SOZ'],
+          },
+        ],
+      }),
     },
     {
       id: 'ydt',
@@ -197,16 +268,22 @@ export function buildTaxonomySeedBundle(): TaxonomySeedBundle {
       curriculumVersion: 'mevcut_mufredat',
       applicableGradeIds: ['grade_11', 'grade_12', 'grade_mezun'],
       applicableTrackIds: ['track_dil'],
-      examRules: {
+      examRules: buildSeedExamRules({
         wrongToCorrectDivisor: 4,
         defaultDurationMinutes: 120,
+        bufferMinutes: 0,
+        rhythmMode: 'auto',
         blockAlertMinutes: [60, 105],
-        rhythmTickSeconds: 90,
         startTimeHint: '15:45',
-        subjectQuestionLimits: {
-          ingilizce: 80,
-        },
-      },
+        subjectBlueprints: [
+          {
+            subjectId: 'ingilizce',
+            questionCount: 80,
+            orderIndex: 10,
+            applicableTrackIds: ['DIL'],
+          },
+        ],
+      }),
     },
     {
       id: 'kpss_gygk',
@@ -224,20 +301,21 @@ export function buildTaxonomySeedBundle(): TaxonomySeedBundle {
         'track_kpss_lisans',
         'track_kpss_oabt',
       ],
-      examRules: {
+      examRules: buildSeedExamRules({
         wrongToCorrectDivisor: 4,
         defaultDurationMinutes: 130,
+        bufferMinutes: 0,
+        rhythmMode: 'auto',
         blockAlertMinutes: [60, 115],
-        rhythmTickSeconds: 65,
         startTimeHint: '10:15',
-        subjectQuestionLimits: {
-          turkce: 30,
-          matematik: 30,
-          tarih: 27,
-          cografya: 18,
-          vatandaslik: 15,
-        },
-      },
+        subjectBlueprints: [
+          { subjectId: 'turkce', questionCount: 30, orderIndex: 10 },
+          { subjectId: 'matematik', questionCount: 30, orderIndex: 20 },
+          { subjectId: 'tarih', questionCount: 27, orderIndex: 30 },
+          { subjectId: 'cografya', questionCount: 18, orderIndex: 40 },
+          { subjectId: 'vatandaslik', questionCount: 15, orderIndex: 50 },
+        ],
+      }),
     },
     {
       id: 'okul_yazilisi',
@@ -265,14 +343,16 @@ export function buildTaxonomySeedBundle(): TaxonomySeedBundle {
         'track_soz',
         'track_dil',
       ],
-      examRules: {
+      examRules: buildSeedExamRules({
         wrongToCorrectDivisor: 0,
         defaultDurationMinutes: 40,
+        bufferMinutes: 0,
+        rhythmMode: 'manual',
+        fallbackRhythmTickSeconds: 60,
         blockAlertMinutes: [20, 35],
-        rhythmTickSeconds: 60,
         startTimeHint: '09:00',
-        subjectQuestionLimits: {},
-      },
+        subjectBlueprints: [],
+      }),
     },
   ];
 

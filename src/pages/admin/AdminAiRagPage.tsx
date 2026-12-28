@@ -170,7 +170,7 @@ export function AdminAiRagPage({ page }: PageComponentProps) {
               {(metrics?.indexedChunkCount ?? 0).toLocaleString('tr-TR')}
             </p>
             <p className="text-[length:var(--text-xs)] text-[var(--text-secondary)] mt-0.5">
-              ai_knowledge_index
+              Aktif indeksli bilgi parçası
             </p>
           </Card>
 
@@ -185,7 +185,7 @@ export function AdminAiRagPage({ page }: PageComponentProps) {
               {(metrics?.pendingQueueCount ?? 0).toLocaleString('tr-TR')}
             </p>
             <p className="text-[length:var(--text-xs)] text-[var(--text-secondary)] mt-0.5">
-              ai_sync_queue (pending)
+              İşlem bekleyen kayıt
             </p>
           </Card>
 
@@ -200,7 +200,7 @@ export function AdminAiRagPage({ page }: PageComponentProps) {
               {(metrics?.failedQueueCount ?? 0).toLocaleString('tr-TR')}
             </p>
             <p className="text-[length:var(--text-xs)] text-[var(--text-secondary)] mt-0.5">
-              ai_sync_queue (failed)
+              Yeniden deneme gereken kayıt
             </p>
           </Card>
 

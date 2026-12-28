@@ -144,10 +144,8 @@ exports.sendWhatsAppOtp = (0, https_1.onCall)({
     const nowTs = firebase_admin_js_1.Timestamp.fromMillis(nowMs);
     const expiresAtMs = nowMs + OTP_TTL_MS;
     const expiresTs = firebase_admin_js_1.Timestamp.fromMillis(expiresAtMs);
-    const hasMetaSecret = (0, server_secrets_js_1.hasServerSecret)('META_WHATSAPP_TOKEN') &&
-        (0, server_secrets_js_1.hasServerSecret)('META_WHATSAPP_PHONE_ID');
     const delivery = await (0, channel_adapters_js_1.sendWhatsAppMessage)({
-        provider: hasMetaSecret ? 'meta_cloud' : 'twilio',
+        provider: 'twilio',
         toPhoneRaw: norm.e164,
         bodyText: `FocusON Akademi doğrulama kodunuz: ${otpCode}. Bu kod 5 dakika geçerlidir.`,
         templateName: 'otp_verification_6digit',

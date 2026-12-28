@@ -13,7 +13,10 @@ import { Badge, Button, Card, toast } from '@/components/ui';
 import type { RecordStudySessionInput } from '@/lib/services/study-sessions.service';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import { STUDY_TOOL_TYPES } from '@/lib/types/constants';
-import type { CurriculumLevelDoc } from '@/lib/types/domains/academic';
+import type {
+  AcademicTrack,
+  CurriculumLevelDoc,
+} from '@/lib/types/domains/academic';
 import {
   createFocusAudioEngine,
   type MetronomeToneType,
@@ -30,6 +33,8 @@ export interface ExamMetronomeCardProps {
   studentId: string;
   orgId: string | null;
   examLevels?: readonly CurriculumLevelDoc[];
+  studentTrackId?: string | null;
+  tracks?: readonly AcademicTrack[];
   isSubmitting: boolean;
   onSaveSession: (input: RecordStudySessionInput) => Promise<void>;
   onRunningChange?: (running: boolean) => void;
@@ -39,6 +44,8 @@ export function ExamMetronomeCard({
   studentId,
   orgId,
   examLevels = [],
+  studentTrackId = null,
+  tracks = [],
   isSubmitting,
   onSaveSession,
   onRunningChange,
@@ -46,8 +53,8 @@ export function ExamMetronomeCard({
   const { t, formatNumber } = useI18nStore();
 
   const dynamicPresets = useMemo<DynamicExamMetronomePreset[]>(
-    () => buildMetronomePresetsFromLevels(examLevels),
-    [examLevels]
+    () => buildMetronomePresetsFromLevels(examLevels, studentTrackId, tracks),
+    [examLevels, studentTrackId, tracks]
   );
 
   const [presetKey, setPresetKey] = useState<string>(
@@ -274,9 +281,21 @@ export function ExamMetronomeCard({
             <p className="text-[length:var(--text-xs)] text-[var(--text-muted)]">{t('timeTools.metronomeSubtitle')}</p>
           </div>
         </div>
-        <Badge tone="accent">
-          {t('timeTools.questionPaceBadge', { current: formatNumber(currentQuestion), total: formatNumber(activePreset.totalQuestions) })}
-        </Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone="neutral">
+            {t('examBlueprint.metronomeSummaryBadge', {
+              questions: formatNumber(activePreset.totalQuestions),
+              minutes: formatNumber(activePreset.totalMinutes),
+              seconds: formatNumber(activePreset.paceSeconds),
+            })}
+          </Badge>
+          <Badge tone="accent">
+            {t('timeTools.questionPaceBadge', {
+              current: formatNumber(currentQuestion),
+              total: formatNumber(activePreset.totalQuestions),
+            })}
+          </Badge>
+        </div>
       </div>
 
       {blockFlashActive && (

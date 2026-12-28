@@ -301,7 +301,10 @@ export const parentReportsAssessmentsService = {
     const fetchTemplates = async (): Promise<AssessmentTemplateDoc[]> => {
       const res = await firestoreService
         .getPaginated('assessment_templates', {
-          where: [{ field: 'isActive', op: '==', value: true }],
+          where: [
+            { field: 'isActive', op: '==', value: true },
+            { field: 'orgId', op: '==', value: null },
+          ],
           limit: 50,
         })
         .catch(() => ({ items: [] as AssessmentTemplateDoc[] }));

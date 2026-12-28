@@ -128,11 +128,19 @@ export interface WalletDoc {
 export interface WalletTransactionDoc {
   id: string;
   walletId: string;
-  transactionType: WalletTransactionType;
+  studentId?: string | null;
+  coachId?: string | null;
+  type?: 'DEPOSIT' | 'WITHDRAWAL' | string | null;
+  transactionType: WalletTransactionType | string;
   balanceBucket: WalletBalanceBucket;
   amount: number;
+  coachDeductionAmount?: number | null;
   balanceAfter: number;
-  referenceType: WalletReferenceType | null;
+  coachBalanceAfter?: number | null;
+  packageId?: string | null;
+  packageName?: string | null;
+  couponCode?: string | null;
+  referenceType: WalletReferenceType | string | null;
   referenceId: string | null;
   description: string | null;
   createdAt: FirestoreTimestamp;

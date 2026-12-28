@@ -13,11 +13,13 @@ import {
   toast,
   type ColumnDef,
 } from '@/components/ui';
+import { useUserNamesMap } from '@/lib/hooks/useUserNamesMap';
 import {
   coachFinanceService,
   computePersonalLedgerSummary,
 } from '@/lib/services/coach-finance.service';
 import { discoveryService } from '@/lib/services/discovery.service';
+import { resolveUserLabel } from '@/lib/services/user-directory.service';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import {
   LEDGER_PAYMENT_METHODS,
@@ -138,10 +140,18 @@ export function PersonalLedgerTab({
   const studentNameMap = useMemo(() => {
     const map = new Map<string, string>();
     for (const l of studentLinks) {
-      map.set(l.studentId, l.studentSnapshot?.fullName || l.studentId);
+      if (l.studentSnapshot?.fullName) {
+        map.set(l.studentId, l.studentSnapshot.fullName);
+      }
     }
     return map;
   }, [studentLinks]);
+
+  const resolvedUserNamesMap = useUserNamesMap(
+    entries
+      .map((e) => e.studentId)
+      .filter((id) => !studentNameMap.has(id))
+  );
 
   const summary = useMemo(() => computePersonalLedgerSummary(entries), [entries]);
 
@@ -154,7 +164,8 @@ export function PersonalLedgerTab({
           <div className="font-semibold text-[var(--text-primary)]">{row.title}</div>
           {!fixedStudentId && (
             <div className="text-xs text-[var(--text-muted)]">
-              {studentNameMap.get(row.studentId) ?? row.studentId}
+              {studentNameMap.get(row.studentId) ??
+                resolveUserLabel(row.studentId, resolvedUserNamesMap, 'Öğrenci')}
             </div>
           )}
         </div>

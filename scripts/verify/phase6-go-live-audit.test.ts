@@ -7,7 +7,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import { ref as storageRef, uploadString } from 'firebase/storage';
 import {
   isWithinQuietHoursIstanbul,
@@ -41,10 +41,49 @@ import {
   resolveStudentAcademicScope,
 } from '../../src/lib/utils/taxonomy-resolver';
 import {
+  buildSyncedSubjectQuestionLimits,
+  computeAutoRhythmSeconds,
+  computeLevelQuestionSummary,
+  resolveLevelSubjectsForStudent,
+  validateAndCompleteSubjectRow,
+} from '../../src/lib/utils/exam-blueprint';
+import {
   classifyConnectionCode,
   evaluatePostLoginRoute,
+  resolveStudentCoachingScenario,
   resolveStudentUiPolicy,
 } from '../../src/lib/utils/access-gate-rules';
+import {
+  buildEntitlementSnapshotFromPackage,
+  calculateFeaturePackageMinDeduction,
+  calculateStudentPackagePricing,
+  computeCoachLedgerFinancialSummary,
+  DEFAULT_SUBSCRIPTION_TEMPLATES,
+  evaluateStudentEntitlementAccess,
+} from '../../src/lib/utils/dual-wallet-pricing';
+import {
+  DEFAULT_STAFF_ROLE_PERMISSIONS,
+  filterAdminNavigationByPermissions,
+  GLOBAL_MODULE_CATALOG,
+  hasStaffPermission,
+  isEndUserExcludedRole,
+  isModuleEnabledForUser,
+  resolveModuleKeyForRoute,
+  STAFF_ROLE_CATALOG,
+} from '../../src/lib/utils/rbac-policy';
+import {
+  buildAcademicContributionGrid,
+  evaluatePendingExamTasks,
+  evaluateSecretStreak,
+  evaluateStreakProgression,
+  getAcademicYearBounds,
+} from '../../src/lib/utils/student-streak-heatmap';
+import {
+  buildIstanbulTimestampMs,
+  computeStudentAppointmentKpis,
+  evaluateAppointmentChangeWindow,
+  generateDynamicSlotsForService,
+} from '../../src/lib/utils/appointment-slots-engine';
 
 interface AuditAssertion {
   layer: string;
@@ -518,6 +557,91 @@ function runLayer3RulesAndIndexesAudit(): void {
     'Faz 6.8: firestore.rules mail koleksiyonunu istemci okuma/yazmasına tamamen kapatıyor',
     firestoreRules.includes('match /mail/{mailId}')
   );
+
+  // Faz 6.9: Çift Katmanlı Cüzdan & Abonelik Zero-Trust Rules Denetimi
+  check(
+    layer,
+    'Faz 6.9: firestore.rules daily_notification_logs ve wallet_transactions istemci yazımını tamamen kapatıyor',
+    firestoreRules.includes('match /daily_notification_logs/{logId}') &&
+      firestoreRules.includes("'subscription_features'") &&
+      firestoreRules.includes('allow create, update, delete: if false;')
+  );
+  check(
+    layer,
+    'Faz 6.9: firestore.rules users üzerindeki bakiye ve abonelik alanlarını istemci yazımına kapatıyor',
+    firestoreRules.includes("'walletBalance'") &&
+      firestoreRules.includes("'systemBalance'") &&
+      firestoreRules.includes("'entitlementSnapshot'")
+  );
+
+  const linkLifecycleFile = readFileSync(
+    resolve(ROOT_DIR, 'functions/src/coaching/link-lifecycle.functions.ts'),
+    'utf8'
+  );
+  const subLifecycleFile = readFileSync(
+    resolve(ROOT_DIR, 'functions/src/billing/subscriptions-lifecycle.functions.ts'),
+    'utf8'
+  );
+  const panelRouteViewFile = readFileSync(
+    resolve(ROOT_DIR, 'src/components/shells/PanelRouteView.tsx'),
+    'utf8'
+  );
+  check(
+    layer,
+    'Faz 6.9+: Öğrenci onayı ücretsiz (deductionAmount: 0) ve aboneliksiz bağımsız bağ frozen_locked + awaiting_student_subscription olarak kilitleniyor',
+    linkLifecycleFile.includes("['awaiting_student_subscription']") &&
+      linkLifecycleFile.includes('deductionAmount: 0') &&
+      firestoreRules.includes("request.resource.data.accessStatus in ['active', 'frozen_locked']")
+  );
+  check(
+    layer,
+    'Faz 6.9+: Abonelik yaşam döngüsü (deneme/satın alma/yenileme/süre sonu) student_provider_links erişim kilidini senkronize ediyor',
+    subLifecycleFile.includes("collection('student_provider_links')") &&
+      subLifecycleFile.includes("lockedFeatures: ['subscription_expired']") &&
+      panelRouteViewFile.includes('CoachStudentSubscriptionGuard')
+  );
+
+  check(
+    layer,
+    'Faz 6.10: firestore.rules users üzerindeki streakInfo, xp, freezeCount ve lastStreakCalculatedDate alanlarını istemci yazımına kapatıyor',
+    firestoreRules.includes("'streakInfo'") &&
+      firestoreRules.includes("'xp'") &&
+      firestoreRules.includes("'freezeCount'") &&
+      firestoreRules.includes("'lastStreakCalculatedDate'")
+  );
+
+  // Faz 6.11: Dinamik Çok-Eğitmenli Öğrenci Randevuları Zero-Trust & Rules Denetimi
+  const studentApptServiceFile = readFileSync(
+    resolve(ROOT_DIR, 'src/lib/services/student-appointments.service.ts'),
+    'utf8'
+  );
+  check(
+    layer,
+    'Faz 6.11: firestore.rules appointments üzerinde öğrencinin doğrudan istemci yazımını kapatıyor ve provider_schedules changeWindowHours doğruluyor',
+    !firestoreRules.includes('isLinkedStudentReadingProviderSlots') &&
+      firestoreRules.includes('changeWindowHours') &&
+      firestoreRules.includes('match /appointments/{appointmentId}')
+  );
+  check(
+    layer,
+    'Faz 6.11: student-appointments.service.ts eğitmenleri users taramadan yalnızca student_provider_links üzerinden çözümlüyor',
+    studentApptServiceFile.includes("getPaginated('student_provider_links'") &&
+      !studentApptServiceFile.includes("getPaginated('users'")
+  );
+
+  // Faz 6.14: Eylem Bazlı Personel RBAC & Global Modül Bayrakları Rules Denetimi
+  const rbacRolesBlockMatch = firestoreRules.match(
+    /match \/rbac_roles\/\{roleId\}\s*\{[\s\S]*?\}/
+  );
+  const rbacRolesBlock = rbacRolesBlockMatch?.[0] ?? '';
+  check(
+    layer,
+    'Faz 6.14: firestore.rules rbac_roles (super_admin + son kullanıcı kilidi) ve system_settings/module_flags yalnızca SuperAdmin ile korunuyor',
+    rbacRolesBlock.includes("roleId != 'super_admin'") &&
+      rbacRolesBlock.includes('isSuperAdmin()') &&
+      rbacRolesBlock.includes('allow delete: if false') &&
+      firestoreRules.includes("'module_flags'")
+  );
 }
 
 // ============================================================================
@@ -793,6 +917,113 @@ function runLayer4PureEngineUnitTests(): void {
       )
   );
 
+  // 5B. Faz 6.12 — Seviye Bazlı Dinamik Ders-Soru Matrisi & Otomatik Ritim Motoru
+  const tytBlueprints = [
+    { subjectId: 'turkce', questionCount: 40, orderIndex: 10 },
+    { subjectId: 'sosyal', questionCount: 20, orderIndex: 20 },
+    { subjectId: 'matematik', questionCount: 40, orderIndex: 30 },
+    { subjectId: 'fen', questionCount: 20, orderIndex: 40 },
+  ];
+  const tytSummary = computeLevelQuestionSummary(
+    tytBlueprints,
+    DEFAULT_ACADEMIC_TAXONOMY.tracks
+  );
+  const tytRhythmNoBuffer = computeAutoRhythmSeconds({
+    durationMinutes: 165,
+    effectiveQuestionCount: tytSummary.effectiveQuestionsPerStudent,
+    bufferMinutes: 0,
+  });
+  const tytRhythmWithBuffer = computeAutoRhythmSeconds({
+    durationMinutes: 165,
+    effectiveQuestionCount: tytSummary.effectiveQuestionsPerStudent,
+    bufferMinutes: 15,
+  });
+  const tytLimits = buildSyncedSubjectQuestionLimits(tytBlueprints);
+  check(
+    layer,
+    'Faz 6.12: TYT ders matrisi toplamı (120) ve otomatik ritim (0 dk pay -> 83 sn, 15 dk pay -> 75 sn) doğru hesaplanır',
+    tytSummary.catalogTotalQuestions === 120 &&
+      tytSummary.effectiveQuestionsPerStudent === 120 &&
+      tytRhythmNoBuffer.effectivePaceSeconds === 83 &&
+      tytRhythmWithBuffer.effectivePaceSeconds === 75 &&
+      tytLimits.turkce === 40 &&
+      tytLimits.matematik === 40
+  );
+
+  const aytSeed = taxSeedBundle.curriculumLevels.find((l) => l.id === 'ayt');
+  const aytSummary = computeLevelQuestionSummary(
+    aytSeed?.examRules.subjectBlueprints,
+    DEFAULT_ACADEMIC_TAXONOMY.tracks
+  );
+  const aytRhythm = computeAutoRhythmSeconds({
+    durationMinutes: 180,
+    effectiveQuestionCount: aytSummary.effectiveQuestionsPerStudent,
+    bufferMinutes: 0,
+  });
+  check(
+    layer,
+    'Faz 6.12: AYT çok alanlı matrisi katalog 160, alan başı SAY/EA/SOZ 80 soru ve 180 dk / 0 dk pay -> 135 sn üretir',
+    aytSummary.catalogTotalQuestions === 160 &&
+      aytSummary.effectiveQuestionsPerStudent === 80 &&
+      aytSummary.trackQuestionTotals.SAY === 80 &&
+      aytSummary.trackQuestionTotals.EA === 80 &&
+      aytSummary.trackQuestionTotals.SOZ === 80 &&
+      aytRhythm.effectivePaceSeconds === 135
+  );
+
+  const mockSubjects = [
+    { id: 'matematik', name: 'Matematik', sortOrder: 10, levelIds: ['ayt'], taskTypeIds: [], branchCodesByLevel: {}, isActive: true, color: null, updatedAt: {} as never },
+    { id: 'fen', name: 'Fen Bilimleri', sortOrder: 20, levelIds: ['ayt'], taskTypeIds: [], branchCodesByLevel: {}, isActive: true, color: null, updatedAt: {} as never },
+    { id: 'edebiyat_sos1', name: 'Edebiyat - Sosyal 1', sortOrder: 30, levelIds: ['ayt'], taskTypeIds: [], branchCodesByLevel: {}, isActive: true, color: null, updatedAt: {} as never },
+    { id: 'sosyal_2', name: 'Sosyal Bilimler 2', sortOrder: 40, levelIds: ['ayt'], taskTypeIds: [], branchCodesByLevel: {}, isActive: true, color: null, updatedAt: {} as never },
+  ];
+  const aytSaySubjects = resolveLevelSubjectsForStudent(
+    aytSeed,
+    mockSubjects,
+    'track_say',
+    DEFAULT_ACADEMIC_TAXONOMY.tracks
+  );
+  const aytEaSubjects = resolveLevelSubjectsForStudent(
+    aytSeed,
+    mockSubjects,
+    'EA',
+    DEFAULT_ACADEMIC_TAXONOMY.tracks
+  );
+  check(
+    layer,
+    'Faz 6.12: resolveLevelSubjectsForStudent AYT SAY öğrencisine Mat+Fen (80), EA öğrencisine Mat+Ed-Sos1 (80) döndürür',
+    aytSaySubjects.map((s) => `${s.subjectId}:${s.maxQuestions}`).join(',') ===
+      'matematik:40,fen:40' &&
+      aytEaSubjects.map((s) => `${s.subjectId}:${s.maxQuestions}`).join(',') ===
+        'matematik:40,edebiyat_sos1:40'
+  );
+
+  const validRow = validateAndCompleteSubjectRow({
+    correct: 32,
+    wrong: 5,
+    maxQuestions: 40,
+  });
+  const invalidRow = validateAndCompleteSubjectRow({
+    correct: 35,
+    wrong: 10,
+    maxQuestions: 40,
+  });
+  const negativeRow = validateAndCompleteSubjectRow({
+    correct: -1,
+    wrong: 2,
+    maxQuestions: 40,
+  });
+  check(
+    layer,
+    'Faz 6.12: validateAndCompleteSubjectRow otomatik boş (32D+5Y -> 3B) ve üst sınır aşımını (35D+10Y -> EXCEEDS_MAX_QUESTIONS) yakalar',
+    validRow.valid === true &&
+      validRow.blank === 3 &&
+      invalidRow.valid === false &&
+      invalidRow.errorCode === 'EXCEEDS_MAX_QUESTIONS' &&
+      negativeRow.valid === false &&
+      negativeRow.errorCode === 'NEGATIVE_VALUE'
+  );
+
   // 6. Faz 6.7 Erişim Kapısı, Kurum Öğrencisi Politikası & Bağlantı Kodu Motoru
   const pendingCoachGate = evaluatePostLoginRoute({
     profile: {
@@ -852,16 +1083,16 @@ function runLayer4PureEngineUnitTests(): void {
   );
 
   const instPolicy = resolveStudentUiPolicy(
-    { activeCourseOrgId: 'org-dershane-1' } as never,
+    { activeCourseOrgId: 'org-dershane-1', activeCoachOrgId: 'org-dershane-1' } as never,
     []
   );
   const indepPolicy = resolveStudentUiPolicy(
-    { activeCourseOrgId: null } as never,
+    { activeCourseOrgId: null, activeCoachOrgId: null } as never,
     []
   );
   check(
     layer,
-    'Faz 6.7 resolveStudentUiPolicy kurum öğrencisinde faturalandırma/abonelik rotasını gizler',
+    'Faz 6.7/6.13 resolveStudentUiPolicy kurumsal koçluk öğrencisinde (activeCoachOrgId) faturalandırma/abonelik rotasını gizler',
     instPolicy.hideBillingAndPricing === true &&
       instPolicy.hiddenRoutes.includes('/ogrenci/abonelikler') &&
       indepPolicy.hideBillingAndPricing === false
@@ -869,12 +1100,748 @@ function runLayer4PureEngineUnitTests(): void {
 
   check(
     layer,
-    'Faz 6.7 classifyConnectionCode FOCUS, KOC, DERS, KRM ve SNF kodlarını doğru sınıflandırır',
+    'Faz 6.7/6.13 classifyConnectionCode FOCUS, KOC, KKOC, DERS, KRM ve SNF kodlarını doğru sınıflandırır',
     classifyConnectionCode(' focus ').kind === 'focus' &&
       classifyConnectionCode('koc-ab12cd').kind === 'coach' &&
+      classifyConnectionCode('kkoc-xy98ab').kind === 'external_org_coaching' &&
       classifyConnectionCode('ders-ab12cd').kind === 'tutor' &&
       classifyConnectionCode('krm-kurum1').kind === 'organization' &&
       classifyConnectionCode('snf-12a').kind === 'class'
+  );
+
+  // 7. Faz 6.9 Çift Katmanlı Cüzdan, 4 Adımlı İndirim/Kesinti & Yetki Matrisi Birim Testleri
+  const silverWithSpecialDiscount = calculateStudentPackagePricing({
+    coachOriginalPrice: 4500,
+    studentSpecialDiscountPercent: 20,
+    systemDeductionRate: 20,
+    minSystemDeduction: 1500,
+    discountPayer: 'system',
+  });
+  check(
+    layer,
+    'Faz 6.9 4.500 TL Gümüş + %20 öğrenci indirimi -> öğrenci 3.600 TL, sistem kesintisi indirimsiz fiyattan 1.500 TL taban',
+    silverWithSpecialDiscount.studentPriceBeforeCoupon === 3600 &&
+      silverWithSpecialDiscount.finalStudentPrice === 3600 &&
+      silverWithSpecialDiscount.percentageBasedDeduction === 900 &&
+      silverWithSpecialDiscount.basePlatformDeduction === 1500 &&
+      silverWithSpecialDiscount.totalCoachDeduction === 1500
+  );
+
+  const couponSystem = calculateStudentPackagePricing({
+    coachOriginalPrice: 4500,
+    studentSpecialDiscountPercent: 20,
+    systemDeductionRate: 20,
+    minSystemDeduction: 1500,
+    couponDiscountType: 'fixed',
+    couponDiscountValue: 300,
+    discountPayer: 'system',
+  });
+  const couponCoach = calculateStudentPackagePricing({
+    coachOriginalPrice: 4500,
+    studentSpecialDiscountPercent: 20,
+    systemDeductionRate: 20,
+    minSystemDeduction: 1500,
+    couponDiscountType: 'fixed',
+    couponDiscountValue: 300,
+    discountPayer: 'coach',
+  });
+  const couponProportional = calculateStudentPackagePricing({
+    coachOriginalPrice: 4500,
+    studentSpecialDiscountPercent: 20,
+    systemDeductionRate: 20,
+    minSystemDeduction: 1500,
+    couponDiscountType: 'fixed',
+    couponDiscountValue: 300,
+    discountPayer: 'proportional',
+  });
+  check(
+    layer,
+    'Faz 6.9 300 TL kuponda discountPayer (system=1200, coach=1500, proportional=1375) doğru hesaplanır',
+    couponSystem.finalStudentPrice === 3300 &&
+      couponSystem.totalCoachDeduction === 1200 &&
+      couponCoach.totalCoachDeduction === 1500 &&
+      couponProportional.totalCoachDeduction === 1375
+  );
+
+  const customMinDed = calculateFeaturePackageMinDeduction({
+    features: {
+      weekly_monthly_tracking: true,
+      basic_exam_tracking: true,
+      monthly_parent_report: true,
+      student_parent_ai_assistant: true,
+    },
+    quotas: {
+      aiQuestionQuota: 140,
+    },
+  });
+  check(
+    layer,
+    'Faz 6.9 calculateFeaturePackageMinDeduction özel paket özellik+kota tabanını doğru toplar (1.350 TL)',
+    customMinDed === 1350
+  );
+
+  const ledgerSummary = computeCoachLedgerFinancialSummary([
+    { coachId: 'SYSTEM', studentId: 'coach-1', type: 'DEPOSIT', amount: 5000 },
+    { coachId: 'coach-1', studentId: 'stu-1', type: 'DEPOSIT', amount: 4050 },
+    {
+      coachId: 'coach-1',
+      studentId: 'stu-1',
+      type: 'WITHDRAWAL',
+      amount: 3600,
+      coachDeductionAmount: 1500,
+    },
+  ]);
+  check(
+    layer,
+    'Faz 6.9 computeCoachLedgerFinancialSummary Koç Net Kazancı = 4.050 - 1.500 = 2.550 TL ve SYSTEM yüklemesini ayırır',
+    ledgerSummary.totalSystemDeposits === 5000 &&
+      ledgerSummary.totalStudentDeposits === 4050 &&
+      ledgerSummary.totalSystemDeductions === 1500 &&
+      ledgerSummary.coachNetEarnings === 2550
+  );
+
+  const futureMs = Date.now() + 7 * 24 * 60 * 60 * 1000;
+  const pastMs = Date.now() - 24 * 60 * 60 * 1000;
+  const bronzeSnap = buildEntitlementSnapshotFromPackage(
+    DEFAULT_SUBSCRIPTION_TEMPLATES.bronze,
+    false
+  );
+  const goldTrialSnap = buildEntitlementSnapshotFromPackage(
+    DEFAULT_SUBSCRIPTION_TEMPLATES.gold,
+    true
+  );
+
+  const instAccess = evaluateStudentEntitlementAccess(
+    { activeCourseOrgId: 'org-1', activeCoachOrgId: 'org-1', activeCoachId: 'coach-org-1' },
+    '/ogrenci/yapay-zeka'
+  );
+  const cabaAccess = evaluateStudentEntitlementAccess(
+    { activeCourseOrgId: null, activeCoachId: null },
+    '/ogrenci/kisilik-analizleri'
+  );
+  const noCoachAccess = evaluateStudentEntitlementAccess(
+    { activeCourseOrgId: null, activeCoachId: null },
+    '/ogrenci/yapay-zeka'
+  );
+  const bronzeAiAccess = evaluateStudentEntitlementAccess(
+    {
+      activeCoachId: 'coach-1',
+      subscriptionStatus: 'active',
+      subscriptionEndDate: futureMs,
+      entitlementSnapshot: bronzeSnap,
+    },
+    '/ogrenci/yapay-zeka'
+  );
+  const bronzePlanAccess = evaluateStudentEntitlementAccess(
+    {
+      activeCoachId: 'coach-1',
+      subscriptionStatus: 'active',
+      subscriptionEndDate: futureMs,
+      entitlementSnapshot: bronzeSnap,
+    },
+    '/ogrenci/haftalik-program'
+  );
+  const goldTrialQuotaOk = evaluateStudentEntitlementAccess(
+    {
+      activeCoachId: 'coach-1',
+      subscriptionStatus: 'trial',
+      isTrial: true,
+      subscriptionEndDate: futureMs,
+      askedAiQuestionsCount: 5,
+      entitlementSnapshot: goldTrialSnap,
+    },
+    'ai_question_quota'
+  );
+  const goldTrialQuotaFull = evaluateStudentEntitlementAccess(
+    {
+      activeCoachId: 'coach-1',
+      subscriptionStatus: 'trial',
+      isTrial: true,
+      subscriptionEndDate: futureMs,
+      askedAiQuestionsCount: 21,
+      entitlementSnapshot: goldTrialSnap,
+    },
+    'ai_question_quota'
+  );
+  const expiredGoldAccess = evaluateStudentEntitlementAccess(
+    {
+      activeCoachId: 'coach-1',
+      subscriptionStatus: 'active',
+      subscriptionEndDate: pastMs,
+      entitlementSnapshot: goldTrialSnap,
+    },
+    '/ogrenci/haftalik-program'
+  );
+
+  check(
+    layer,
+    'Faz 6.9 evaluateStudentEntitlementAccess kurum muafiyeti, ÇABA istisnası, Bronz/Altın yetki ve 21 soruluk deneme AI kotasını doğrular',
+    instAccess.allowed === true &&
+      instAccess.reason === 'institution_exempt' &&
+      cabaAccess.allowed === true &&
+      cabaAccess.reason === 'caba_always_open' &&
+      noCoachAccess.allowed === false &&
+      noCoachAccess.reason === 'no_coach_assigned' &&
+      bronzeAiAccess.allowed === false &&
+      bronzeAiAccess.reason === 'feature_not_in_plan' &&
+      bronzePlanAccess.allowed === true &&
+      goldTrialQuotaOk.allowed === true &&
+      goldTrialQuotaOk.remainingAiQuestions === 16 &&
+      goldTrialQuotaFull.allowed === false &&
+      goldTrialQuotaFull.reason === 'ai_quota_exhausted' &&
+      expiredGoldAccess.allowed === false &&
+      expiredGoldAccess.reason === 'subscription_expired'
+  );
+
+  // 8. Faz 6.10 — Seri/Dondurma, Akademik Yıl Isı Haritası, 5 Gün Deneme Cezası ve Gizli Seri
+  const boundsDec = getAcademicYearBounds('2026-12-20');
+  const boundsMar = getAcademicYearBounds('2027-03-15');
+  const gridSample = buildAcademicContributionGrid(
+    {
+      '2026-09-01': { completionPercent: 92, completedTasks: 5, totalTasks: 5, status: 'completed' },
+      '2026-09-02': { completionPercent: 40, completedTasks: 2, totalTasks: 5, status: 'frozen' },
+    },
+    boundsDec,
+    '2026-12-20'
+  );
+  check(
+    layer,
+    'Faz 6.10 getAcademicYearBounds Temmuz-Aralık ve Ocak-Haziran sınırlarını 1 Temmuz–30 Haziran olarak hesaplar',
+    boundsDec.startIso === '2026-07-01' &&
+      boundsDec.endIso === '2027-06-30' &&
+      boundsMar.startIso === '2026-07-01' &&
+      boundsMar.endIso === '2027-06-30' &&
+      gridSample.totalActiveDays === 1 &&
+      gridSample.totalFrozenDays === 1 &&
+      gridSample.monthLabels.length === 12
+  );
+
+  const pendingExamCheck = evaluatePendingExamTasks(
+    [
+      {
+        id: 'stu_2026-12-17',
+        programDate: '2026-12-17',
+        isPublished: true,
+        tasks: [
+          {
+            id: 't_warn',
+            assignedById: 'c1',
+            assignedByRole: 'coach',
+            type: 'exam',
+            targetCount: 1,
+            completedCount: 1,
+            isDone: true,
+          },
+        ],
+      },
+      {
+        id: 'stu_2026-12-14',
+        programDate: '2026-12-14',
+        isPublished: true,
+        tasks: [
+          {
+            id: 't_overdue',
+            assignedById: 'c1',
+            assignedByRole: 'coach',
+            type: 'mock_exam',
+            targetCount: 1,
+            completedCount: 1,
+            isDone: true,
+          },
+        ],
+      },
+    ],
+    [],
+    '2026-12-20'
+  );
+  check(
+    layer,
+    'Faz 6.10 evaluatePendingExamTasks 3 günlük gecikmeyi sarı uyarı, 6 günlük gecikmeyi kırmızı ceza kovasına ayırır',
+    pendingExamCheck.warningPendingExams.length === 1 &&
+      pendingExamCheck.warningPendingExams[0]?.taskId === 't_warn' &&
+      pendingExamCheck.overduePenaltyExams.length === 1 &&
+      pendingExamCheck.overduePenaltyExams[0]?.taskId === 't_overdue'
+  );
+
+  // %85 eşiği + 7 günde 1 dondurma hakkı (tavan 3) + dondurma tüketimi + gizli seri
+  const twentyOneSuccessDays = Array.from({ length: 28 }, (_, idx) => ({
+    dateIso: `2026-10-${String(idx + 1).padStart(2, '0')}`,
+    totalTasks: 4,
+    completedTasks: 4,
+    completionPercent: 100,
+  }));
+  const cap3Result = evaluateStreakProgression({
+    initialStreak: 0,
+    initialLongestStreak: 0,
+    initialFreezeCount: 0,
+    days: twentyOneSuccessDays,
+  });
+  const freezeConsumeResult = evaluateStreakProgression({
+    initialStreak: 7,
+    initialLongestStreak: 7,
+    initialFreezeCount: 1,
+    days: [
+      { dateIso: '2026-11-01', totalTasks: 4, completedTasks: 2, completionPercent: 50 },
+    ],
+  });
+  const penaltyResetResult = evaluateStreakProgression({
+    initialStreak: 9,
+    initialLongestStreak: 9,
+    initialFreezeCount: 2,
+    days: [],
+    hasOverdueExamPenalty: true,
+  });
+  const secretActive = evaluateSecretStreak(1, 2, '2026-12-14');
+  const secretInactive = evaluateSecretStreak(1, 0, '2026-12-14');
+
+  check(
+    layer,
+    'Faz 6.10 %85 eşiği, 7 günde 1 dondurma (tavan 3), dondurma koruması, deneme cezası ve gizli seri koşullarını doğrular',
+    cap3Result.currentStreak === 28 &&
+      cap3Result.freezeCount === 3 &&
+      freezeConsumeResult.currentStreak === 7 &&
+      freezeConsumeResult.freezeCount === 0 &&
+      freezeConsumeResult.frozenDates.includes('2026-11-01') &&
+      penaltyResetResult.currentStreak === 0 &&
+      penaltyResetResult.streakResetByExamPenalty === true &&
+      secretActive.isActive === true &&
+      secretInactive.isActive === false
+  );
+
+  // 14. Faz 6.11 — Dinamik Çok-Eğitmenli Randevu & Slot Motoru (appointment-slots-engine.ts)
+  // 2026-12-21 = Pazartesi ('mon')
+  const slotTestDate = '2026-12-21';
+  const slotNowMs = buildIstanbulTimestampMs('2026-12-20', '10:00');
+  const mondaySchedule = {
+    monday: [{ start: '09:00', end: '12:00' }],
+    tuesday: [],
+    wednesday: [],
+    thursday: [],
+    friday: [],
+    saturday: [],
+    sunday: [],
+  };
+
+  const slots45Plus15 = generateDynamicSlotsForService({
+    isoDate: slotTestDate,
+    weeklyHours: mondaySchedule,
+    blockedDates: [],
+    durationMinutes: 45,
+    bufferMinutes: 15,
+    providerBusyIntervals: [],
+    studentBusyIntervals: [],
+    nowMs: slotNowMs,
+  });
+  const slots60Plus15 = generateDynamicSlotsForService({
+    isoDate: slotTestDate,
+    weeklyHours: mondaySchedule,
+    blockedDates: [],
+    durationMinutes: 60,
+    bufferMinutes: 15,
+    providerBusyIntervals: [],
+    studentBusyIntervals: [],
+    nowMs: slotNowMs,
+  });
+  check(
+    layer,
+    'Faz 6.11 generateDynamicSlotsForService 45+15dk (60dk adım) ve 60+15dk (75dk adım) dinamik slotlarını üretir',
+    slots45Plus15.length === 3 &&
+      slots45Plus15[0]?.startTime === '09:00' &&
+      slots45Plus15[0]?.endTime === '09:45' &&
+      slots45Plus15[1]?.startTime === '10:00' &&
+      slots45Plus15[2]?.startTime === '11:00' &&
+      slots60Plus15.length === 2 &&
+      slots60Plus15[0]?.startTime === '09:00' &&
+      slots60Plus15[0]?.endTime === '10:00' &&
+      slots60Plus15[1]?.startTime === '10:15' &&
+      slots60Plus15[1]?.endTime === '11:15'
+  );
+
+  // Çift yönlü çakışma: 09:00-09:45 eğitmen meşgul, 11:00-11:45 öğrenci başka eğitmende meşgul
+  const conflictSlots = generateDynamicSlotsForService({
+    isoDate: slotTestDate,
+    weeklyHours: mondaySchedule,
+    blockedDates: [],
+    durationMinutes: 45,
+    bufferMinutes: 15,
+    providerBusyIntervals: [
+      {
+        startMs: buildIstanbulTimestampMs(slotTestDate, '09:00'),
+        endMs: buildIstanbulTimestampMs(slotTestDate, '09:45'),
+        bufferMinutes: 15,
+      },
+    ],
+    studentBusyIntervals: [
+      {
+        startMs: buildIstanbulTimestampMs(slotTestDate, '11:00'),
+        endMs: buildIstanbulTimestampMs(slotTestDate, '11:45'),
+      },
+    ],
+    nowMs: slotNowMs,
+  });
+  check(
+    layer,
+    'Faz 6.11 çift yönlü çakışma kontrolü eğitmen (provider_busy) ve öğrenci (student_busy) çakışmalarını ayrı işaretler',
+    conflictSlots[0]?.available === false &&
+      conflictSlots[0]?.unavailableReason === 'provider_busy' &&
+      conflictSlots[1]?.available === true &&
+      conflictSlots[2]?.available === false &&
+      conflictSlots[2]?.unavailableReason === 'student_busy'
+  );
+
+  // Dinamik değişiklik penceresi (changeWindowHours)
+  const baseNow = Date.parse('2026-12-20T12:00:00Z');
+  const win23hDefault = evaluateAppointmentChangeWindow(
+    baseNow + 23 * 3_600_000,
+    baseNow,
+    24
+  );
+  const win25hDefault = evaluateAppointmentChangeWindow(
+    baseNow + 25 * 3_600_000,
+    baseNow,
+    24
+  );
+  const win14hCustom12 = evaluateAppointmentChangeWindow(
+    baseNow + 14 * 3_600_000,
+    baseNow,
+    12
+  );
+  const winUnlimited = evaluateAppointmentChangeWindow(
+    baseNow + 30 * 60_000,
+    baseNow,
+    0
+  );
+  check(
+    layer,
+    'Faz 6.11 evaluateAppointmentChangeWindow 24s varsayılan, 12s özel eğitmen penceresi ve 0 sınırsız kuralını doğrular',
+    win23hDefault.canModify === false &&
+      win25hDefault.canModify === true &&
+      win14hCustom12.canModify === true &&
+      winUnlimited.canModify === true
+  );
+
+  // Veli randevusu izolasyonu + KPI hesabı
+  const kpis = computeStudentAppointmentKpis([
+    {
+      status: 'confirmed',
+      isParentMeeting: false,
+      bookedByRole: 'student',
+      serviceId: 's1',
+      studentId: 'stu_1',
+      providerId: 'coach_1',
+      requesterId: 'stu_1',
+    },
+    {
+      status: 'pending',
+      isParentMeeting: false,
+      bookedByRole: 'student',
+      serviceId: 's2',
+      studentId: 'stu_1',
+      providerId: 'tutor_1',
+      requesterId: 'stu_1',
+    },
+    {
+      status: 'completed',
+      isParentMeeting: false,
+      bookedByRole: 'coach',
+      serviceId: 's1',
+      studentId: 'stu_1',
+      providerId: 'coach_1',
+      requesterId: 'coach_1',
+    },
+    // Veli görüşmeleri hariç tutulmalı
+    {
+      status: 'confirmed',
+      isParentMeeting: true,
+      bookedByRole: 'parent',
+      serviceId: 'parent_meeting',
+      studentId: 'stu_1',
+      providerId: 'coach_1',
+      requesterId: 'parent_1',
+    },
+    {
+      status: 'pending',
+      bookedByRole: 'parent',
+      serviceId: 's1',
+      studentId: 'stu_1',
+      providerId: 'coach_1',
+      requesterId: 'parent_1',
+    },
+    // İptal / katılınmayanlar KPI'ya girmemeli
+    {
+      status: 'cancelled',
+      isParentMeeting: false,
+      bookedByRole: 'student',
+      serviceId: 's1',
+      studentId: 'stu_1',
+      providerId: 'coach_1',
+      requesterId: 'stu_1',
+    },
+    {
+      status: 'no_show',
+      isParentMeeting: false,
+      bookedByRole: 'student',
+      serviceId: 's1',
+      studentId: 'stu_1',
+      providerId: 'coach_1',
+      requesterId: 'stu_1',
+    },
+  ]);
+  check(
+    layer,
+    'Faz 6.11 computeStudentAppointmentKpis veli görüşmelerini ve iptal/katılınmayan kayıtları hariç tutar',
+    kpis.activeConfirmedCount === 1 &&
+      kpis.pendingCount === 1 &&
+      kpis.completedCount === 1
+  );
+
+  // 15. Faz 6.13 — 5 Senaryolu Kurum-Koç İlişki Mimarisi (activeCourseOrgId vs activeCoachOrgId)
+  const sc0 = resolveStudentCoachingScenario({
+    activeCourseOrgId: null,
+    activeCoachId: null,
+    activeCoachOrgId: null,
+  });
+  const sc1 = resolveStudentCoachingScenario({
+    activeCourseOrgId: null,
+    activeCoachId: 'coach-1',
+    activeCoachOrgId: null,
+  });
+  const sc2 = resolveStudentCoachingScenario({
+    activeCourseOrgId: 'org-a',
+    activeCoachId: 'coach-1',
+    activeCoachOrgId: 'org-a',
+  });
+  const sc3 = resolveStudentCoachingScenario({
+    activeCourseOrgId: 'org-a',
+    activeCoachId: 'coach-2',
+    activeCoachOrgId: null,
+  });
+  const sc4 = resolveStudentCoachingScenario({
+    activeCourseOrgId: null,
+    activeCoachId: 'coach-1',
+    activeCoachOrgId: 'org-a',
+  });
+  const sc5 = resolveStudentCoachingScenario({
+    activeCourseOrgId: 'org-a',
+    activeCoachId: 'coach-3',
+    activeCoachOrgId: 'org-b',
+  });
+
+  check(
+    layer,
+    'Faz 6.13 resolveStudentCoachingScenario tüm 5 senaryoyu + koçsuz durumu eksiksiz sınıflandırır',
+    sc0 === 'no_coach' &&
+      sc1 === 'independent_no_org' &&
+      sc2 === 'same_org_coaching' &&
+      sc3 === 'org_with_independent_coach' &&
+      sc4 === 'external_org_coaching_only' &&
+      sc5 === 'dual_org_split'
+  );
+
+  const policySc1 = resolveStudentUiPolicy(
+    { activeCourseOrgId: null, activeCoachId: 'coach-1', activeCoachOrgId: null } as never
+  );
+  const policySc2 = resolveStudentUiPolicy(
+    { activeCourseOrgId: 'org-a', activeCoachId: 'coach-1', activeCoachOrgId: 'org-a' } as never,
+    { id: 'org-a', name: 'Kurum A', uiPolicy: { blockExternalCoachingCodes: false } } as never
+  );
+  const policySc3 = resolveStudentUiPolicy(
+    { activeCourseOrgId: 'org-a', activeCoachId: 'coach-2', activeCoachOrgId: null } as never,
+    { id: 'org-a', name: 'Kurum A', uiPolicy: { blockExternalCoachingCodes: true } } as never
+  );
+  const policySc4 = resolveStudentUiPolicy(
+    { activeCourseOrgId: null, activeCoachId: 'coach-1', activeCoachOrgId: 'org-a' } as never,
+    null,
+    { id: 'org-a', name: 'Kurum A' } as never
+  );
+  const policySc5 = resolveStudentUiPolicy(
+    { activeCourseOrgId: 'org-a', activeCoachId: 'coach-3', activeCoachOrgId: 'org-b' } as never,
+    { id: 'org-a', name: 'Kurum A' } as never,
+    { id: 'org-b', name: 'Kurum B Koçluk' } as never
+  );
+
+  check(
+    layer,
+    'Faz 6.13 resolveStudentUiPolicy Senaryo 1 ve 3 için cüzdanı AÇIK, Senaryo 2, 4 ve 5 için GİZLİ tutar ve kapalı bahçe bayrağını okur',
+    policySc1.hideBillingAndPricing === false &&
+      policySc2.hideBillingAndPricing === true &&
+      policySc2.coachingSponsorOrgName === 'Kurum A' &&
+      policySc3.hideBillingAndPricing === false &&
+      policySc3.blockExternalCoachingCodes === true &&
+      policySc4.hideBillingAndPricing === true &&
+      policySc4.coachingSponsorOrgName === 'Kurum A' &&
+      policySc5.hideBillingAndPricing === true &&
+      policySc5.coachingSponsorOrgName === 'Kurum B Koçluk'
+  );
+
+  const sc3Entitlement = evaluateStudentEntitlementAccess(
+    {
+      activeCourseOrgId: 'org-a',
+      activeCoachId: 'coach-2',
+      activeCoachOrgId: null,
+      subscriptionStatus: 'none',
+    },
+    '/ogrenci/yapay-zeka'
+  );
+  const sc4Entitlement = evaluateStudentEntitlementAccess(
+    {
+      activeCourseOrgId: null,
+      activeCoachId: 'coach-1',
+      activeCoachOrgId: 'org-a',
+      subscriptionStatus: 'none',
+    },
+    '/ogrenci/yapay-zeka'
+  );
+  const sc5Entitlement = evaluateStudentEntitlementAccess(
+    {
+      activeCourseOrgId: 'org-a',
+      activeCoachId: 'coach-3',
+      activeCoachOrgId: 'org-b',
+      subscriptionStatus: 'none',
+    },
+    '/ogrenci/yapay-zeka'
+  );
+
+  check(
+    layer,
+    'Faz 6.13 evaluateStudentEntitlementAccess Senaryo 3te bireysel abonelik ister, Senaryo 4 ve 5te institution_exempt muafiyeti tanır',
+    sc3Entitlement.allowed === false &&
+      sc3Entitlement.reason !== 'institution_exempt' &&
+      sc4Entitlement.allowed === true &&
+      sc4Entitlement.reason === 'institution_exempt' &&
+      sc5Entitlement.allowed === true &&
+      sc5Entitlement.reason === 'institution_exempt'
+  );
+
+  // Faz 6.14: Eylem Bazlı Personel RBAC & Global Modül Aç/Kapa Saf Motor Testleri
+  const noEndUserRolesInCatalog = STAFF_ROLE_CATALOG.every(
+    (item) => !isEndUserExcludedRole(item.roleId)
+  );
+  check(
+    layer,
+    'Faz 6.14 STAFF_ROLE_CATALOG son kullanıcı rollerini içermez (yalnızca HQ ve Kurum personel alt rolleri)',
+    STAFF_ROLE_CATALOG.length === 9 && noEndUserRolesInCatalog
+  );
+
+  check(
+    layer,
+    'Faz 6.14 hasStaffPermission super_admin için tüm eylemlerde true, curriculum_editor için yalnızca yetkili eylemlerde true döner',
+    hasStaffPermission('super_admin', {}, 'finance.deposit_coach_balance', true) === true &&
+      hasStaffPermission('super_admin', {}, 'system.manage_module_flags', false) === true &&
+      hasStaffPermission(
+        'curriculum_editor',
+        DEFAULT_STAFF_ROLE_PERMISSIONS,
+        'curriculum.manage',
+        false
+      ) === true &&
+      hasStaffPermission(
+        'curriculum_editor',
+        DEFAULT_STAFF_ROLE_PERMISSIONS,
+        'catalog.approve',
+        false
+      ) === true &&
+      hasStaffPermission(
+        'curriculum_editor',
+        DEFAULT_STAFF_ROLE_PERMISSIONS,
+        'finance.deposit_coach_balance',
+        false
+      ) === false
+  );
+
+  const sampleAdminNav = [
+    { routePath: '/yonetici/ozet' },
+    { routePath: '/yonetici/mufredat-katalog' },
+    { routePath: '/yonetici/ticaret-finans' },
+    { routePath: '/yonetici/rbac-yetkiler' },
+  ];
+  const filteredForCurriculum = filterAdminNavigationByPermissions(
+    sampleAdminNav,
+    'curriculum_editor',
+    DEFAULT_STAFF_ROLE_PERMISSIONS,
+    false
+  );
+  const filteredForSuperAdmin = filterAdminNavigationByPermissions(
+    sampleAdminNav,
+    'super_admin',
+    DEFAULT_STAFF_ROLE_PERMISSIONS,
+    true
+  );
+  check(
+    layer,
+    'Faz 6.14 filterAdminNavigationByPermissions yetkisiz HQ ekranlarını gizler, super_admin için tümünü gösterir',
+    filteredForCurriculum.some((n) => n.routePath === '/yonetici/mufredat-katalog') &&
+      !filteredForCurriculum.some((n) => n.routePath === '/yonetici/ticaret-finans') &&
+      !filteredForCurriculum.some((n) => n.routePath === '/yonetici/rbac-yetkiler') &&
+      filteredForSuperAdmin.length === sampleAdminNav.length
+  );
+
+  const disabledStoreFlags = {
+    store_marketplace: {
+      enabled: false,
+      maintenanceMessage: 'Planlı stok bakımı yapılmaktadır.',
+    },
+  };
+  const studentStoreEval = isModuleEnabledForUser(
+    'store_marketplace',
+    disabledStoreFlags,
+    false
+  );
+  const adminStoreEval = isModuleEnabledForUser(
+    'store_marketplace',
+    disabledStoreFlags,
+    true
+  );
+  const defaultLibraryEval = isModuleEnabledForUser(
+    'library_booking',
+    disabledStoreFlags,
+    false
+  );
+  check(
+    layer,
+    'Faz 6.14 isModuleEnabledForUser kapalı modülde normal kullanıcıyı engeller, super_admin için önizleme izni verir',
+    studentStoreEval.enabled === false &&
+      studentStoreEval.bypassAsAdmin === false &&
+      studentStoreEval.maintenanceMessage === 'Planlı stok bakımı yapılmaktadır.' &&
+      adminStoreEval.enabled === true &&
+      adminStoreEval.bypassAsAdmin === true &&
+      defaultLibraryEval.enabled === true
+  );
+
+  check(
+    layer,
+    'Faz 6.14+ öğrenci bakım modülleri ve parametrik çapraz-panel rotaları doğru modüle çözümlenir',
+    GLOBAL_MODULE_CATALOG.length === 17 &&
+      resolveModuleKeyForRoute('/ogrenci/kesif') === 'local_discovery' &&
+      resolveModuleKeyForRoute('/koc/talepler') === 'local_discovery' &&
+      resolveModuleKeyForRoute('/ogrenci/randevular') === 'appointment_system' &&
+      resolveModuleKeyForRoute('/koc/ogrenciler/:studentId/randevular') ===
+        'appointment_system' &&
+      resolveModuleKeyForRoute('/koc/ogrenciler/stu_42/randevular') ===
+        'appointment_system' &&
+      resolveModuleKeyForRoute('/ogrenci/kocluk') === 'coaching_workspace' &&
+      resolveModuleKeyForRoute('/koc/ogrenciler/stu_42/haftalik-program') ===
+        'coaching_workspace' &&
+      resolveModuleKeyForRoute('/veli/calisma-programlari') ===
+        'coaching_workspace' &&
+      resolveModuleKeyForRoute('/ogrenci/denemeler') === 'exams_analysis' &&
+      resolveModuleKeyForRoute('/koc/ogrenciler/stu_42/derin-analiz') ===
+        'exams_analysis' &&
+      resolveModuleKeyForRoute('/kurum/toplu-deneme-karneleri') ===
+        'exams_analysis' &&
+      resolveModuleKeyForRoute('/ogrenci/zaman-yonetimi') === 'time_management' &&
+      resolveModuleKeyForRoute('/ogrenci/kisilik-analizleri') ===
+        'personality_assessments' &&
+      resolveModuleKeyForRoute('/koc/ogrenciler/stu_42/kisilik-analizi') ===
+        'personality_assessments' &&
+      resolveModuleKeyForRoute('/ogrenci/topluluk') === 'student_community' &&
+      resolveModuleKeyForRoute('/ogrenci/abonelikler') ===
+        'student_entitlements' &&
+      resolveModuleKeyForRoute('/koc/ogrenciler/stu_42/cuzdan') ===
+        'student_entitlements' &&
+      resolveModuleKeyForRoute('/ogrenci/profilim') === 'student_profile' &&
+      resolveModuleKeyForRoute('/koc/ogrenciler/stu_42/profil') ===
+        'student_profile' &&
+      resolveModuleKeyForRoute('/ogrenci/ayarlar') === 'student_settings'
   );
 }
 
@@ -972,6 +1939,88 @@ async function runLayer5EmulatorSecurityRulesTests(): Promise<void> {
       check(
         layer,
         'Öğrenci ve koç CRM/İK/İletişim logu ve ödeme hakedişlerine erişemiyor',
+        true
+      );
+
+      // Faz 6.13 Senaryo 5: Çift-Kiracı İzolasyonu (OrgA full_course vs OrgB coaching_only) + Client activeCoachOrgId Kilidi
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        const adminDb = ctx.firestore();
+        await setDoc(doc(adminDb, 'users', 'sc5-student'), {
+          uid: 'sc5-student',
+          email: 'sc5@test.local',
+          firstName: 'Senaryo5',
+          lastName: 'Ogrenci',
+          activeCourseOrgId: 'org-a',
+          activeCoachOrgId: 'org-b',
+          activeCoachId: 'coach-b',
+          activeCoachLinkId: 'sc5-student_coach-b_coach_org-b',
+          isDeleted: false,
+        });
+        await setDoc(doc(adminDb, 'memberships', 'org-a_admin-a'), {
+          id: 'org-a_admin-a',
+          orgId: 'org-a',
+          userId: 'admin-a',
+          roleId: 'institution_admin',
+          status: 'active',
+          isDeleted: false,
+        });
+        await setDoc(doc(adminDb, 'memberships', 'org-b_admin-b'), {
+          id: 'org-b_admin-b',
+          orgId: 'org-b',
+          userId: 'admin-b',
+          roleId: 'institution_admin',
+          status: 'active',
+          isDeleted: false,
+        });
+        await setDoc(
+          doc(adminDb, 'student_provider_links', 'sc5-student_coach-b_coach_org-b'),
+          {
+            id: 'sc5-student_coach-b_coach_org-b',
+            studentId: 'sc5-student',
+            providerId: 'coach-b',
+            providerRole: 'coach',
+            contextType: 'organization',
+            orgId: 'org-b',
+            accessStatus: 'active',
+            isDeleted: false,
+          }
+        );
+        await setDoc(doc(adminDb, 'turnstile_logs', 'tlog-orga-1'), {
+          id: 'tlog-orga-1',
+          orgId: 'org-a',
+          userId: 'sc5-student',
+          direction: 'in',
+        });
+      });
+
+      const orgAAdminDb = testEnv
+        .authenticatedContext('admin-a', { roleId: 'institution_admin' })
+        .firestore();
+      const orgBAdminDb = testEnv
+        .authenticatedContext('admin-b', { roleId: 'institution_admin' })
+        .firestore();
+      const sc5StudentDb = testEnv
+        .authenticatedContext('sc5-student', { roleId: 'student' })
+        .firestore();
+
+      // OrgA yöneticisi OrgB koçluk bağını okuyamaz
+      await assertFails(
+        getDoc(
+          doc(orgAAdminDb, 'student_provider_links', 'sc5-student_coach-b_coach_org-b')
+        )
+      );
+      // OrgB yöneticisi OrgA turnike logunu okuyamaz
+      await assertFails(getDoc(doc(orgBAdminDb, 'turnstile_logs', 'tlog-orga-1')));
+      // Öğrenci doğrudan client üzerinden activeCoachOrgId yazamaz
+      await assertFails(
+        updateDoc(doc(sc5StudentDb, 'users', 'sc5-student'), {
+          activeCoachOrgId: 'org-hacked',
+        })
+      );
+
+      check(
+        layer,
+        'Faz 6.13 Senaryo 5: OrgA→OrgB link okuması, OrgB→OrgA turnike logu ve istemciden activeCoachOrgId yazımı reddedildi',
         true
       );
     }

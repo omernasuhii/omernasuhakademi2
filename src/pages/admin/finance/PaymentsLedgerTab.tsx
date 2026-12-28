@@ -1,5 +1,6 @@
 // FILE: src/pages/admin/finance/PaymentsLedgerTab.tsx
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useUserNamesMap } from '@/lib/hooks/useUserNamesMap';
 import type { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import {
   CreditCard,
@@ -249,7 +250,16 @@ export function PaymentsLedgerTab() {
     );
   };
 
-  const colHelpers = { t, formatCurrency, formatDateTime };
+  const userUids = useMemo(
+    () => [
+      ...sessions.map((s) => s.userId),
+      ...abandonedCarts.map((c) => c.userId),
+    ],
+    [sessions, abandonedCarts]
+  );
+  const userNamesMap = useUserNamesMap(userUids);
+
+  const colHelpers = { t, formatCurrency, formatDateTime, userNamesMap };
   const activeRowsCount =
     viewKind === 'sessions'
       ? sessions.length
@@ -261,34 +271,34 @@ export function PaymentsLedgerTab() {
 
   const paymentTypeOptions = [
     { value: 'all', label: t('adminCommerceFinance.allPaymentTypes') },
-    { value: 'wallet_topup', label: 'wallet_topup' },
-    { value: 'b2b_subscription_invoice', label: 'b2b_subscription_invoice' },
-    { value: 'platform_online_course', label: 'platform_online_course' },
-    { value: 'platform_event', label: 'platform_event' },
+    { value: 'wallet_topup', label: 'Cüzdan Bakiye Yükleme' },
+    { value: 'b2b_subscription_invoice', label: 'Kurumsal Paket Ödemesi' },
+    { value: 'platform_online_course', label: 'Online Eğitim Satışı' },
+    { value: 'platform_event', label: 'Etkinlik Bileti' },
   ];
 
   const filterOptions =
     viewKind === 'sessions'
       ? [
           { value: 'all', label: t('common.all') },
-          { value: 'initiated', label: 'initiated' },
-          { value: 'paid', label: 'paid' },
-          { value: 'failed', label: 'failed' },
+          { value: 'initiated', label: 'Başlatıldı' },
+          { value: 'paid', label: 'Ödendi' },
+          { value: 'failed', label: 'Başarısız' },
         ]
       : viewKind === 'orders'
         ? [
             { value: 'all', label: t('common.all') },
-            { value: 'pay_on_delivery', label: 'pay_on_delivery' },
-            { value: 'pay_at_store', label: 'pay_at_store' },
-            { value: 'cancelled', label: 'cancelled' },
+            { value: 'pay_on_delivery', label: 'Kapıda Ödeme' },
+            { value: 'pay_at_store', label: 'Mağazada Ödeme' },
+            { value: 'cancelled', label: 'İptal Edildi' },
           ]
         : viewKind === 'abandoned_carts'
           ? [
               { value: 'all', label: t('common.all') },
-              { value: 'abandoned', label: 'abandoned' },
-              { value: 'reminded', label: 'reminded' },
-              { value: 'recovered', label: 'recovered' },
-              { value: 'expired', label: 'expired' },
+              { value: 'abandoned', label: 'Terk Edildi' },
+              { value: 'reminded', label: 'Hatırlatıldı' },
+              { value: 'recovered', label: 'Kurtarıldı' },
+              { value: 'expired', label: 'Süresi Doldu' },
             ]
           : [];
 

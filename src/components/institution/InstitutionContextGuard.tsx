@@ -26,11 +26,16 @@ import { firestoreService } from '@/lib/services/firestore.service';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { useContextStore } from '@/lib/stores/context.store';
 import { useI18nStore } from '@/lib/stores/i18n.store';
+import { ORG_TYPES } from '@/lib/types/constants';
 import type {
   MembershipDoc,
   OrgEnabledModules,
   OrganizationDoc,
 } from '@/lib/types/domains/identity';
+import {
+  createSuperAdminPreviewOrg,
+  isSuperAdminPreviewOrgId,
+} from '@/lib/utils/super-admin-preview';
 
 export interface InstitutionGuardContextValue {
   orgId: string;
@@ -63,8 +68,10 @@ export const InstitutionContextGuard: React.FC<
   InstitutionContextGuardProps
 > = ({ requiredModule, children }) => {
   const { t } = useI18nStore();
-  const { claims, profile } = useAuthStore();
+  const { firebaseUser, claims, profile } = useAuthStore();
   const { activeOrgId } = useContextStore();
+  const isSuperAdmin = Boolean(claims.isSuperAdmin);
+  const actorUid = firebaseUser?.uid ?? profile?.uid ?? 'super_admin';
 
   const [resolvedOrgId, setResolvedOrgId] = useState<string | null>(
     activeOrgId ?? profile?.defaultOrgId ?? profile?.activeCourseOrgId ?? null
@@ -110,8 +117,32 @@ export const InstitutionContextGuard: React.FC<
       }
 
       if (!targetOrgId) {
-        setOrganization(null);
-        setResolvedOrgId(null);
+        if (isSuperAdmin) {
+          const previewOrg = createSuperAdminPreviewOrg(
+            ORG_TYPES.INSTITUTION,
+            actorUid
+          );
+          setAvailableOrgs([previewOrg]);
+          setResolvedOrgId(previewOrg.id);
+          setOrganization(previewOrg);
+          setActiveStudentSeatsUsed(0);
+        } else {
+          setOrganization(null);
+          setResolvedOrgId(null);
+        }
+        setIsLoading(false);
+        return;
+      }
+
+      if (isSuperAdminPreviewOrgId(targetOrgId)) {
+        const previewOrg = createSuperAdminPreviewOrg(
+          ORG_TYPES.INSTITUTION,
+          actorUid
+        );
+        setAvailableOrgs((prev) => (prev.length > 0 ? prev : [previewOrg]));
+        setResolvedOrgId(previewOrg.id);
+        setOrganization(previewOrg);
+        setActiveStudentSeatsUsed(0);
         setIsLoading(false);
         return;
       }
@@ -139,6 +170,14 @@ export const InstitutionContextGuard: React.FC<
         const fallbackOrg = activeInstOrgs[0];
         setResolvedOrgId(fallbackOrg.id);
         setOrganization(fallbackOrg);
+      } else if (!orgDoc && isSuperAdmin) {
+        const previewOrg = createSuperAdminPreviewOrg(
+          ORG_TYPES.INSTITUTION,
+          actorUid
+        );
+        setAvailableOrgs([previewOrg]);
+        setResolvedOrgId(previewOrg.id);
+        setOrganization(previewOrg);
       } else {
         setResolvedOrgId(orgDoc ? orgDoc.id : targetOrgId);
         setOrganization(orgDoc);
@@ -149,16 +188,29 @@ export const InstitutionContextGuard: React.FC<
       ).length;
       setActiveStudentSeatsUsed(activeSeats);
     } catch (err) {
-      setErrorMessage(
-        err instanceof Error
-          ? err.message
-          : 'Kurum bağlamı yüklenirken bir hata oluştu.'
-      );
+      if (isSuperAdmin) {
+        const previewOrg = createSuperAdminPreviewOrg(
+          ORG_TYPES.INSTITUTION,
+          actorUid
+        );
+        setAvailableOrgs([previewOrg]);
+        setResolvedOrgId(previewOrg.id);
+        setOrganization(previewOrg);
+        setActiveStudentSeatsUsed(0);
+      } else {
+        setErrorMessage(
+          err instanceof Error
+            ? err.message
+            : 'Kurum bağlamı yüklenirken bir hata oluştu.'
+        );
+      }
     } finally {
       setIsLoading(false);
     }
   }, [
     activeOrgId,
+    actorUid,
+    isSuperAdmin,
     profile?.activeCourseOrgId,
     profile?.defaultOrgId,
     resolvedOrgId,
@@ -205,7 +257,7 @@ export const InstitutionContextGuard: React.FC<
     );
   }
 
-  if (organization.status === 'suspended') {
+  if (organization.status === 'suspended' && !isSuperAdmin) {
     return (
       <LockedState
         decision={{
@@ -219,6 +271,7 @@ export const InstitutionContextGuard: React.FC<
   }
 
   if (
+    !isSuperAdmin &&
     requiredModule &&
     organization.enabledModules?.[String(requiredModule)] === false
   ) {

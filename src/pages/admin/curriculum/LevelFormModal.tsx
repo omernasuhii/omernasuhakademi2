@@ -13,25 +13,64 @@ import {
 import { AppError, curriculumService } from '@/lib/services';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import { useTaxonomyStore } from '@/lib/stores/taxonomyStore';
-import type { CurriculumLevelDoc } from '@/lib/types/domains/academic';
+import type {
+  CurriculumLevelDoc,
+  CurriculumSubjectDoc,
+  ExamLevelSubjectBlueprint,
+  ExamRhythmMode,
+} from '@/lib/types/domains/academic';
+import {
+  buildSyncedSubjectQuestionLimits,
+  computeAutoRhythmSeconds,
+  computeLevelQuestionSummary,
+  sanitizeSubjectBlueprints,
+} from '@/lib/utils/exam-blueprint';
 import { resolveExamRulesForLevel } from '@/lib/utils/taxonomy-resolver';
 import {
   COLOR_TOKEN_VALUES,
   getColorSelectOptions,
 } from './curriculum-ui-helpers';
+import { LevelSubjectBlueprintEditor } from './LevelSubjectBlueprintEditor';
 
 export interface LevelFormModalProps {
   open: boolean;
   onClose: () => void;
   level: CurriculumLevelDoc | null;
+  subjects: readonly CurriculumSubjectDoc[];
   defaultSortOrder: number;
   onSaved: () => Promise<void>;
+}
+
+function hydrateBlueprintsFromLevel(
+  level: CurriculumLevelDoc,
+  subjects: readonly CurriculumSubjectDoc[]
+): ExamLevelSubjectBlueprint[] {
+  const rules = resolveExamRulesForLevel(level);
+  const direct = sanitizeSubjectBlueprints(rules.subjectBlueprints);
+  if (direct.length > 0) return direct;
+
+  const limits = rules.subjectQuestionLimits;
+  if (limits && typeof limits === 'object') {
+    const subjectOrder = new Map<string, number>();
+    subjects.forEach((s) => subjectOrder.set(s.id, s.sortOrder));
+    const fromLimits = Object.entries(limits)
+      .map(([subjectId, rawCount], idx) => ({
+        subjectId,
+        questionCount: Math.round(Number(rawCount)),
+        orderIndex: subjectOrder.get(subjectId) ?? (idx + 1) * 10,
+      }))
+      .filter((row) => row.questionCount > 0)
+      .sort((a, b) => a.orderIndex - b.orderIndex);
+    return sanitizeSubjectBlueprints(fromLimits);
+  }
+  return [];
 }
 
 export function LevelFormModal({
   open,
   onClose,
   level,
+  subjects,
   defaultSortOrder,
   onSaved,
 }: LevelFormModalProps) {
@@ -48,7 +87,12 @@ export function LevelFormModal({
   const [isActive, setIsActive] = useState(true);
   const [wrongDivisor, setWrongDivisor] = useState('4');
   const [durationMinutes, setDurationMinutes] = useState('120');
+  const [bufferMinutes, setBufferMinutes] = useState('0');
+  const [rhythmMode, setRhythmMode] = useState<ExamRhythmMode>('auto');
   const [rhythmSeconds, setRhythmSeconds] = useState('75');
+  const [subjectBlueprints, setSubjectBlueprints] = useState<
+    ExamLevelSubjectBlueprint[]
+  >([]);
   const [blockAlertsStr, setBlockAlertsStr] = useState('30, 15, 5');
   const [startTimeHint, setStartTimeHint] = useState('10:15');
   const [curriculumVersion, setCurriculumVersion] = useState('2018_classic');
@@ -71,7 +115,10 @@ export function LevelFormModal({
       setIsActive(level.isActive);
       setWrongDivisor(String(rules.wrongToCorrectDivisor));
       setDurationMinutes(String(rules.defaultDurationMinutes));
+      setBufferMinutes(String(rules.bufferMinutes ?? 0));
+      setRhythmMode(rules.rhythmMode === 'manual' ? 'manual' : 'auto');
       setRhythmSeconds(String(rules.rhythmTickSeconds));
+      setSubjectBlueprints(hydrateBlueprintsFromLevel(level, subjects));
       setBlockAlertsStr(
         Array.isArray(rules.blockAlertMinutes)
           ? rules.blockAlertMinutes.join(', ')
@@ -91,14 +138,17 @@ export function LevelFormModal({
       setIsActive(true);
       setWrongDivisor('4');
       setDurationMinutes('120');
+      setBufferMinutes('0');
+      setRhythmMode('auto');
       setRhythmSeconds('75');
+      setSubjectBlueprints([]);
       setBlockAlertsStr('30, 15, 5');
       setStartTimeHint('10:15');
       setCurriculumVersion(taxonomy.curriculumVersions[0]?.code ?? '2018_classic');
       setApplicableGradeIds([]);
       setApplicableTrackIds([]);
     }
-  }, [open, level, defaultSortOrder, taxonomy.curriculumVersions]);
+  }, [open, level, subjects, defaultSortOrder, taxonomy.curriculumVersions]);
 
   const versionOptions = useMemo(
     () =>
@@ -127,6 +177,26 @@ export function LevelFormModal({
         .map((s) => Math.round(Number(s.trim())))
         .filter((n) => Number.isFinite(n) && n > 0);
 
+      const cleanBlueprints = sanitizeSubjectBlueprints(subjectBlueprints);
+      const summary = computeLevelQuestionSummary(cleanBlueprints, taxonomy.tracks);
+      const syncedLimits = buildSyncedSubjectQuestionLimits(cleanBlueprints);
+      const parsedDuration = Math.max(10, Math.round(Number(durationMinutes) || 120));
+      const parsedBuffer = Math.max(
+        0,
+        Math.min(Math.round(Number(bufferMinutes) || 0), Math.max(0, parsedDuration - 1))
+      );
+      const autoRhythm = computeAutoRhythmSeconds({
+        durationMinutes: parsedDuration,
+        effectiveQuestionCount: summary.effectiveQuestionsPerStudent,
+        bufferMinutes: parsedBuffer,
+      });
+      const finalRhythm =
+        rhythmMode === 'manual'
+          ? Math.max(10, Math.round(Number(rhythmSeconds) || autoRhythm.effectivePaceSeconds))
+          : summary.effectiveQuestionsPerStudent > 0
+            ? autoRhythm.effectivePaceSeconds
+            : Math.max(10, Math.round(Number(rhythmSeconds) || 75));
+
       await curriculumService.upsertLevel({
         id: id.trim() || undefined,
         name,
@@ -140,11 +210,18 @@ export function LevelFormModal({
         applicableTrackIds,
         examRules: {
           wrongToCorrectDivisor: Math.max(0, Number(wrongDivisor) || 0),
-          defaultDurationMinutes: Math.max(10, Number(durationMinutes) || 120),
-          rhythmTickSeconds: Math.max(10, Number(rhythmSeconds) || 75),
+          defaultDurationMinutes: parsedDuration,
+          bufferMinutes: parsedBuffer,
+          rhythmMode,
+          rhythmTickSeconds: finalRhythm,
           blockAlertMinutes:
             blockAlertMinutes.length > 0 ? blockAlertMinutes : [30, 15, 5],
           startTimeHint: startTimeHint.trim() || undefined,
+          subjectBlueprints: cleanBlueprints,
+          subjectQuestionLimits: syncedLimits,
+          totalQuestionCount: summary.catalogTotalQuestions,
+          effectiveQuestionsPerStudent: summary.effectiveQuestionsPerStudent,
+          trackQuestionTotals: summary.trackQuestionTotals,
         },
       });
       toast.success(t('adminCurriculum.levelSavedToast'));
@@ -170,7 +247,7 @@ export function LevelFormModal({
           ? t('adminCurriculum.editLevelTitle')
           : t('adminCurriculum.createLevelTitle')
       }
-      size="lg"
+      size="xl"
       footer={
         <>
           <Button variant="outline" disabled={isSubmitting} onClick={onClose}>
@@ -218,49 +295,26 @@ export function LevelFormModal({
           onChange={(e) => setName(e.target.value)}
         />
 
-        <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-3.5 space-y-3">
-          <p className="text-[length:var(--text-xs)] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
-            {t('taxonomyAdmin.examRuleEngineTitle')}
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-            <Input
-              type="number"
-              min={0}
-              max={10}
-              label={t('taxonomyAdmin.fieldWrongDivisorLabel')}
-              value={wrongDivisor}
-              onChange={(e) => setWrongDivisor(e.target.value)}
-            />
-            <Input
-              type="number"
-              min={10}
-              max={480}
-              label={t('taxonomyAdmin.fieldDurationMinutesLabel')}
-              value={durationMinutes}
-              onChange={(e) => setDurationMinutes(e.target.value)}
-            />
-            <Input
-              type="number"
-              min={10}
-              max={600}
-              label={t('taxonomyAdmin.fieldRhythmSecondsLabel')}
-              value={rhythmSeconds}
-              onChange={(e) => setRhythmSeconds(e.target.value)}
-            />
-            <Input
-              label={t('taxonomyAdmin.fieldStartTimeHintLabel')}
-              placeholder="10:15"
-              value={startTimeHint}
-              onChange={(e) => setStartTimeHint(e.target.value)}
-            />
-          </div>
-          <Input
-            label={t('taxonomyAdmin.fieldBlockAlertsLabel')}
-            placeholder="30, 15, 5"
-            value={blockAlertsStr}
-            onChange={(e) => setBlockAlertsStr(e.target.value)}
-          />
-        </div>
+        <LevelSubjectBlueprintEditor
+          blueprints={subjectBlueprints}
+          onChangeBlueprints={setSubjectBlueprints}
+          subjects={subjects}
+          tracks={taxonomy.tracks}
+          wrongDivisor={wrongDivisor}
+          onWrongDivisorChange={setWrongDivisor}
+          durationMinutes={durationMinutes}
+          onDurationMinutesChange={setDurationMinutes}
+          bufferMinutes={bufferMinutes}
+          onBufferMinutesChange={setBufferMinutes}
+          rhythmMode={rhythmMode}
+          onRhythmModeChange={setRhythmMode}
+          rhythmSeconds={rhythmSeconds}
+          onRhythmSecondsChange={setRhythmSeconds}
+          startTimeHint={startTimeHint}
+          onStartTimeHintChange={setStartTimeHint}
+          blockAlertsStr={blockAlertsStr}
+          onBlockAlertsStrChange={setBlockAlertsStr}
+        />
 
         <FormField label={t('taxonomyAdmin.fieldApplicableGradesLabel')}>
           <div className="flex flex-wrap gap-1.5">

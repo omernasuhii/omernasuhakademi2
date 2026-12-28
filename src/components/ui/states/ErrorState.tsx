@@ -25,10 +25,17 @@ export function ErrorState({
 
   const resolvedTitle = title ?? t('states.errorTitle');
   const translatedMessage = t(normalized.i18nKey);
+  const directStringMessage =
+    typeof error === 'string' &&
+    error.trim().length > 0 &&
+    normalized.code === 'UNKNOWN_ERROR'
+      ? error.trim()
+      : null;
   const resolvedDescription =
-    translatedMessage !== normalized.i18nKey
+    directStringMessage ??
+    (translatedMessage !== normalized.i18nKey
       ? translatedMessage
-      : normalized.userMessage || t('states.errorDescription');
+      : normalized.userMessage || t('states.errorDescription'));
   const resolvedRetryLabel = retryLabel ?? t('states.errorRetryCta');
 
   return (

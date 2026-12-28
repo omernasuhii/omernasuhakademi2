@@ -1,6 +1,6 @@
 // FILE: src/pages/admin/users/ProviderProfileModal.tsx
 import { useEffect, useMemo, useState } from 'react';
-import { Button, CitySelect, Input, Modal, Switch, Textarea, toast } from '@/components/ui';
+import { Button, CitySelect, Input, Modal, Switch, Textarea, UserSelectField, toast } from '@/components/ui';
 import { AppError, usersAdminService } from '@/lib/services';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import {
@@ -169,12 +169,12 @@ export function ProviderProfileModal({
       }
     >
       <div className="space-y-4">
-        <Input
+        <UserSelectField
           label={t('adminUsers.fieldProviderUidLabel')}
           disabled={Boolean(profile)}
           required
           value={userId}
-          onChange={(e) => setUserId(e.target.value)}
+          onChange={setUserId}
         />
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

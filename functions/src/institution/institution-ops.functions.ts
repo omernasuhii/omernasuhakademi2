@@ -365,6 +365,7 @@ export const enrollOrgStudent = onCall(FUNCTION_OPTIONS, async (request) => {
           avatarUrl,
         },
         roleId: 'student',
+        membershipScope: 'full_course',
         secondaryRoleIds: [],
         branchId,
         classId,
@@ -963,6 +964,7 @@ export const assignOrgCoachToStudent = onCall(
           activeCoachId: coachId,
           activeCoachContext: 'organization',
           activeCoachOrgId: orgId,
+          activeCoachLinkId: linkId,
           updatedAt: now,
         },
         { merge: true }
@@ -1258,6 +1260,180 @@ export const removeOrgMemberSafe = onCall(
       membershipId,
       targetUserId,
       closedLinksCount,
+    };
+  }
+);
+
+const EXT_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function createExternalCoachingCodeCandidate(): string {
+  let suffix = '';
+  for (let i = 0; i < 6; i += 1) {
+    const idx = Math.floor(Math.random() * EXT_CODE_ALPHABET.length);
+    suffix += EXT_CODE_ALPHABET[idx];
+  }
+  return `KKOC-${suffix}`;
+}
+
+async function generateUniqueExternalCoachingCode(
+  excludeOrgId: string
+): Promise<string> {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const candidate = createExternalCoachingCodeCandidate();
+    const existing = await db
+      .collection('organizations')
+      .where('externalCoachingCode', '==', candidate)
+      .where('isDeleted', '==', false)
+      .limit(1)
+      .get();
+    if (existing.empty || existing.docs[0].id === excludeOrgId) {
+      return candidate;
+    }
+  }
+  return `KKOC-${Date.now().toString(36).slice(-6).toUpperCase()}`;
+}
+
+/**
+ * 5. generateOrUpdateOrgExternalCoachingCode (Faz 6.13)
+ * Kurum yöneticisinin dış kurumsal koçluk kodunu (`KKOC-XXXXXX`), varsayılan koçunu,
+ * dış koçluk satış iznini ve kapalı bahçe (`blockExternalCoachingCodes`) politikasını yönetir.
+ */
+export const generateOrUpdateOrgExternalCoachingCode = onCall(
+  FUNCTION_OPTIONS,
+  async (request) => {
+    const actorUid = requireAuthUid(request.auth);
+    const raw = (request.data ?? {}) as {
+      orgId?: unknown;
+      regenerateCode?: unknown;
+      allowExternalCoachingSales?: unknown;
+      externalCoachingDefaultCoachId?: unknown;
+      blockExternalCoachingCodes?: unknown;
+    };
+
+    const orgId = assertValidSegment(raw.orgId, 'orgId');
+    await assertInstitutionAdmin(
+      db,
+      actorUid,
+      request.auth?.token as Record<string, unknown> | undefined,
+      orgId
+    );
+
+    const orgRef = db.collection('organizations').doc(orgId);
+    const orgSnap = await orgRef.get();
+    if (!orgSnap.exists || orgSnap.data()?.isDeleted === true) {
+      throw new HttpsError('not-found', 'Kurum kaydı bulunamadı.');
+    }
+    const orgData = orgSnap.data() ?? {};
+
+    const defaultCoachId =
+      raw.externalCoachingDefaultCoachId === undefined
+        ? (typeof orgData.externalCoachingDefaultCoachId === 'string'
+            ? orgData.externalCoachingDefaultCoachId
+            : null)
+        : typeof raw.externalCoachingDefaultCoachId === 'string' &&
+            raw.externalCoachingDefaultCoachId.trim()
+          ? raw.externalCoachingDefaultCoachId.trim()
+          : null;
+
+    if (defaultCoachId) {
+      const coachMemSnap = await db
+        .collection('memberships')
+        .doc(`${orgId}_${defaultCoachId}`)
+        .get();
+      const cMem = coachMemSnap.exists ? (coachMemSnap.data() ?? {}) : null;
+      const roleId = String(cMem?.roleId ?? '');
+      const secondary = Array.isArray(cMem?.secondaryRoleIds)
+        ? (cMem.secondaryRoleIds as string[])
+        : [];
+      const isValidCoach =
+        cMem &&
+        cMem.isDeleted !== true &&
+        cMem.status === 'active' &&
+        (roleId === 'coach' ||
+          roleId === 'counselor' ||
+          roleId === 'institution_admin' ||
+          secondary.includes('coach') ||
+          secondary.includes('counselor'));
+
+      if (!isValidCoach) {
+        throw new HttpsError(
+          'failed-precondition',
+          'Varsayılan dış koçluk koçu bu kurumda aktif bir koç/rehber personel olmalıdır.'
+        );
+      }
+    }
+
+    const allowExternalCoachingSales =
+      typeof raw.allowExternalCoachingSales === 'boolean'
+        ? raw.allowExternalCoachingSales
+        : orgData.allowExternalCoachingSales !== false;
+
+    const existingCode =
+      typeof orgData.externalCoachingCode === 'string' &&
+      orgData.externalCoachingCode.trim()
+        ? orgData.externalCoachingCode.trim()
+        : null;
+
+    const shouldGenerateCode =
+      raw.regenerateCode === true ||
+      (!existingCode && allowExternalCoachingSales);
+
+    const nextCode = shouldGenerateCode
+      ? await generateUniqueExternalCoachingCode(orgId)
+      : existingCode;
+
+    const currentUiPolicy =
+      orgData.uiPolicy && typeof orgData.uiPolicy === 'object'
+        ? (orgData.uiPolicy as Record<string, unknown>)
+        : {};
+    const nextBlockExternal =
+      typeof raw.blockExternalCoachingCodes === 'boolean'
+        ? raw.blockExternalCoachingCodes
+        : currentUiPolicy.blockExternalCoachingCodes === true;
+
+    const now = Timestamp.now();
+    const batch = db.batch();
+    batch.set(
+      orgRef,
+      {
+        externalCoachingCode: nextCode,
+        allowExternalCoachingSales,
+        externalCoachingDefaultCoachId: defaultCoachId,
+        uiPolicy: {
+          ...currentUiPolicy,
+          blockExternalCoachingCodes: nextBlockExternal,
+        },
+        updatedAt: now,
+      },
+      { merge: true }
+    );
+
+    const auditRef = db.collection('audit_logs').doc();
+    batch.set(auditRef, {
+      id: auditRef.id,
+      orgId,
+      performedBy: actorUid,
+      actionType: 'UPDATE_ORG_EXTERNAL_COACHING_CODE',
+      targetCollection: 'organizations',
+      targetDocId: orgId,
+      changesDiff: {
+        externalCoachingCode: { before: existingCode, after: nextCode },
+        allowExternalCoachingSales,
+        externalCoachingDefaultCoachId: defaultCoachId,
+        blockExternalCoachingCodes: nextBlockExternal,
+      },
+      createdAt: now,
+      expiresAt: buildTtlTimestamp(365),
+    });
+
+    await batch.commit();
+
+    return {
+      orgId,
+      externalCoachingCode: nextCode,
+      allowExternalCoachingSales,
+      externalCoachingDefaultCoachId: defaultCoachId,
+      blockExternalCoachingCodes: nextBlockExternal,
     };
   }
 );

@@ -3,11 +3,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   GraduationCap,
   Landmark,
+  Layers,
   Receipt,
   RefreshCw,
   ShieldCheck,
   Sliders,
   Tag,
+  Users,
   Wallet,
 } from 'lucide-react';
 import {
@@ -27,11 +29,18 @@ import {
 } from '@/lib/services/commerce-finance-admin.service';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import { useRbacStore } from '@/lib/stores/rbac.store';
+import { CoachBalancesOverrideTab } from './finance/CoachBalancesOverrideTab';
 import { CouponsCampaignsTab } from './finance/CouponsCampaignsTab';
+import { FeatureCatalogPricingTab } from './finance/FeatureCatalogPricingTab';
 import { PaymentGatewayPolicyTab } from './finance/PaymentGatewayPolicyTab';
 import { PaymentsLedgerTab } from './finance/PaymentsLedgerTab';
 
-type CommerceFinanceTabKey = 'ledger' | 'coupons' | 'gateway';
+type CommerceFinanceTabKey =
+  | 'ledger'
+  | 'feature_pricing'
+  | 'coach_balances'
+  | 'coupons'
+  | 'gateway';
 
 export function AdminCommerceFinancePage({ page }: PageComponentProps) {
   const { t, formatCurrency, formatNumber } = useI18nStore();
@@ -102,6 +111,16 @@ export function AdminCommerceFinancePage({ page }: PageComponentProps) {
       key: 'ledger',
       label: t('adminCommerceFinance.tabLedger'),
       icon: <Receipt className="h-4 w-4" />,
+    },
+    {
+      key: 'feature_pricing',
+      label: t('dualWallet.adminTabFeaturePricing'),
+      icon: <Layers className="h-4 w-4" />,
+    },
+    {
+      key: 'coach_balances',
+      label: t('dualWallet.adminTabCoachBalances'),
+      icon: <Users className="h-4 w-4" />,
     },
     {
       key: 'coupons',
@@ -230,6 +249,12 @@ export function AdminCommerceFinancePage({ page }: PageComponentProps) {
       />
 
       {activeTab === 'ledger' && <PaymentsLedgerTab />}
+      {activeTab === 'feature_pricing' && (
+        <FeatureCatalogPricingTab onPolicySaved={() => void loadKpis()} />
+      )}
+      {activeTab === 'coach_balances' && (
+        <CoachBalancesOverrideTab onBalanceChanged={() => void loadKpis()} />
+      )}
       {activeTab === 'coupons' && <CouponsCampaignsTab />}
       {activeTab === 'gateway' && (
         <PaymentGatewayPolicyTab onPolicySaved={() => void loadKpis()} />

@@ -28,6 +28,7 @@ export {
   completeStudentStep2Parent,
   completeStudentStep3Onboarding,
   resolveAndConnectByCode,
+  disconnectStudentCoachingOrOrg,
   disconnectIndependentCoach,
 } from './auth/student-registration.functions.js';
 export {
@@ -35,6 +36,10 @@ export {
   reviewCoachApprovalAdmin,
   updateCoachCustomCode,
 } from './auth/coach-registration.functions.js';
+export {
+  updateStaffRolePermissions,
+  updateGlobalModuleFlags,
+} from './auth/staff-permissions.js';
 
 export {
   requestFamilyLink,
@@ -75,6 +80,7 @@ export {
   manageOrgStaffMembership,
   assignOrgCoachToStudent,
   removeOrgMemberSafe,
+  generateOrUpdateOrgExternalCoachingCode,
 } from './institution/institution-ops.functions.js';
 
 export {
@@ -135,6 +141,94 @@ export {
 } from './comms/automation-triggers.functions.js';
 
 export {
+  saveUserFcmToken,
+  deactivateUserFcmToken,
+  getPushChannelStatus,
+  markNotificationsRead,
+} from './comms/push-notifications.functions.js';
+
+export {
+  scheduleDelayedNotification,
+  cancelScheduledNotification,
+  processDelayedNotificationsCron,
+} from './comms/notification-engine.cron.js';
+
+export {
+  listAuthorizedChatContacts,
+  getOrCreateDirectConversation,
+  sendDirectChatMessage,
+  markConversationRead,
+} from './comms/chat-widget.functions.js';
+
+export {
   systemHealthPing,
   getSystemGoLiveReadiness,
 } from './system/health-check.functions.js';
+
+export {
+  logSystemError,
+  listSystemErrorLogs,
+  updateSystemErrorLogStatus,
+} from './system/error-logs.functions.js';
+
+export { markOnboardingTourCompleted } from './system/onboarding-tour.functions.js';
+
+export {
+  adminDepositCoachSystemBalance,
+  adminUpdateCoachPricingOverrides,
+  coachDepositStudentWallet,
+  coachUpsertPackageOrDiscount,
+} from './billing/dual-wallet.functions.js';
+
+export {
+  startStudentFreeTrial,
+  purchaseOrUpgradeStudentSubscription,
+  checkAndRenewStudentSubscription,
+  toggleStudentAutoRenew,
+} from './billing/subscriptions-lifecycle.functions.js';
+
+export {
+  executeSubscriptionReminders,
+  runSubscriptionRemindersNow,
+} from './billing/subscription-reminders.cron.js';
+
+export { syncStudentOverviewState } from './student/student-overview-sync.functions.js';
+
+export {
+  syncStudentPastAppointments,
+  getDynamicProviderSlotsForStudent,
+  bookStudentAppointment,
+  rescheduleStudentAppointment,
+  cancelStudentAppointment,
+} from './appointments/student-appointments.functions.js';
+
+export {
+  previewCatalogImportDryRun,
+  commitCatalogImportBatch,
+} from './catalog/catalog-import.functions.js';
+
+export {
+  saveWeeklyProgram,
+  logProgramBlockExecution,
+  carryOverWeeklyProgramBlocks,
+  saveWeeklyProgramTemplate,
+  applyWeeklyProgramTemplate,
+} from './program/weekly-program.functions.js';
+
+export {
+  saveWeeklyProgramDraft,
+  publishWeeklyProgram,
+  copyWeekProgram,
+} from './program/program-coach.functions.js';
+
+export {
+  updateStudentTaskProgress,
+  logTaskStopwatchSession,
+} from './program/program-student.functions.js';
+
+export { nightlyStreakSyncCron } from './program/nightly-streak.cron.js';
+
+export {
+  fetchYoutubePlaylist,
+  aiDistributeWeeklyTasks,
+} from './program/youtube-distributor.functions.js';

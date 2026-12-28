@@ -5,6 +5,7 @@ import { db, Timestamp } from '../infra/firebase-admin.js';
 import { normalizeTurkishPhoneE164 } from '../comms/comms-utils.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
 import { verifyOtpProofToken } from './whatsapp-otp.functions.js';
+import { assertStaffPermission } from './staff-permissions.js';
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const WELCOME_BONUS_AMOUNT = 1500;
@@ -184,6 +185,7 @@ export const registerEducatorApplication = onCall(
         completedTours: {},
         referralCode,
         referredByCode: referrerUid ? referredByCoachCode : null,
+        systemBalance: WELCOME_BONUS_AMOUNT,
         isOnline: true,
         lastSeenAt: now,
         createdAt: now,
@@ -252,6 +254,9 @@ export const registerEducatorApplication = onCall(
         tx.set(txRef, {
           id: txId,
           walletId: uid,
+          studentId: uid,
+          coachId: 'SYSTEM',
+          type: 'DEPOSIT',
           transactionType: 'welcome_bonus_1500',
           balanceBucket: 'bonus',
           amount: WELCOME_BONUS_AMOUNT,
@@ -314,19 +319,12 @@ export const reviewCoachApprovalAdmin = onCall(
     if (!request.auth) {
       throw new HttpsError('unauthenticated', 'Oturum doğrulaması gereklidir.');
     }
-    const token = request.auth.token;
-    const isAdmin =
-      token.isSuperAdmin === true ||
-      token.isHqAdmin === true ||
-      token.role === 'super_admin' ||
-      token.role === 'hq_admin' ||
-      (token.email === 'omernasuhagir2@gmail.com' && token.email_verified === true);
-    if (!isAdmin) {
-      throw new HttpsError(
-        'permission-denied',
-        'Bu işlem yalnızca HQ / Süper Admin yetkisine açıktır.'
-      );
-    }
+    await assertStaffPermission(
+      db,
+      request.auth.uid,
+      request.auth.token as Record<string, unknown>,
+      'coaches.approve'
+    );
 
     const data = (request.data ?? {}) as Record<string, unknown>;
     const targetUid = cleanString(data.targetUid, 128);

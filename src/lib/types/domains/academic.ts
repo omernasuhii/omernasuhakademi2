@@ -77,6 +77,16 @@ export interface AcademicTaxonomySettings {
   updatedAt?: FirestoreTimestamp | string | null;
 }
 
+export type ExamRhythmMode = 'auto' | 'manual';
+
+export interface ExamLevelSubjectBlueprint {
+  subjectId: string;
+  questionCount: number;
+  orderIndex: number;
+  applicableTrackIds?: string[];
+  isOptional?: boolean;
+}
+
 export interface CurriculumLevelExamRules {
   wrongToCorrectDivisor: number;
   defaultDurationMinutes: number;
@@ -84,6 +94,12 @@ export interface CurriculumLevelExamRules {
   rhythmTickSeconds: number;
   startTimeHint?: string | null;
   subjectQuestionLimits?: Record<string, number>;
+  subjectBlueprints?: ExamLevelSubjectBlueprint[];
+  totalQuestionCount?: number;
+  effectiveQuestionsPerStudent?: number;
+  trackQuestionTotals?: Record<string, number>;
+  bufferMinutes?: number;
+  rhythmMode?: ExamRhythmMode;
 }
 
 export interface CurriculumLevelDoc {
@@ -187,6 +203,9 @@ export interface DailyProgramTask {
   targetCount: number;
   completedCount: number;
   isDone: boolean;
+  status?: 'pending' | 'completed' | 'missed_no_result' | string;
+  title?: string | null;
+  examResultId?: string | null;
 }
 
 export type DailyTask = DailyProgramTask;

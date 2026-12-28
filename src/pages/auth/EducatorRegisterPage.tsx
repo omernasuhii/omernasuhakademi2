@@ -24,6 +24,7 @@ import {
   signInWithGoogleMinimal,
   splitDisplayName,
 } from '@/lib/services/auth-onboarding.service';
+import { auth } from '@/lib/infra/firebase';
 import { firestoreService } from '@/lib/services/firestore.service';
 import {
   callCheckRegistrationAvailability,
@@ -74,7 +75,11 @@ export function EducatorRegisterPage({
     setIsSubmitting(true);
     setErrorMsg(null);
     try {
-      await registerWithEmailPassword(email.trim(), password);
+      const normalizedEmail = email.trim().toLowerCase();
+      const signedInEmail = auth.currentUser?.email?.trim().toLowerCase() ?? '';
+      if (!auth.currentUser || signedInEmail !== normalizedEmail) {
+        await registerWithEmailPassword(normalizedEmail, password);
+      }
       const res = await callRegisterEducatorApplication({
         selectedRole,
         firstName: firstName.trim(),

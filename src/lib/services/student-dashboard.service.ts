@@ -23,6 +23,10 @@ import type {
 import type { FirestoreTimestamp } from '@/lib/types/primitives';
 import { toIsoDateKey } from '@/lib/utils/date';
 import { buildDailyProgramId } from '@/lib/utils/ids';
+import {
+  enrichLinksWithRealProviderNames,
+  isGenericProviderLabel,
+} from '@/lib/utils/provider-display-name';
 import { firestoreService } from './firestore.service';
 
 export interface DailyTasksProgress {
@@ -143,11 +147,19 @@ export function computeStudentCoachBannerState(
     };
   }
 
+  const rawSnapFull = link.providerSnapshot?.fullName?.trim() ?? '';
+  const rawSnapCombined = [
+    link.providerSnapshot?.firstName?.trim() ?? '',
+    link.providerSnapshot?.lastName?.trim() ?? '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .trim();
   const coachDisplayName =
-    link.providerSnapshot?.fullName ||
-    [link.providerSnapshot?.firstName, link.providerSnapshot?.lastName]
-      .filter(Boolean)
-      .join(' ') ||
+    (rawSnapFull && !isGenericProviderLabel(rawSnapFull) ? rawSnapFull : null) ||
+    (rawSnapCombined && !isGenericProviderLabel(rawSnapCombined)
+      ? rawSnapCombined
+      : null) ||
     null;
 
   const base = {
@@ -240,7 +252,10 @@ class StudentDashboardService {
       ).catch(() => null),
     ]);
 
-    const coachLinks = linksResult.items.filter(
+    const enrichedLinks = await enrichLinksWithRealProviderNames(
+      linksResult.items
+    );
+    const coachLinks = enrichedLinks.filter(
       (l) => l.providerRole === PROVIDER_ROLES.COACH
     );
 

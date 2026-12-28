@@ -77,7 +77,7 @@ export const PeriodicReportsTableSection: React.FC<
       render: (row) => (
         <div className="space-y-1">
           <p className="font-medium text-[var(--text-primary)]">
-            {studentNameMap[row.studentId] ?? row.studentId}
+            {studentNameMap[row.studentId] ?? 'Öğrenci'}
           </p>
           <div className="flex flex-wrap items-center gap-1.5 text-[length:var(--text-xs)] text-[var(--text-muted)]">
             <Badge size="sm" tone="accent">

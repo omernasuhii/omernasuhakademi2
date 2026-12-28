@@ -199,6 +199,7 @@ function createFallbackRoleDoc(roleId: RoleId): RbacRoleDoc {
 const roleVersionCache = new Map<RoleId, RbacRoleDoc>();
 const listeners = new Set<RbacListener>();
 let contextUnsub: (() => void) | null = null;
+let authUnsub: (() => void) | null = null;
 let signOutUnsub: (() => void) | null = null;
 
 const initialStudentRole = createFallbackRoleDoc(ROLE_IDS.STUDENT);
@@ -245,26 +246,28 @@ async function fetchOrGetCachedRoleDoc(roleId: RoleId): Promise<RbacRoleDoc> {
 
 async function recomputeRbacForActiveContext(): Promise<void> {
   const ctx = contextStore.getState();
+  const authState = authStore.getState();
+  const isSuperAdmin = Boolean(authState.claims.isSuperAdmin);
   const roleId = ctx.activeRoleId;
   const overrides = ctx.activeMembership?.permissionOverrides ?? null;
 
   // Senkron başlangıç: uzak doküman gelene kadar yerel sistem rol şablonunu anında uygula
   const immediateRoleDoc =
     roleVersionCache.get(roleId) ?? createFallbackRoleDoc(roleId);
+  const immediatePerms = computeEffectivePermissions(immediateRoleDoc, overrides);
   currentRbacState = {
     isLoaded: true,
     activeRoleDoc: immediateRoleDoc,
-    effectivePermissions: computeEffectivePermissions(
-      immediateRoleDoc,
-      overrides
-    ),
-    allowedPanels: immediateRoleDoc.allowedPanels ?? [],
-    allowedRoutes: immediateRoleDoc.allowedRoutes ?? [],
+    effectivePermissions: isSuperAdmin
+      ? { ...immediatePerms, '*': true }
+      : immediatePerms,
+    allowedPanels: isSuperAdmin ? ['*'] : (immediateRoleDoc.allowedPanels ?? []),
+    allowedRoutes: isSuperAdmin ? ['*'] : (immediateRoleDoc.allowedRoutes ?? []),
   };
   emitRbacState();
 
   // Oturum açılmadan Firestore rbac_roles okuma isteği atılmaz (Zero-Trust)
-  if (!authStore.getState().firebaseUser) {
+  if (!authState.firebaseUser) {
     return;
   }
 
@@ -272,6 +275,7 @@ async function recomputeRbacForActiveContext(): Promise<void> {
   if (contextStore.getState().activeRoleId !== roleId) {
     return;
   }
+  const latestIsSuperAdmin = Boolean(authStore.getState().claims.isSuperAdmin);
   const latestOverrides =
     contextStore.getState().activeMembership?.permissionOverrides ?? null;
   const effectivePermissions = computeEffectivePermissions(
@@ -282,9 +286,11 @@ async function recomputeRbacForActiveContext(): Promise<void> {
   currentRbacState = {
     isLoaded: true,
     activeRoleDoc: roleDoc,
-    effectivePermissions,
-    allowedPanels: roleDoc.allowedPanels ?? [],
-    allowedRoutes: roleDoc.allowedRoutes ?? [],
+    effectivePermissions: latestIsSuperAdmin
+      ? { ...effectivePermissions, '*': true }
+      : effectivePermissions,
+    allowedPanels: latestIsSuperAdmin ? ['*'] : (roleDoc.allowedPanels ?? []),
+    allowedRoutes: latestIsSuperAdmin ? ['*'] : (roleDoc.allowedRoutes ?? []),
   };
   emitRbacState();
 }
@@ -373,6 +379,17 @@ export const rbacStore = {
       });
     }
 
+    if (!authUnsub) {
+      let prevSuperAdmin = Boolean(authStore.getState().claims.isSuperAdmin);
+      authUnsub = authStore.subscribe((nextAuth) => {
+        const nextSuperAdmin = Boolean(nextAuth.claims.isSuperAdmin);
+        if (nextSuperAdmin !== prevSuperAdmin) {
+          prevSuperAdmin = nextSuperAdmin;
+          void recomputeRbacForActiveContext();
+        }
+      });
+    }
+
     if (!signOutUnsub) {
       signOutUnsub = authStore.registerSignOutHook(() => {
         roleVersionCache.clear();
@@ -415,6 +432,10 @@ export const rbacStore = {
     if (contextUnsub) {
       contextUnsub();
       contextUnsub = null;
+    }
+    if (authUnsub) {
+      authUnsub();
+      authUnsub = null;
     }
     if (signOutUnsub) {
       signOutUnsub();

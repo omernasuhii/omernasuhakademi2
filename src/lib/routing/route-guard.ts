@@ -266,8 +266,10 @@ export function resolveRouteGuard(input: RouteGuardInput): RouteGuardResult {
     };
   }
 
-  // 2.5. Giriş Yapılmış Ancak Kurulum Tamamlanmamışsa -> İlk Kurulum Sihirbazı
-  if (needsOnboarding) {
+  const isSuperAdmin = Boolean(authState.claims.isSuperAdmin);
+
+  // 2.5. Giriş Yapılmış Ancak Kurulum Tamamlanmamışsa -> İlk Kurulum Sihirbazı (Süper Admin muaf)
+  if (needsOnboarding && !isSuperAdmin) {
     return {
       type: 'onboarding',
     };
@@ -279,7 +281,7 @@ export function resolveRouteGuard(input: RouteGuardInput): RouteGuardResult {
     isPublicAuthPath(cleanPath) ||
     isLegacyRemovedPublicPath(cleanPath)
   ) {
-    if (isDemoExpired) {
+    if (isDemoExpired && !isSuperAdmin) {
       return {
         type: 'redirect',
         to: '/demo/paket-gecis',
@@ -292,8 +294,8 @@ export function resolveRouteGuard(input: RouteGuardInput): RouteGuardResult {
     };
   }
 
-  // 4. Demo Süresi Dolmuşsa
-  if (isDemoExpired && cleanPath !== '/demo/paket-gecis') {
+  // 4. Demo Süresi Dolmuşsa (Süper Admin muaf)
+  if (isDemoExpired && !isSuperAdmin && cleanPath !== '/demo/paket-gecis') {
     return {
       type: 'redirect',
       to: '/demo/paket-gecis',

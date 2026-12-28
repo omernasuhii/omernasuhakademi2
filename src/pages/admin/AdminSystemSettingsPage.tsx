@@ -37,8 +37,10 @@ import {
   Tabs,
   type TabItem,
   Textarea,
+  UserSelectField,
   toast,
 } from '@/components/ui';
+import { useUserNamesMap } from '@/lib/hooks/useUserNamesMap';
 import type { PageComponentProps } from '@/lib/config/page-registry';
 import {
   ALL_SYSTEM_SETTING_IDS,
@@ -53,6 +55,7 @@ import {
   type SecurityConfigPayload,
   type SettingsConfigMap,
   type SystemConfigPayload,
+  resolveUserLabel,
   systemSettingsService,
 } from '@/lib/services';
 import { useAuthStore } from '@/lib/stores/auth.store';
@@ -175,6 +178,12 @@ export default function AdminSystemSettingsPage({ page }: PageComponentProps) {
   const [testTargetUserId, setTestTargetUserId] = useState<string>('');
   const [testTitle, setTestTitle] = useState<string>('');
   const [testMessage, setTestMessage] = useState<string>('');
+
+  const notifUids = useMemo(
+    () => notificationsList.map((n) => n.userId),
+    [notificationsList]
+  );
+  const notifUserNamesMap = useUserNamesMap(notifUids);
 
   const loadSettingsAndHealth = useCallback(async () => {
     setLoading(true);
@@ -629,9 +638,9 @@ export default function AdminSystemSettingsPage({ page }: PageComponentProps) {
         key: 'userId',
         label: t('adminSettings.colNotifUser'),
         render: (row) => (
-          <code className="text-[length:var(--text-xs)] font-mono text-[var(--text-secondary)]">
-            {row.userId}
-          </code>
+          <span className="text-[length:var(--text-xs)] font-medium text-[var(--text-primary)]">
+            {resolveUserLabel(row.userId, notifUserNamesMap)}
+          </span>
         ),
       },
       {
@@ -766,9 +775,9 @@ export default function AdminSystemSettingsPage({ page }: PageComponentProps) {
                     : t('adminSettings.kpiNotPersistedYet')}
                 </p>
                 {latestPersistedEntry && (
-                  <code className="text-[length:var(--text-xs)] font-mono text-[var(--text-muted)]">
-                    system_settings/{latestPersistedEntry.id}
-                  </code>
+                  <span className="text-[length:var(--text-xs)] text-[var(--text-muted)]">
+                    {categoryMeta[latestPersistedEntry.id]?.title ?? 'Sistem Ayarı'}
+                  </span>
                 )}
               </div>
               <div className="h-10 w-10 rounded-[var(--radius-md)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)] flex items-center justify-center shrink-0">
@@ -846,9 +855,6 @@ export default function AdminSystemSettingsPage({ page }: PageComponentProps) {
                             />
                           )}
                         </div>
-                        <code className="text-[length:var(--text-xs)] font-mono text-[var(--text-muted)] block truncate">
-                          {settingId}
-                        </code>
                       </div>
                     </div>
 
@@ -876,12 +882,9 @@ export default function AdminSystemSettingsPage({ page }: PageComponentProps) {
                         {categoryMeta[activeCategory].title}
                       </h2>
                       <div className="flex items-center gap-2 flex-wrap">
-                        <code className="text-[length:var(--text-xs)] font-mono text-[var(--text-muted)]">
-                          system_settings/{activeCategory}
-                        </code>
                         {activeEntryMeta?.updatedAt && (
                           <span className="text-[length:var(--text-xs)] text-[var(--text-secondary)] tabular-nums">
-                            • {formatDateTime(activeEntryMeta.updatedAt)}
+                            Son güncelleme: {formatDateTime(activeEntryMeta.updatedAt)}
                           </span>
                         )}
                       </div>
@@ -1159,11 +1162,11 @@ export default function AdminSystemSettingsPage({ page }: PageComponentProps) {
         }
       >
         <div className="space-y-4">
-          <Input
+          <UserSelectField
             label={t('adminSettings.fieldTargetUidLabel')}
             required
             value={testTargetUserId}
-            onChange={(e) => setTestTargetUserId(e.target.value)}
+            onChange={setTestTargetUserId}
           />
           <Input
             label={t('adminSettings.fieldNotifTitleLabel')}

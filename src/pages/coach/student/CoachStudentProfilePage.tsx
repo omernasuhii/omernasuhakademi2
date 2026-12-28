@@ -87,7 +87,7 @@ export function CoachStudentProfilePage({
   const fullName = student
     ? [student.firstName, student.lastName].filter(Boolean).join(' ') ||
       student.username
-    : primaryLink?.studentSnapshot?.fullName ?? studentId;
+    : primaryLink?.studentSnapshot?.fullName ?? 'Öğrenci';
 
   return (
     <div className="max-w-[var(--container-max)] mx-auto space-y-[var(--space-5)]">

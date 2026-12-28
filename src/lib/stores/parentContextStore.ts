@@ -8,6 +8,7 @@ import {
 } from '@/lib/services/parent-family.service';
 import { FAMILY_LINK_STATUSES } from '@/lib/types/constants';
 import type { FamilyLinkDoc } from '@/lib/types/domains/identity';
+import { createSuperAdminPreviewFamilyLink } from '@/lib/utils/super-admin-preview';
 import { authStore } from './auth.store';
 
 const STORAGE_KEY = 'focuson_parent_selected_student_id';
@@ -112,11 +113,13 @@ class ParentContextStore {
       next.selectedStudentId
     );
     const nextSelectedId = selectedLink?.studentUserId ?? null;
+    const isSuperAdmin = Boolean(authStore.getState().claims.isSuperAdmin);
     this.state = {
       ...next,
       selectedStudentId: nextSelectedId,
       selectedFamilyLink: selectedLink,
-      isSelectedChildKvkkApproved: isFamilyLinkKvkkApproved(selectedLink),
+      isSelectedChildKvkkApproved:
+        isSuperAdmin || isFamilyLinkKvkkApproved(selectedLink),
     };
     this.listeners.forEach((listener) => listener());
   }
@@ -142,8 +145,17 @@ class ParentContextStore {
     this.setState({ parentUid: cleanUid, loading: true, error: null });
 
     const run = async (): Promise<void> => {
+      const isSuperAdmin = Boolean(authStore.getState().claims.isSuperAdmin);
       try {
-        const links = await parentFamilyService.listParentFamilyLinks(cleanUid);
+        let links = await parentFamilyService.listParentFamilyLinks(cleanUid);
+        if (links.length === 0 && isSuperAdmin) {
+          const allLinks =
+            await parentFamilyService.listFamilyLinksForSuperAdminPreview();
+          links =
+            allLinks.length > 0
+              ? allLinks
+              : [createSuperAdminPreviewFamilyLink(cleanUid)];
+        }
         const preferred =
           this.state.selectedStudentId ?? readPersistedStudentId();
         const chosen = resolveSelectedLink(links, preferred);
@@ -157,12 +169,24 @@ class ParentContextStore {
           error: null,
         });
       } catch (err) {
-        this.setState({
-          parentUid: cleanUid,
-          loading: false,
-          initialized: true,
-          error: err,
-        });
+        if (isSuperAdmin) {
+          const fallbackLink = createSuperAdminPreviewFamilyLink(cleanUid);
+          this.setState({
+            parentUid: cleanUid,
+            familyLinks: [fallbackLink],
+            selectedStudentId: fallbackLink.studentUserId,
+            loading: false,
+            initialized: true,
+            error: null,
+          });
+        } else {
+          this.setState({
+            parentUid: cleanUid,
+            loading: false,
+            initialized: true,
+            error: err,
+          });
+        }
       } finally {
         this.inFlightPromise = null;
       }
@@ -189,6 +213,9 @@ class ParentContextStore {
   }
 
   canParentView = (permissionKey: FamilyPermissionKey): boolean => {
+    if (authStore.getState().claims.isSuperAdmin) {
+      return true;
+    }
     return canParentViewPermission(this.state.selectedFamilyLink, permissionKey);
   };
 

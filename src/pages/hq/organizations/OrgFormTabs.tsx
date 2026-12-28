@@ -7,6 +7,7 @@ import {
   Select,
   type SelectOption,
   Switch,
+  UserSelectField,
 } from '@/components/ui';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import type { OrgStatus, OrgType } from '@/lib/types/constants';
@@ -112,27 +113,13 @@ export function OrgBasicTab(props: OrgBasicTabProps) {
       </div>
 
       {!props.isEditing && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Select
-            label={t('hqOrganizations.fieldOwnerPickerLabel')}
-            options={props.ownerUserOptions}
-            value={
-              props.ownerUserOptions.some((o) => o.value === props.ownerUserId)
-                ? props.ownerUserId
-                : ''
-            }
-            onChange={(e) => {
-              if (e.target.value) props.onOwnerUserIdChange(e.target.value);
-            }}
-          />
-          <Input
-            label={t('hqOrganizations.fieldOwnerUidLabel')}
-            required
-            placeholder="uid..."
-            value={props.ownerUserId}
-            onChange={(e) => props.onOwnerUserIdChange(e.target.value)}
-          />
-        </div>
+        <UserSelectField
+          label={t('hqOrganizations.fieldOwnerUidLabel')}
+          required
+          emptyOptionLabel={t('hqOrganizations.selectOwnerPlaceholder')}
+          value={props.ownerUserId}
+          onChange={props.onOwnerUserIdChange}
+        />
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">

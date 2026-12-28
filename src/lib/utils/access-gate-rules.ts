@@ -1,12 +1,12 @@
 // FILE: src/lib/utils/access-gate-rules.ts
 import type {
   MembershipDoc,
+  OrganizationDoc,
   StudentUiPolicy,
   UserDoc,
 } from '@/lib/types/domains/identity';
 import {
   MEMBERSHIP_STATUSES,
-  ORG_TYPES,
   ROLE_IDS,
   USER_APPROVAL_STATUSES,
   USER_STATUSES,
@@ -34,15 +34,31 @@ export interface PostLoginGateEvaluationResult {
   onboardingStepHint: 1 | 2 | 3;
 }
 
+export type StudentCoachingRelationMode =
+  | 'no_coach'
+  | 'independent_no_org'
+  | 'same_org_coaching'
+  | 'org_with_independent_coach'
+  | 'external_org_coaching_only'
+  | 'dual_org_split';
+
 export interface ResolvedStudentUiPolicy {
   hideBillingAndPricing: boolean;
+  hideBillingAndSubscriptions: boolean;
+  hidePricingBadges: boolean;
   sourceOrgId: string | null;
+  coachingSponsorOrgName: string | null;
+  courseOrgName: string | null;
+  coachingRelationMode: StudentCoachingRelationMode;
+  blockExternalCoachingCodes: boolean;
+  isolateExternalDiscovery: boolean;
   hiddenRoutes: string[];
 }
 
 export type ConnectionCodeKind =
   | 'focus'
   | 'coach'
+  | 'external_org_coaching'
   | 'tutor'
   | 'organization'
   | 'class'
@@ -91,6 +107,14 @@ export function evaluatePostLoginRoute(
     isHqAdmin,
   } = input;
 
+  if (isSuperAdmin || profile?.activeRoleContext?.roleId === ROLE_IDS.SUPER_ADMIN) {
+    return {
+      status: 'allow',
+      redirectTo: null,
+      onboardingStepHint: 3,
+    };
+  }
+
   if (isDemoExpired) {
     return {
       status: 'redirect_demo_expired',
@@ -132,10 +156,7 @@ export function evaluatePostLoginRoute(
   }
 
   const isPrivileged = Boolean(
-    isSuperAdmin ||
-      isHqAdmin ||
-      roleId === ROLE_IDS.SUPER_ADMIN ||
-      roleId === ROLE_IDS.HQ_ADMIN
+    isHqAdmin || roleId === ROLE_IDS.HQ_ADMIN
   );
 
   // Eski/seed edilmiş kullanıcılarda (onboardingCompleted === undefined) geriye dönük kilit oluşturma.
@@ -161,50 +182,131 @@ export function evaluatePostLoginRoute(
   };
 }
 
+function cleanId(value: string | null | undefined): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
 /**
- * Saf Fonksiyon: Kurum (dershane/kolej) öğrencileri için faturalandırma ve fiyatlandırma
- * UI politikasını çözer. Kurum öğrencisine bireysel abonelik/ödeme kartları gösterilmez.
+ * Saf Fonksiyon: Öğrencinin 5-senaryolu kurum & koçluk ilişki modunu deterministik çözer.
+ */
+export function resolveStudentCoachingScenario(
+  studentUser: Pick<
+    UserDoc,
+    'activeCourseOrgId' | 'activeCoachId' | 'activeCoachOrgId'
+  > | null | undefined
+): StudentCoachingRelationMode {
+  const courseOrgId = cleanId(studentUser?.activeCourseOrgId);
+  const coachOrgId = cleanId(studentUser?.activeCoachOrgId);
+  const coachId = cleanId(studentUser?.activeCoachId);
+
+  if (coachOrgId) {
+    if (!courseOrgId) {
+      return 'external_org_coaching_only'; // Senaryo 4
+    }
+    if (courseOrgId === coachOrgId) {
+      return 'same_org_coaching'; // Senaryo 2
+    }
+    return 'dual_org_split'; // Senaryo 5
+  }
+
+  if (coachId) {
+    return courseOrgId ? 'org_with_independent_coach' : 'independent_no_org'; // Senaryo 3 / Senaryo 1
+  }
+
+  return 'no_coach';
+}
+
+/**
+ * Saf Fonksiyon: 5 senaryolu kurum-koç ilişki mimarisine göre öğrencinin
+ * bireysel cüzdan/abonelik görünürlüğünü ve kiracı UI politikasını çözer.
+ * Tek Ödeme/Cüzdan Gizleme Bayrağı: `activeCoachOrgId != null` (Senaryo 2, 4, 5 gizli; Senaryo 1, 3 AÇIK!).
  */
 export function resolveStudentUiPolicy(
   profile: UserDoc | null | undefined,
-  memberships: readonly MembershipDoc[] = []
+  courseOrgOrMemberships?:
+    | OrganizationDoc
+    | readonly MembershipDoc[]
+    | null,
+  coachOrgDoc?: OrganizationDoc | null
 ): ResolvedStudentUiPolicy {
-  const activeInstitutionMembership = memberships.find(
-    (m) =>
-      m.status === MEMBERSHIP_STATUSES.ACTIVE &&
-      !m.isDeleted &&
-      m.orgType === ORG_TYPES.INSTITUTION
-  );
+  const memberships: readonly MembershipDoc[] = Array.isArray(
+    courseOrgOrMemberships
+  )
+    ? courseOrgOrMemberships
+    : [];
+  const courseOrg: OrganizationDoc | null =
+    courseOrgOrMemberships && !Array.isArray(courseOrgOrMemberships)
+      ? (courseOrgOrMemberships as OrganizationDoc)
+      : null;
 
+  const courseOrgId = cleanId(profile?.activeCourseOrgId);
+  const coachOrgId = cleanId(profile?.activeCoachOrgId);
   const explicitPolicy: StudentUiPolicy | null | undefined = profile?.uiPolicy;
-  const sourceOrgId =
-    explicitPolicy?.sourceOrgId ??
-    profile?.activeCourseOrgId ??
-    activeInstitutionMembership?.orgId ??
-    null;
 
-  const hideBillingAndPricing = Boolean(
-    explicitPolicy?.hideBillingAndPricing ||
-      profile?.activeCourseOrgId ||
-      activeInstitutionMembership
-  );
+  const hasInstitutionalCoaching = Boolean(coachOrgId);
+  const hideBillingAndSubscriptions = hasInstitutionalCoaching;
+  const hideBillingAndPricing = hideBillingAndSubscriptions;
+  const hidePricingBadges = hideBillingAndSubscriptions;
 
-  const defaultHiddenRoutes = hideBillingAndPricing
+  const findOrgNameFromMemberships = (orgId: string | null): string | null => {
+    if (!orgId || memberships.length === 0) return null;
+    const found = memberships.find(
+      (m) =>
+        m.orgId === orgId &&
+        !m.isDeleted &&
+        m.status === MEMBERSHIP_STATUSES.ACTIVE
+    );
+    return found?.orgSnapshot?.name ?? null;
+  };
+
+  const courseOrgName = courseOrgId
+    ? (courseOrg?.name ?? findOrgNameFromMemberships(courseOrgId))
+    : null;
+
+  const coachingSponsorOrgName = hasInstitutionalCoaching
+    ? (coachOrgDoc?.name ??
+        (courseOrg && courseOrg.id === coachOrgId ? courseOrg.name : null) ??
+        findOrgNameFromMemberships(coachOrgId))
+    : null;
+
+  const sourceOrgId = hasInstitutionalCoaching
+    ? coachOrgId
+    : courseOrgId;
+
+  const defaultHiddenRoutes = hideBillingAndSubscriptions
     ? ['/ogrenci/abonelikler']
     : [];
 
   const hiddenRoutes = Array.from(
     new Set([
       ...defaultHiddenRoutes,
-      ...(Array.isArray(explicitPolicy?.hiddenRoutes)
+      ...(hideBillingAndSubscriptions &&
+      Array.isArray(explicitPolicy?.hiddenRoutes)
         ? explicitPolicy.hiddenRoutes
         : []),
     ])
   );
 
+  const blockExternalCoachingCodes = Boolean(
+    courseOrg?.uiPolicy?.blockExternalCoachingCodes
+  );
+  const isolateExternalDiscovery = Boolean(
+    courseOrg?.uiPolicy?.isolateDiscovery ||
+      coachOrgDoc?.uiPolicy?.isolateDiscovery
+  );
+
   return {
     hideBillingAndPricing,
+    hideBillingAndSubscriptions,
+    hidePricingBadges,
     sourceOrgId,
+    coachingSponsorOrgName,
+    courseOrgName,
+    coachingRelationMode: resolveStudentCoachingScenario(profile),
+    blockExternalCoachingCodes,
+    isolateExternalDiscovery,
     hiddenRoutes,
   };
 }
@@ -230,6 +332,13 @@ export function classifyConnectionCode(
   }
   if (normalized === 'FOCUS' || normalized === 'FOCUSON') {
     return { normalized: 'FOCUS', kind: 'focus', isValidFormat: true };
+  }
+  if (normalized.startsWith('KKOC-') || normalized.startsWith('EXTCOACH-')) {
+    return {
+      normalized,
+      kind: 'external_org_coaching',
+      isValidFormat: normalized.length >= 7,
+    };
   }
   if (normalized.startsWith('KOC-') || normalized.startsWith('COACH-')) {
     return { normalized, kind: 'coach', isValidFormat: normalized.length >= 6 };

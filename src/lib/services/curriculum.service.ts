@@ -23,6 +23,12 @@ import type {
 } from '@/lib/types/domains/academic';
 import type { AcademicCalendarDoc } from '@/lib/types/domains/engagement';
 import type { ISODateString, PaginatedResult } from '@/lib/types/primitives';
+import {
+  buildSyncedSubjectQuestionLimits,
+  computeAutoRhythmSeconds,
+  computeLevelQuestionSummary,
+  sanitizeSubjectBlueprints,
+} from '@/lib/utils/exam-blueprint';
 import { computeChangesDiff } from '@/lib/utils/service-guards';
 import { auditService } from './audit.service';
 import { AppError } from './error.service';
@@ -324,36 +330,102 @@ class CurriculumService {
       'curriculum_levels',
       resolvedId
     );
-    const sanitizedExamRules: CurriculumLevelExamRules | undefined =
-      input.examRules
-        ? {
-            wrongToCorrectDivisor:
-              typeof input.examRules.wrongToCorrectDivisor === 'number' &&
-              Number.isFinite(input.examRules.wrongToCorrectDivisor) &&
-              input.examRules.wrongToCorrectDivisor >= 0
-                ? Number(input.examRules.wrongToCorrectDivisor)
-                : 4,
-            defaultDurationMinutes:
-              typeof input.examRules.defaultDurationMinutes === 'number' &&
-              Number.isFinite(input.examRules.defaultDurationMinutes) &&
-              input.examRules.defaultDurationMinutes > 0
-                ? Math.round(input.examRules.defaultDurationMinutes)
-                : 120,
-            blockAlertMinutes: Array.isArray(input.examRules.blockAlertMinutes)
-              ? input.examRules.blockAlertMinutes
-                  .map((v) => Math.round(Number(v)))
-                  .filter((v) => Number.isFinite(v) && v > 0)
-              : [30, 15, 5],
-            rhythmTickSeconds:
-              typeof input.examRules.rhythmTickSeconds === 'number' &&
-              Number.isFinite(input.examRules.rhythmTickSeconds) &&
-              input.examRules.rhythmTickSeconds >= 10
-                ? Math.round(input.examRules.rhythmTickSeconds)
-                : 75,
-            startTimeHint: input.examRules.startTimeHint?.trim() || undefined,
-            subjectQuestionLimits: input.examRules.subjectQuestionLimits,
-          }
-        : undefined;
+    const sanitizedExamRules: CurriculumLevelExamRules | undefined = (() => {
+      if (!input.examRules) return undefined;
+
+      const defaultDurationMinutes =
+        typeof input.examRules.defaultDurationMinutes === 'number' &&
+        Number.isFinite(input.examRules.defaultDurationMinutes) &&
+        input.examRules.defaultDurationMinutes > 0
+          ? Math.round(input.examRules.defaultDurationMinutes)
+          : 120;
+
+      const bufferMinutes =
+        typeof input.examRules.bufferMinutes === 'number' &&
+        Number.isFinite(input.examRules.bufferMinutes) &&
+        input.examRules.bufferMinutes > 0
+          ? Math.min(
+              Math.round(input.examRules.bufferMinutes),
+              Math.max(0, defaultDurationMinutes - 1)
+            )
+          : 0;
+
+      const rhythmMode =
+        input.examRules.rhythmMode === 'manual' ? 'manual' : 'auto';
+
+      const subjectBlueprints = sanitizeSubjectBlueprints(
+        input.examRules.subjectBlueprints
+      );
+      const summary = computeLevelQuestionSummary(subjectBlueprints);
+
+      const syncedLimits =
+        subjectBlueprints.length > 0
+          ? buildSyncedSubjectQuestionLimits(subjectBlueprints)
+          : input.examRules.subjectQuestionLimits ?? {};
+
+      const trackQuestionTotals =
+        Object.keys(summary.trackQuestionTotals).length > 0
+          ? summary.trackQuestionTotals
+          : input.examRules.trackQuestionTotals ?? {};
+
+      const totalQuestionCount =
+        summary.catalogTotalQuestions > 0
+          ? summary.catalogTotalQuestions
+          : typeof input.examRules.totalQuestionCount === 'number' &&
+              Number.isFinite(input.examRules.totalQuestionCount) &&
+              input.examRules.totalQuestionCount > 0
+            ? Math.round(input.examRules.totalQuestionCount)
+            : Object.values(syncedLimits).reduce((acc, n) => acc + n, 0);
+
+      const effectiveQuestionsPerStudent =
+        summary.effectiveQuestionsPerStudent > 0
+          ? summary.effectiveQuestionsPerStudent
+          : typeof input.examRules.effectiveQuestionsPerStudent === 'number' &&
+              Number.isFinite(input.examRules.effectiveQuestionsPerStudent) &&
+              input.examRules.effectiveQuestionsPerStudent > 0
+            ? Math.round(input.examRules.effectiveQuestionsPerStudent)
+            : totalQuestionCount;
+
+      const manualRhythm =
+        typeof input.examRules.rhythmTickSeconds === 'number' &&
+        Number.isFinite(input.examRules.rhythmTickSeconds) &&
+        input.examRules.rhythmTickSeconds >= 10
+          ? Math.round(input.examRules.rhythmTickSeconds)
+          : 75;
+
+      const rhythmTickSeconds =
+        rhythmMode === 'auto' && effectiveQuestionsPerStudent > 0
+          ? computeAutoRhythmSeconds({
+              durationMinutes: defaultDurationMinutes,
+              effectiveQuestionCount: effectiveQuestionsPerStudent,
+              bufferMinutes,
+            }).effectivePaceSeconds
+          : manualRhythm;
+
+      return {
+        wrongToCorrectDivisor:
+          typeof input.examRules.wrongToCorrectDivisor === 'number' &&
+          Number.isFinite(input.examRules.wrongToCorrectDivisor) &&
+          input.examRules.wrongToCorrectDivisor >= 0
+            ? Number(input.examRules.wrongToCorrectDivisor)
+            : 4,
+        defaultDurationMinutes,
+        blockAlertMinutes: Array.isArray(input.examRules.blockAlertMinutes)
+          ? input.examRules.blockAlertMinutes
+              .map((v) => Math.round(Number(v)))
+              .filter((v) => Number.isFinite(v) && v > 0)
+          : [30, 15, 5],
+        rhythmTickSeconds,
+        startTimeHint: input.examRules.startTimeHint?.trim() || undefined,
+        subjectQuestionLimits: syncedLimits,
+        subjectBlueprints,
+        totalQuestionCount,
+        effectiveQuestionsPerStudent,
+        trackQuestionTotals,
+        bufferMinutes,
+        rhythmMode,
+      };
+    })();
 
     const payload = {
       name: cleanName,

@@ -1,9 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.EmulatorMockGatewayAdapter = exports.IyzicoGatewayAdapter = exports.PaytrGatewayAdapter = void 0;
+exports.EmulatorMockGatewayAdapter = exports.PaytrGatewayAdapter = void 0;
 exports.isFunctionsEmulatorRuntime = isFunctionsEmulatorRuntime;
 exports.getConfiguredPaytrCredentials = getConfiguredPaytrCredentials;
-exports.getConfiguredIyzicoCredentials = getConfiguredIyzicoCredentials;
 exports.resolveGatewayAdapter = resolveGatewayAdapter;
 // FILE: functions/src/payments/gateway-adapters.ts
 const node_crypto_1 = require("node:crypto");
@@ -21,14 +20,6 @@ function getConfiguredPaytrCredentials() {
         throw new https_1.HttpsError('failed-precondition', 'PAYMENT_GATEWAY_NOT_CONFIGURED: PayTR ödeme gizli anahtarları tanımlı değil.');
     }
     return { merchantId, merchantKey, merchantSalt };
-}
-function getConfiguredIyzicoCredentials() {
-    const apiKey = (0, server_secrets_js_1.getServerSecret)('IYZICO_API_KEY') ?? '';
-    const secretKey = (0, server_secrets_js_1.getServerSecret)('IYZICO_SECRET_KEY') ?? '';
-    if (!apiKey || !secretKey) {
-        throw new https_1.HttpsError('failed-precondition', 'PAYMENT_GATEWAY_NOT_CONFIGURED: iyzico ödeme gizli anahtarları tanımlı değil.');
-    }
-    return { apiKey, secretKey };
 }
 class PaytrGatewayAdapter {
     provider = 'paytr';
@@ -85,84 +76,6 @@ class PaytrGatewayAdapter {
     }
 }
 exports.PaytrGatewayAdapter = PaytrGatewayAdapter;
-class IyzicoGatewayAdapter {
-    provider = 'iyzico';
-    async createSession(input) {
-        const { apiKey, secretKey } = getConfiguredIyzicoCredentials();
-        const baseUrl = process.env.IYZICO_BASE_URL?.trim() || 'https://api.iyzipay.com';
-        const uriPath = '/payment/iyzipos/checkoutform/initialize/auth/ecom';
-        const randomKey = `${Date.now()}${Math.random().toString(36).slice(2, 8)}`;
-        const bodyObj = {
-            locale: 'tr',
-            conversationId: input.merchantOid,
-            price: input.amountTry.toFixed(2),
-            paidPrice: input.amountTry.toFixed(2),
-            currency: 'TRY',
-            basketId: input.merchantOid,
-            paymentGroup: 'PRODUCT',
-            callbackUrl: input.callbackUrl,
-            buyer: {
-                id: input.merchantOid.slice(0, 32),
-                name: input.userName.split(' ')[0] || 'Üye',
-                surname: input.userName.split(' ').slice(1).join(' ') || 'Akademi',
-                email: input.userEmail,
-                identityNumber: '11111111111',
-                registrationAddress: 'Türkiye',
-                ip: input.userIp,
-                city: 'Aksaray',
-                country: 'Turkey',
-            },
-            shippingAddress: {
-                contactName: input.userName,
-                city: 'Aksaray',
-                country: 'Turkey',
-                address: 'Türkiye',
-            },
-            billingAddress: {
-                contactName: input.userName,
-                city: 'Aksaray',
-                country: 'Turkey',
-                address: 'Türkiye',
-            },
-            basketItems: [
-                {
-                    id: input.merchantOid,
-                    name: input.title.slice(0, 80),
-                    category1: 'Egitim',
-                    itemType: 'VIRTUAL',
-                    price: input.amountTry.toFixed(2),
-                },
-            ],
-        };
-        const bodyJson = JSON.stringify(bodyObj);
-        const signature = (0, node_crypto_1.createHmac)('sha256', secretKey)
-            .update(`${randomKey}${uriPath}${bodyJson}`, 'utf8')
-            .digest('hex');
-        const authToken = Buffer.from(`apiKey:${apiKey}&randomKey:${randomKey}&signature:${signature}`, 'utf8').toString('base64');
-        const response = await fetch(`${baseUrl}${uriPath}`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                Authorization: `IYZWSv2 ${authToken}`,
-                'x-iyzi-rnd': randomKey,
-            },
-            body: bodyJson,
-            signal: AbortSignal.timeout(10_000),
-        });
-        const payload = (await response.json().catch(() => ({})));
-        if (!response.ok || payload.status !== 'success' || !payload.token) {
-            throw new https_1.HttpsError('unavailable', `IYZICO_INIT_FAILED: ${payload.errorMessage || 'iyzico ödeme oturumu başlatılamadı.'}`);
-        }
-        return {
-            provider: 'iyzico',
-            gatewayMode: 'live',
-            token: payload.token,
-            iframeUrl: null,
-            redirectUrl: payload.paymentPageUrl ?? null,
-        };
-    }
-}
-exports.IyzicoGatewayAdapter = IyzicoGatewayAdapter;
 class EmulatorMockGatewayAdapter {
     provider = 'emulator_mock';
     async createSession(input) {
@@ -183,28 +96,18 @@ function resolveGatewayAdapter(requestedProvider) {
     const isEmulator = isFunctionsEmulatorRuntime();
     if (requestedProvider === 'emulator_mock') {
         if (!isEmulator) {
-            throw new https_1.HttpsError('failed-precondition', 'PAYMENT_GATEWAY_NOT_CONFIGURED: Canlı ortamda geçerli ödeme sağlayıcısı (PayTR veya iyzico) seçilmelidir.');
+            throw new https_1.HttpsError('failed-precondition', 'PAYMENT_GATEWAY_NOT_CONFIGURED: Canlı ortamda PayTR ödeme sağlayıcısı seçilmelidir.');
         }
         return new EmulatorMockGatewayAdapter();
     }
-    if (requestedProvider === 'paytr') {
-        if (isEmulator) {
-            const hasPaytr = Boolean((0, server_secrets_js_1.getServerSecret)('PAYTR_MERCHANT_ID')) &&
-                Boolean((0, server_secrets_js_1.getServerSecret)('PAYTR_MERCHANT_KEY')) &&
-                Boolean((0, server_secrets_js_1.getServerSecret)('PAYTR_MERCHANT_SALT'));
-            if (!hasPaytr) {
-                return new EmulatorMockGatewayAdapter();
-            }
-        }
-        return new PaytrGatewayAdapter();
-    }
     if (isEmulator) {
-        const hasIyzico = Boolean((0, server_secrets_js_1.getServerSecret)('IYZICO_API_KEY')) &&
-            Boolean((0, server_secrets_js_1.getServerSecret)('IYZICO_SECRET_KEY'));
-        if (!hasIyzico) {
+        const hasPaytr = Boolean((0, server_secrets_js_1.getServerSecret)('PAYTR_MERCHANT_ID')) &&
+            Boolean((0, server_secrets_js_1.getServerSecret)('PAYTR_MERCHANT_KEY')) &&
+            Boolean((0, server_secrets_js_1.getServerSecret)('PAYTR_MERCHANT_SALT'));
+        if (!hasPaytr) {
             return new EmulatorMockGatewayAdapter();
         }
     }
-    return new IyzicoGatewayAdapter();
+    return new PaytrGatewayAdapter();
 }
 //# sourceMappingURL=gateway-adapters.js.map

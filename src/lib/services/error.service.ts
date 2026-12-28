@@ -249,7 +249,11 @@ export function normalizeError(
     });
   }
 
-  if (normalizedSwitchCode === 'failed-precondition') {
+  if (
+    normalizedSwitchCode === 'failed-precondition' ||
+    rawMessage.toLowerCase().includes('requires an index') ||
+    rawMessage.toLowerCase().includes('composite index')
+  ) {
     return new AppError({
       code: 'FAILED_PRECONDITION',
       userMessage: DEFAULT_ERROR_MESSAGES.FAILED_PRECONDITION.tr,

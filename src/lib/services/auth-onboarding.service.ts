@@ -390,7 +390,8 @@ export async function completeOnboardingViaRulesEnforcedBatch(
     city: cleanCity,
     district: cleanDistrict,
     locale: 'tr',
-    status: 'active',
+    status: isProvider ? 'pending_approval' : 'active',
+    approvalStatus: isProvider ? 'pending' : 'approved',
     isDemo,
     demoExpiresAt: isDemo
       ? Timestamp.fromMillis(now.toMillis() + demoHours * 3_600_000)
@@ -492,9 +493,12 @@ export async function completeOnboardingViaRulesEnforcedBatch(
     }
 
     if (!existingProviderSnap?.exists()) {
+      const providerDisplayName = `${cleanFirst} ${cleanLast}`.trim().slice(0, 120);
       batch.set(doc(db, 'provider_profiles', uid), {
         id: uid,
         userId: uid,
+        displayName: providerDisplayName || null,
+        avatarUrl: currentUser.photoURL ? currentUser.photoURL.slice(0, 512) : null,
         providerRoles: [input.selectedRole],
         city: cleanCity,
         district: cleanDistrict,

@@ -40,13 +40,18 @@ import type {
   StudentProviderLinkDoc,
 } from '@/lib/types/domains/identity';
 import type { OrganizationBranchDoc } from '@/lib/types/domains/institution-publisher';
+import {
+  formatBillingTypeLabel,
+  formatRoleLabel,
+  formatStatusLabel,
+} from '@/lib/utils/display-labels';
 
 const STAFF_ROLE_LABELS: Record<InstitutionStaffRoleOption, string> = {
-  coach: 'Eğitim Koçu (coach)',
-  private_tutor: 'Özel Ders / Etüt Öğretmeni (private_tutor)',
-  counselor: 'Rehberlik / PDR Uzmanı (counselor)',
-  receptionist: 'Danışma / Turnike Görevlisi (receptionist)',
-  institution_admin: 'Kurum Yöneticisi (institution_admin)',
+  coach: 'Eğitim Koçu',
+  private_tutor: 'Özel Ders / Etüt Öğretmeni',
+  counselor: 'Rehberlik / PDR Uzmanı',
+  receptionist: 'Danışma / Turnike Görevlisi',
+  institution_admin: 'Kurum Yöneticisi',
 };
 
 const InstitutionStaffInner: React.FC = () => {
@@ -156,7 +161,7 @@ const InstitutionStaffInner: React.FC = () => {
   const staffNameMap = useMemo(() => {
     const map = new Map<string, string>();
     for (const s of staffMembers) {
-      map.set(s.userId, s.userSnapshot?.fullName || s.userId);
+      map.set(s.userId, s.userSnapshot?.fullName || 'Kurum Personeli');
     }
     return map;
   }, [staffMembers]);
@@ -185,7 +190,7 @@ const InstitutionStaffInner: React.FC = () => {
       toast.success(
         `${res.staffName} kurumsal kadro kaydı güncellendi (${
           res.affiliatedSynced
-            ? 'Anti-Poaching affiliatedOrgIds senkronize edildi'
+            ? 'Kurum içi koruma bağı senkronize edildi'
             : 'Kadro rolü güncellendi'
         }).`
       );
@@ -245,7 +250,7 @@ const InstitutionStaffInner: React.FC = () => {
           'Eğitimci/personel kurum kadrosundan çıkarıldı.',
       });
       toast.success(
-        `Personel kadrodan çıkarıldı, affiliatedOrgIds bağı temizlendi ve ${res.closedLinksCount} öğrenci eşleşmesi kapatıldı.`
+        `Personel kadrodan çıkarıldı, kurum bağı temizlendi ve ${res.closedLinksCount} öğrenci eşleşmesi kapatıldı.`
       );
       setRemoveTargetStaff(null);
       setRemoveReason('');
@@ -268,10 +273,10 @@ const InstitutionStaffInner: React.FC = () => {
       render: (row) => (
         <div>
           <div className="font-semibold text-[var(--text-primary)]">
-            {row.userSnapshot?.fullName || row.userId}
+            {row.userSnapshot?.fullName || 'Kurum Personeli'}
           </div>
           <div className="text-xs text-[var(--text-muted)]">
-            {row.userSnapshot?.email || row.userId}
+            {row.userSnapshot?.email || '—'}
           </div>
         </div>
       ),
@@ -281,10 +286,10 @@ const InstitutionStaffInner: React.FC = () => {
       label: 'Ana Rol & İkincil Roller',
       render: (row) => (
         <div className="flex flex-wrap items-center gap-1.5">
-          <Badge tone="info">{row.roleId}</Badge>
+          <Badge tone="info">{formatRoleLabel(row.roleId)}</Badge>
           {row.secondaryRoleIds?.map((sec) => (
             <Badge key={sec} tone="neutral">
-              +{sec}
+              +{formatRoleLabel(sec)}
             </Badge>
           ))}
         </div>
@@ -311,7 +316,7 @@ const InstitutionStaffInner: React.FC = () => {
     },
     {
       key: 'antiPoaching',
-      label: 'Anti-Poaching (affiliatedOrgIds)',
+      label: 'Kurum İçi Koruma',
       render: (row) => {
         const profile = providerProfilesMap[row.userId];
         const isAffiliated = Boolean(
@@ -394,7 +399,7 @@ const InstitutionStaffInner: React.FC = () => {
       render: (row) => (
         <div>
           <div className="font-semibold text-[var(--text-primary)]">
-            {row.studentSnapshot?.fullName || row.studentId}
+            {row.studentSnapshot?.fullName || 'Kurum Öğrencisi'}
           </div>
           <div className="text-xs text-[var(--text-muted)]">
             Kademe: {row.studentSnapshot?.gradeId || 'Belirtilmedi'}
@@ -408,10 +413,11 @@ const InstitutionStaffInner: React.FC = () => {
       render: (row) => (
         <div>
           <div className="font-medium text-[var(--text-primary)]">
-            {staffNameMap.get(row.providerId) || row.providerId}
+            {staffNameMap.get(row.providerId) || 'Kurumsal Eğitimci'}
           </div>
           <div className="text-xs text-[var(--text-muted)]">
-            Rol: {row.providerRole} • Bağlam: {row.contextType}
+            Rol: {formatRoleLabel(row.providerRole)} •{' '}
+            {formatBillingTypeLabel(row.contextType)}
           </div>
         </div>
       ),
@@ -424,7 +430,7 @@ const InstitutionStaffInner: React.FC = () => {
           {(row.billingModel as string) === 'org_quota' ||
           row.billingModel === 'org_seat_license'
             ? 'Kurum Kotası (0 TL Cüzdan Kesintisi)'
-            : row.billingModel}
+            : formatBillingTypeLabel(row.billingModel)}
         </Badge>
       ),
     },
@@ -433,7 +439,9 @@ const InstitutionStaffInner: React.FC = () => {
       label: 'Eşleşme Durumu',
       render: (row) => (
         <Badge tone={row.accessStatus === 'active' ? 'success' : 'neutral'}>
-          {row.accessStatus === 'active' ? 'Aktif Eşleşme' : row.accessStatus}
+          {row.accessStatus === 'active'
+            ? 'Aktif Eşleşme'
+            : formatStatusLabel(row.accessStatus)}
         </Badge>
       ),
     },
@@ -475,8 +483,9 @@ const InstitutionStaffInner: React.FC = () => {
             {t('institution.staff.title')}
           </h1>
           <p className="text-sm text-[var(--text-muted)]">
-            Kurum içi koç, özel ders öğretmeni, rehberlik uzmanı ve danışma kadrosu yönetimi; otomatik Anti-Poaching (
-            <code>affiliatedOrgIds</code>) senkronizasyonu.
+            Kurum içi koç, özel ders öğretmeni, rehberlik uzmanı ve danışma
+            kadrosu yönetimi; otomatik kurum içi koruma (Anti-Poaching)
+            senkronizasyonu.
           </p>
         </div>
 
@@ -566,14 +575,14 @@ const InstitutionStaffInner: React.FC = () => {
       >
         <form onSubmit={handleSaveStaff} className="space-y-4">
           <FormField
-            label="Personel E-Posta Adresi veya Kullanıcı UID"
+            label="Personel E-Posta Adresi"
             required
-            hint="Eğitimciye coach veya private_tutor rolü verildiğinde provider_profiles.affiliatedOrgIds otomatik güncellenir."
+            hint="Eğitimciye Koç veya Özel Ders Öğretmeni rolü verildiğinde kurumsal eğitimci bağı otomatik güncellenir."
           >
             <input
               type="text"
               required
-              placeholder="egitimci@ornek.com veya UID"
+              placeholder="egitimci@ornek.com"
               value={staffIdentifier}
               onChange={(e) => setStaffIdentifier(e.target.value)}
               className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)]"
@@ -622,7 +631,7 @@ const InstitutionStaffInner: React.FC = () => {
                       }`}
                     >
                       {checked ? '✓ ' : '+ '}
-                      {rKey}
+                      {STAFF_ROLE_LABELS[rKey]}
                     </button>
                   );
                 })}
@@ -655,9 +664,9 @@ const InstitutionStaffInner: React.FC = () => {
                 }
                 className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)]"
               >
-                <option value="active">Aktif (affiliatedOrgIds Ekle)</option>
+                <option value="active">Aktif (Kurum Bağı Ekle)</option>
                 <option value="suspended">
-                  Askıya Al (affiliatedOrgIds Kaldır)
+                  Askıya Al (Kurum Bağını Kaldır)
                 </option>
               </select>
             </FormField>
@@ -700,7 +709,7 @@ const InstitutionStaffInner: React.FC = () => {
               <option value="">Öğrenci Seçin...</option>
               {studentMembers.map((st) => (
                 <option key={st.userId} value={st.userId}>
-                  {st.userSnapshot?.fullName || st.userId}
+                  {st.userSnapshot?.fullName || st.userSnapshot?.email || 'Kurum Öğrencisi'}
                 </option>
               ))}
             </select>
@@ -716,7 +725,7 @@ const InstitutionStaffInner: React.FC = () => {
               <option value="">Koç Seçin...</option>
               {activeCoaches.map((c) => (
                 <option key={c.userId} value={c.userId}>
-                  {c.userSnapshot?.fullName || c.userId} (
+                  {c.userSnapshot?.fullName || c.userSnapshot?.email || 'Kurumsal Eğitim Koçu'} (
                   {studentCountByCoachMap.get(c.userId) ?? 0} öğrenci)
                 </option>
               ))}
@@ -753,10 +762,10 @@ const InstitutionStaffInner: React.FC = () => {
           <p className="text-sm text-[var(--text-muted)]">
             <strong className="text-[var(--text-primary)]">
               {removeTargetStaff?.userSnapshot?.fullName ||
-                removeTargetStaff?.userId}
+                removeTargetStaff?.userSnapshot?.email ||
+                'Kurum Personeli'}
             </strong>{' '}
-            personelinin kurum üyeliği sonlandırılacak,{' '}
-            <code>provider_profiles.affiliatedOrgIds</code> içinden kurum bağı
+            personelinin kurum üyeliği sonlandırılacak, kurum içi koruma bağı
             çıkarılacak ve bu kurum altındaki aktif öğrenci eşleşmeleri
             kapatılacaktır.
           </p>

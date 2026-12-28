@@ -1,5 +1,6 @@
 // FILE: src/pages/admin/finance/ledger-columns.tsx
 import { Badge, type BadgeTone, type ColumnDef } from '@/components/ui';
+import { resolveUserLabel } from '@/lib/services/user-directory.service';
 import type {
   AbandonedCartDoc,
   StoreOrderDoc,
@@ -7,6 +8,12 @@ import type {
 } from '@/lib/types/domains/commerce';
 import type { CommunicationLogDoc } from '@/lib/types/domains/system';
 import type { FirestoreTimestamp } from '@/lib/types/primitives';
+import {
+  formatBalanceBucketLabel,
+  formatPaymentTypeLabel,
+  formatStatusLabel,
+  formatWalletTransactionTypeLabel,
+} from '@/lib/utils/display-labels';
 
 type TranslateFn = (
   key: string,
@@ -21,6 +28,7 @@ interface ColumnHelpers {
   t: TranslateFn;
   formatCurrency: FormatCurrencyFn;
   formatDateTime: FormatDateTimeFn;
+  userNamesMap?: Record<string, string>;
 }
 
 export function ledgerStatusTone(status: string): BadgeTone {
@@ -51,6 +59,7 @@ export function buildPaymentSessionColumns({
   t,
   formatCurrency,
   formatDateTime,
+  userNamesMap = {},
 }: ColumnHelpers): readonly ColumnDef<CommunicationLogDoc>[] {
   return [
     {
@@ -73,7 +82,9 @@ export function buildPaymentSessionColumns({
               {String(p.provider ?? '-').toUpperCase()}
             </div>
             <div className="text-[var(--text-muted)]">
-              {String(p.paymentType ?? '-')}
+              {typeof p.paymentType === 'string'
+                ? formatPaymentTypeLabel(p.paymentType)
+                : '-'}
             </div>
           </div>
         );
@@ -83,8 +94,8 @@ export function buildPaymentSessionColumns({
       key: 'userId',
       label: t('adminCommerceFinance.colUser'),
       render: (row) => (
-        <span className="font-mono text-xs text-[var(--text-secondary)]">
-          {row.userId ?? '-'}
+        <span className="text-xs font-medium text-[var(--text-primary)]">
+          {row.userId ? resolveUserLabel(row.userId, userNamesMap) : '-'}
         </span>
       ),
     },
@@ -106,7 +117,7 @@ export function buildPaymentSessionColumns({
       label: t('adminCommerceFinance.colStatus'),
       render: (row) => (
         <Badge tone={ledgerStatusTone(row.deliveryStatus)} size="sm" dot>
-          {row.deliveryStatus}
+          {formatStatusLabel(row.deliveryStatus)}
         </Badge>
       ),
     },
@@ -162,7 +173,7 @@ export function buildStoreOrderColumns({
       label: t('adminCommerceFinance.colPaymentStatus'),
       render: (row) => (
         <Badge tone={ledgerStatusTone(row.paymentStatus)} size="sm" dot>
-          {row.paymentStatus}
+          {formatStatusLabel(row.paymentStatus)}
         </Badge>
       ),
     },
@@ -171,7 +182,7 @@ export function buildStoreOrderColumns({
       label: t('adminCommerceFinance.colOrderStatus'),
       render: (row) => (
         <Badge tone="neutral" size="sm">
-          {row.orderStatus}
+          {formatStatusLabel(row.orderStatus)}
         </Badge>
       ),
     },
@@ -198,11 +209,11 @@ export function buildWalletTxColumns({
       label: t('adminCommerceFinance.colWallet'),
       render: (row) => (
         <div className="space-y-0.5">
-          <div className="font-mono text-xs text-[var(--text-primary)]">
-            {row.walletId}
+          <div className="text-xs font-medium text-[var(--text-primary)]">
+            {row.description ?? formatWalletTransactionTypeLabel(row.transactionType)}
           </div>
           <div className="text-[11px] text-[var(--text-muted)]">
-            {row.description ?? row.transactionType}
+            {formatBalanceBucketLabel(row.balanceBucket)}
           </div>
         </div>
       ),
@@ -213,10 +224,10 @@ export function buildWalletTxColumns({
       render: (row) => (
         <div className="flex items-center gap-1.5">
           <Badge tone="accent" size="sm">
-            {row.transactionType}
+            {formatWalletTransactionTypeLabel(row.transactionType)}
           </Badge>
           <Badge tone="neutral" size="sm">
-            {row.balanceBucket}
+            {formatBalanceBucketLabel(row.balanceBucket)}
           </Badge>
         </div>
       ),
@@ -264,6 +275,7 @@ export function buildAbandonedCartColumns({
   t,
   formatCurrency,
   formatDateTime,
+  userNamesMap = {},
 }: ColumnHelpers): readonly ColumnDef<AbandonedCartDoc>[] {
   return [
     {
@@ -271,8 +283,8 @@ export function buildAbandonedCartColumns({
       label: t('adminCommerceFinance.colUser'),
       render: (row) => (
         <div className="space-y-0.5">
-          <div className="font-mono text-xs font-medium text-[var(--text-primary)]">
-            {row.userId}
+          <div className="text-xs font-medium text-[var(--text-primary)]">
+            {resolveUserLabel(row.userId, userNamesMap)}
           </div>
           <div className="text-[11px] text-[var(--text-muted)]">
             {row.contactEmail ?? row.contactPhone ?? '-'}

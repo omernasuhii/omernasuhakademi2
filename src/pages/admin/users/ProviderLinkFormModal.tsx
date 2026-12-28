@@ -1,7 +1,7 @@
 // FILE: src/pages/admin/users/ProviderLinkFormModal.tsx
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
-import { Button, Input, Modal, Select, type SelectOption, toast } from '@/components/ui';
+import { Button, Input, Modal, Select, UserSelectField, type SelectOption, toast } from '@/components/ui';
 import { AppError, usersAdminService } from '@/lib/services';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import {
@@ -151,19 +151,18 @@ export function ProviderLinkFormModal({
         )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Input
+          <UserSelectField
             label={t('adminUsers.fieldStudentUidLabel')}
-            placeholder="uid..."
+            roleFilter="student"
             required
             value={studentId}
-            onChange={(e) => setStudentId(e.target.value)}
+            onChange={setStudentId}
           />
-          <Input
+          <UserSelectField
             label={t('adminUsers.fieldProviderUidLabel')}
-            placeholder="uid..."
             required
             value={providerId}
-            onChange={(e) => setProviderId(e.target.value)}
+            onChange={setProviderId}
           />
         </div>
 

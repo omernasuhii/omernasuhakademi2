@@ -11,16 +11,25 @@ import {
   RefreshCw,
   Shapes,
   Tags,
+  UploadCloud,
 } from 'lucide-react';
 import {
   Button,
   Card,
   DataStateBoundary,
-  Tabs,
-  type TabItem,
   toast,
 } from '@/components/ui';
+import {
+  ResponsiveTabs,
+  type ResponsiveTabItem,
+} from '@/components/ui/ResponsiveTabs';
+import { CatalogBulkImportTab } from '@/components/admin/catalog/CatalogBulkImportTab';
 import type { PageComponentProps } from '@/lib/config/page-registry';
+import type { AggregatedCommitResult } from '@/lib/services/catalog-import-orchestrator.service';
+import {
+  CATALOG_IMPORT_DOMAINS,
+  type CatalogImportDomain,
+} from '@/lib/utils/legacy-data-normalizer';
 import {
   AppError,
   curriculumService,
@@ -51,7 +60,8 @@ type CurriculumTabKey =
   | 'topics'
   | 'task_types'
   | 'calendar'
-  | 'catalog';
+  | 'catalog'
+  | 'bulk_import';
 
 const INITIAL_METRICS: CurriculumOverviewMetrics = {
   totalLevelsCount: 0,
@@ -78,6 +88,20 @@ export default function AdminCurriculumCatalogPage({
   );
 
   const canManage = can('admin.curriculum.manage') || can('*');
+
+  const allowedBulkImportDomains = useMemo<readonly CatalogImportDomain[]>(() => {
+    if (can('*') || can('hq.*')) {
+      return CATALOG_IMPORT_DOMAINS;
+    }
+    const domains: CatalogImportDomain[] = [];
+    if (can('curriculum.manage') || can('admin.curriculum.manage')) {
+      domains.push('curriculum', 'rag');
+    }
+    if (can('catalog.approve') || can('admin.catalog.approve')) {
+      domains.push('youtube', 'tercih');
+    }
+    return domains;
+  }, [can]);
 
   const [activeTab, setActiveTab] = useState<CurriculumTabKey>('grade_levels');
   const [loading, setLoading] = useState<boolean>(true);
@@ -168,67 +192,84 @@ export default function AdminCurriculumCatalogPage({
     setTaskTypes(nextTaskTypes);
   }, []);
 
-  const tabItems = useMemo<TabItem<CurriculumTabKey>[]>(
-    () => [
+  const handleBulkImportCommitted = useCallback(
+    (result: AggregatedCommitResult) => {
+      if (result.committed) {
+        void loadBootstrap();
+      }
+    },
+    [loadBootstrap]
+  );
+
+  const tabItems = useMemo<ResponsiveTabItem<CurriculumTabKey>[]>(() => {
+    const baseTabs: ResponsiveTabItem<CurriculumTabKey>[] = [
       {
-        key: 'grade_levels',
+        id: 'grade_levels',
         label: t('taxonomyAdmin.tabGradeLevels'),
         icon: <GraduationCap className="h-4 w-4" aria-hidden="true" />,
-        badgeCount: taxonomy.gradeLevels.length,
+        badge: taxonomy.gradeLevels.length,
       },
       {
-        key: 'tracks',
+        id: 'tracks',
         label: t('taxonomyAdmin.tabTracks'),
         icon: <GitBranch className="h-4 w-4" aria-hidden="true" />,
-        badgeCount: taxonomy.tracks.length,
+        badge: taxonomy.tracks.length,
       },
       {
-        key: 'levels',
+        id: 'levels',
         label: t('adminCurriculum.tabLevels'),
         icon: <Layers className="h-4 w-4" aria-hidden="true" />,
-        badgeCount: levels.length,
+        badge: levels.length,
       },
       {
-        key: 'subjects',
+        id: 'subjects',
         label: t('adminCurriculum.tabSubjects'),
         icon: <BookOpen className="h-4 w-4" aria-hidden="true" />,
-        badgeCount: subjects.length,
+        badge: subjects.length,
       },
       {
-        key: 'topics',
+        id: 'topics',
         label: t('adminCurriculum.tabTopics'),
         icon: <ListChecks className="h-4 w-4" aria-hidden="true" />,
-        badgeCount: metrics.totalTopicsCount,
+        badge: metrics.totalTopicsCount,
       },
       {
-        key: 'task_types',
+        id: 'task_types',
         label: t('adminCurriculum.tabTaskTypes'),
         icon: <Tags className="h-4 w-4" aria-hidden="true" />,
-        badgeCount: taxonomy.taskTypes.length,
+        badge: taxonomy.taskTypes.length,
       },
       {
-        key: 'calendar',
+        id: 'calendar',
         label: t('adminCurriculum.tabCalendar'),
         icon: <CalendarDays className="h-4 w-4" aria-hidden="true" />,
       },
       {
-        key: 'catalog',
+        id: 'catalog',
         label: t('adminCurriculum.tabCatalog'),
         icon: <BookMarked className="h-4 w-4" aria-hidden="true" />,
-        badgeCount: metrics.pendingCatalogVerificationCount,
+        badge: metrics.pendingCatalogVerificationCount,
       },
-    ],
-    [
-      t,
-      taxonomy.gradeLevels.length,
-      taxonomy.tracks.length,
-      taxonomy.taskTypes.length,
-      levels.length,
-      subjects.length,
-      metrics.totalTopicsCount,
-      metrics.pendingCatalogVerificationCount,
-    ]
-  );
+    ];
+    if (allowedBulkImportDomains.length > 0) {
+      baseTabs.push({
+        id: 'bulk_import',
+        label: t('catalogImport.tabBulkImport'),
+        icon: <UploadCloud className="h-4 w-4" aria-hidden="true" />,
+      });
+    }
+    return baseTabs;
+  }, [
+    t,
+    taxonomy.gradeLevels.length,
+    taxonomy.tracks.length,
+    taxonomy.taskTypes.length,
+    levels.length,
+    subjects.length,
+    metrics.totalTopicsCount,
+    metrics.pendingCatalogVerificationCount,
+    allowedBulkImportDomains.length,
+  ]);
 
   return (
     <div className="w-full space-y-6">
@@ -326,7 +367,15 @@ export default function AdminCurriculumCatalogPage({
           </Card>
         </section>
 
-        <Tabs items={tabItems} activeKey={activeTab} onChange={setActiveTab} />
+        <ResponsiveTabs
+          tabs={tabItems}
+          activeTab={activeTab}
+          onChange={setActiveTab}
+          ariaLabel={t('adminCurriculum.pageTitle')}
+          variant="underline"
+          mobileMode="scroll"
+          idPrefix="admin-curriculum"
+        />
 
         {activeTab === 'grade_levels' && (
           <GradeLevelsTab levels={levels} canManage={canManage} />
@@ -339,6 +388,7 @@ export default function AdminCurriculumCatalogPage({
         {activeTab === 'levels' && (
           <LevelsTab
             levels={levels}
+            subjects={subjects}
             canManage={canManage}
             onLevelsChanged={handleLevelsChanged}
           />
@@ -382,6 +432,13 @@ export default function AdminCurriculumCatalogPage({
             pendingCount={metrics.pendingCatalogVerificationCount}
             canManage={canManage}
             onCatalogMutated={refreshMetrics}
+          />
+        )}
+
+        {activeTab === 'bulk_import' && allowedBulkImportDomains.length > 0 && (
+          <CatalogBulkImportTab
+            allowedDomains={allowedBulkImportDomains}
+            onImportCommitted={handleBulkImportCommitted}
           />
         )}
       </DataStateBoundary>

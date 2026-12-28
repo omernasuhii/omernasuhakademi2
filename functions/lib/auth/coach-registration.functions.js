@@ -8,6 +8,7 @@ const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const comms_utils_js_1 = require("../comms/comms-utils.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
 const whatsapp_otp_functions_js_1 = require("./whatsapp-otp.functions.js");
+const staff_permissions_js_1 = require("./staff-permissions.js");
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const WELCOME_BONUS_AMOUNT = 1500;
 function generateCodeCandidate(prefix, len = 6) {
@@ -168,6 +169,7 @@ exports.registerEducatorApplication = (0, https_1.onCall)({ region: 'europe-west
             completedTours: {},
             referralCode,
             referredByCode: referrerUid ? referredByCoachCode : null,
+            systemBalance: WELCOME_BONUS_AMOUNT,
             isOnline: true,
             lastSeenAt: now,
             createdAt: now,
@@ -227,6 +229,9 @@ exports.registerEducatorApplication = (0, https_1.onCall)({ region: 'europe-west
             tx.set(txRef, {
                 id: txId,
                 walletId: uid,
+                studentId: uid,
+                coachId: 'SYSTEM',
+                type: 'DEPOSIT',
                 transactionType: 'welcome_bonus_1500',
                 balanceBucket: 'bonus',
                 amount: WELCOME_BONUS_AMOUNT,
@@ -282,15 +287,7 @@ exports.reviewCoachApprovalAdmin = (0, https_1.onCall)({ region: 'europe-west1',
     if (!request.auth) {
         throw new https_1.HttpsError('unauthenticated', 'Oturum doğrulaması gereklidir.');
     }
-    const token = request.auth.token;
-    const isAdmin = token.isSuperAdmin === true ||
-        token.isHqAdmin === true ||
-        token.role === 'super_admin' ||
-        token.role === 'hq_admin' ||
-        (token.email === 'omernasuhagir2@gmail.com' && token.email_verified === true);
-    if (!isAdmin) {
-        throw new https_1.HttpsError('permission-denied', 'Bu işlem yalnızca HQ / Süper Admin yetkisine açıktır.');
-    }
+    await (0, staff_permissions_js_1.assertStaffPermission)(firebase_admin_js_1.db, request.auth.uid, request.auth.token, 'coaches.approve');
     const data = (request.data ?? {});
     const targetUid = cleanString(data.targetUid, 128);
     const decision = data.decision === 'approved' || data.decision === 'rejected'

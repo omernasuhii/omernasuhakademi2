@@ -35,7 +35,7 @@ export function buildCoachAppointmentColumns(params: {
       render: (row) => (
         <div className="space-y-1">
           <p className="font-medium text-[var(--text-primary)]">
-            {studentNameMap.get(row.studentId) ?? row.studentId}
+            {studentNameMap.get(row.studentId) ?? 'Öğrenci'}
           </p>
           <Badge
             tone={row.contextType === CONTEXT_TYPES.ORGANIZATION ? 'accent' : 'neutral'}

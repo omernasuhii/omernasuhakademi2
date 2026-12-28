@@ -25,6 +25,10 @@ import {
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import type { AiSyncQueueDoc } from '@/lib/types/domains/ai-crm-media';
 import type { FirestoreTimestamp } from '@/lib/types/primitives';
+import {
+  formatCollectionLabel,
+  formatStatusLabel,
+} from '@/lib/utils/display-labels';
 
 interface AiSyncQueueTabProps {
   onQueueProcessed?: () => void;
@@ -157,7 +161,7 @@ export function AiSyncQueueTab({ onQueueProcessed }: AiSyncQueueTabProps) {
         render: (row) => (
           <div>
             <p className="font-medium text-[var(--text-primary)]">
-              {row.sourceCollection}
+              {formatCollectionLabel(row.sourceCollection)}
             </p>
             <p className="font-mono text-[length:var(--text-xs)] text-[var(--text-muted)]">
               {row.sourceDocId}
@@ -168,14 +172,16 @@ export function AiSyncQueueTab({ onQueueProcessed }: AiSyncQueueTabProps) {
       {
         key: 'eventType',
         label: t('adminAiRag.colEventType'),
-        render: (row) => <Badge tone="neutral">{row.eventType}</Badge>,
+        render: (row) => (
+          <Badge tone="neutral">{formatStatusLabel(row.eventType)}</Badge>
+        ),
       },
       {
         key: 'status',
         label: t('adminAiRag.colStatus'),
         render: (row) => (
           <Badge dot tone={STATUS_TONE[row.status] ?? 'neutral'}>
-            {row.status}
+            {formatStatusLabel(row.status)}
           </Badge>
         ),
       },
@@ -259,10 +265,10 @@ export function AiSyncQueueTab({ onQueueProcessed }: AiSyncQueueTabProps) {
                   label={t('adminAiRag.filterStatus')}
                   options={[
                     { value: 'all', label: t('adminAiRag.statusAll') },
-                    { value: 'pending', label: 'pending' },
-                    { value: 'processing', label: 'processing' },
-                    { value: 'completed', label: 'completed' },
-                    { value: 'failed', label: 'failed' },
+                    { value: 'pending', label: formatStatusLabel('pending') },
+                    { value: 'processing', label: formatStatusLabel('processing') },
+                    { value: 'completed', label: formatStatusLabel('completed') },
+                    { value: 'failed', label: formatStatusLabel('failed') },
                   ]}
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
@@ -275,7 +281,7 @@ export function AiSyncQueueTab({ onQueueProcessed }: AiSyncQueueTabProps) {
                     { value: 'all', label: t('adminAiRag.allCollections') },
                     ...INDEXABLE_RAG_COLLECTIONS.map((col) => ({
                       value: col,
-                      label: col,
+                      label: formatCollectionLabel(col),
                     })),
                   ]}
                   value={collectionFilter}
@@ -309,16 +315,22 @@ export function AiSyncQueueTab({ onQueueProcessed }: AiSyncQueueTabProps) {
         open={Boolean(selectedRow)}
         onClose={() => setSelectedRow(null)}
         widthClassName="max-w-lg"
-        title={selectedRow ? `${selectedRow.sourceCollection} / ${selectedRow.sourceDocId}` : ''}
+        title={
+          selectedRow
+            ? `${formatCollectionLabel(selectedRow.sourceCollection)} / ${selectedRow.sourceDocId}`
+            : ''
+        }
         description={selectedRow?.id}
       >
         {selectedRow && (
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2">
               <Badge dot tone={STATUS_TONE[selectedRow.status] ?? 'neutral'}>
-                {selectedRow.status}
+                {formatStatusLabel(selectedRow.status)}
               </Badge>
-              <Badge tone="neutral">{selectedRow.eventType}</Badge>
+              <Badge tone="neutral">
+                {formatStatusLabel(selectedRow.eventType)}
+              </Badge>
               <Badge tone="info">Deneme: {selectedRow.retryCount}</Badge>
             </div>
 

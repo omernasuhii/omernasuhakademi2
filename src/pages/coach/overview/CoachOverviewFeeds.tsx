@@ -137,7 +137,7 @@ export function CoachOverviewFeeds({
                         className="text-[length:var(--text-sm)] font-medium text-[var(--text-primary)] hover:text-[var(--accent-primary)] cursor-pointer truncate block"
                       >
                         {bundle.studentNameMap[appt.studentId] ??
-                          appt.studentId}
+                          'Öğrenci'}
                       </button>
                       <p className="text-[length:var(--text-xs)] font-mono tabular-nums text-[var(--text-muted)]">
                         {appt.appointmentDate} · {appt.startTime}–

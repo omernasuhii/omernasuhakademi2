@@ -10,6 +10,10 @@ import {
 import { privateTutorService } from '@/lib/services/private-tutor.service';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { useI18nStore } from '@/lib/stores/i18n.store';
+import {
+  formatPlanCodeLabel,
+  formatStatusLabel,
+} from '@/lib/utils/display-labels';
 import type { SubscriptionDoc } from '@/lib/types/domains/commerce';
 
 export function TutorLedgerWalletView() {
@@ -80,7 +84,7 @@ export function TutorLedgerWalletView() {
             {activeSub ? (
               <p className="text-xs text-[var(--text-muted)]">
                 {t('privateTutor.quotaPlanDesc', {
-                  planCode: activeSub.planCode,
+                  planCode: formatPlanCodeLabel(activeSub.planCode),
                   quota: formatNumber(activeSub.activeStudentQuota),
                   active: formatNumber(activeCount),
                 })}
@@ -96,7 +100,9 @@ export function TutorLedgerWalletView() {
           </div>
 
           <Badge tone={activeSub?.status === 'active' ? 'success' : 'warning'}>
-            {activeSub?.status ?? 'free_slot'}
+            {activeSub?.status
+              ? formatStatusLabel(activeSub.status)
+              : formatPlanCodeLabel('free_slot')}
           </Badge>
         </Card>
       </DataStateBoundary>

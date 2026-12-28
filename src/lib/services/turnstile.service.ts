@@ -134,7 +134,7 @@ function resolveMemberName(mem: MembershipDoc): string {
     snap?.fullName?.trim() ||
     `${snap?.firstName ?? ''} ${snap?.lastName ?? ''}`.trim() ||
     snap?.email?.trim();
-  return full || mem.userId;
+  return full || 'Kurum Üyesi';
 }
 
 function isMissingIndexErr(err: unknown): boolean {
@@ -160,9 +160,12 @@ export const turnstileService = {
         limit: 50,
         enforceActiveOrg: false,
       });
-      return page.items.filter(
-        (o) => !o.isDeleted && (o.status === 'active' || o.status === 'trial')
-      );
+      const nonDeleted = page.items.filter((o) => !o.isDeleted);
+      return nonDeleted.sort((a, b) => {
+        const aScore = a.status === 'active' || a.status === 'trial' ? 0 : 1;
+        const bScore = b.status === 'active' || b.status === 'trial' ? 0 : 1;
+        return aScore - bScore;
+      });
     }
 
     const memPage = await firestoreService.getPaginated('memberships', {
@@ -325,7 +328,7 @@ export const turnstileService = {
         const meta = directory[uid];
         insideMembers.push({
           userId: uid,
-          fullName: meta?.fullName ?? uid,
+          fullName: meta?.fullName ?? 'Kurum Üyesi',
           roleId: meta?.roleId ?? 'student',
           className: meta?.className ?? null,
           gateId: latest.gateId,
@@ -341,7 +344,11 @@ export const turnstileService = {
 
     const absentMembers: MemberDirectoryMeta[] = [];
     for (const mem of memberships) {
-      if (mem.roleId === 'student' && !checkedInTodaySet.has(mem.userId)) {
+      if (
+        mem.roleId === 'student' &&
+        mem.membershipScope !== 'coaching_only' &&
+        !checkedInTodaySet.has(mem.userId)
+      ) {
         const meta = directory[mem.userId];
         if (meta) absentMembers.push(meta);
       }
@@ -583,7 +590,7 @@ export const turnstileService = {
           reservation,
           seatCode: seat?.seatCode ?? reservation.seatId,
           zoneName: seat?.zoneName ?? 'Genel Salon',
-          studentName: member?.fullName ?? reservation.studentId,
+          studentName: member?.fullName ?? 'Öğrenci',
         };
       })
       .sort((a, b) =>
@@ -635,7 +642,7 @@ export const turnstileService = {
     const headers = [
       'Tarih / Saat',
       'Kişi / Ziyaretçi',
-      'Kullanıcı ID',
+      'E-posta',
       'Sınıf',
       'Kategori',
       'Yön',
@@ -658,11 +665,11 @@ export const turnstileService = {
           }).format(new Date(ms))
         : '';
       const meta = log.userId ? directory[log.userId] : undefined;
-      const personName = log.visitorName || meta?.fullName || log.userId || '-';
+      const personName = log.visitorName || meta?.fullName || 'Ziyaretçi / Üye';
       const row = [
         timeText,
         personName,
-        log.userId ?? '-',
+        meta?.email ?? '-',
         meta?.className ?? '-',
         log.entryCategory,
         log.direction === 'in' ? 'Giriş' : 'Çıkış',

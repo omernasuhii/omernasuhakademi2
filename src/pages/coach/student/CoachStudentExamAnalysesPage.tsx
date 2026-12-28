@@ -89,7 +89,7 @@ export const CoachStudentExamAnalysesPage: React.FC<PageComponentProps> = ({
   const isFrozen = Boolean(bundle?.access.isFrozen);
   const studentFullName = bundle?.student
     ? `${bundle.student.firstName} ${bundle.student.lastName}`.trim()
-    : bundle?.access.primaryLink?.studentSnapshot?.fullName ?? studentId;
+    : bundle?.access.primaryLink?.studentSnapshot?.fullName ?? 'Öğrenci';
 
   const subjectNameById = useMemo(
     () => new Map(subjects.map((s) => [s.id, s.name])),

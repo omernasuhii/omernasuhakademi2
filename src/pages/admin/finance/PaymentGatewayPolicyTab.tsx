@@ -24,11 +24,9 @@ interface PaymentGatewayPolicyTabProps {
 }
 
 const SECRET_MANAGER_KEYS = [
-  'PayTR Mağaza Kimliği (Secret Manager)',
-  'PayTR İmza Anahtarı (Secret Manager)',
-  'PayTR Tuz Anahtarı (Secret Manager)',
-  'iyzico API Kimliği (Secret Manager)',
-  'iyzico Güvenlik Anahtarı (Secret Manager)',
+  'PayTR Mağaza Kimliği (Sunucu .env / Secrets)',
+  'PayTR İmza Anahtarı (Sunucu .env / Secrets)',
+  'PayTR Tuz Anahtarı (Sunucu .env / Secrets)',
 ] as const;
 
 const ALLOWED_FIRST_PARTY_ITEMS = [
@@ -133,7 +131,7 @@ export function PaymentGatewayPolicyTab({
                 </span>
               </div>
               <Badge tone="success" icon={<ShieldCheck className="h-3.5 w-3.5" />}>
-                Google Cloud Secret Manager
+                Sunucu .env / Secrets
               </Badge>
             </div>
           }
@@ -185,7 +183,6 @@ export function PaymentGatewayPolicyTab({
                 label={t('adminCommerceFinance.activeProviderLabel')}
                 options={[
                   { value: 'paytr', label: 'PayTR (iFrame / Direct)' },
-                  { value: 'iyzico', label: 'iyzico (Checkout Form)' },
                   { value: 'emulator_mock', label: 'Emulator Sandbox Mock' },
                 ]}
                 value={policy.activeProvider}
@@ -193,11 +190,9 @@ export function PaymentGatewayPolicyTab({
                   setPolicy((p) => ({
                     ...p,
                     activeProvider:
-                      e.target.value === 'iyzico'
-                        ? 'iyzico'
-                        : e.target.value === 'emulator_mock'
-                          ? 'emulator_mock'
-                          : 'paytr',
+                      e.target.value === 'emulator_mock'
+                        ? 'emulator_mock'
+                        : 'paytr',
                   }))
                 }
               />

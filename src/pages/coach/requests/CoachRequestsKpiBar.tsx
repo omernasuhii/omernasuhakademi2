@@ -7,7 +7,6 @@ export interface CoachRequestsKpiBarProps {
   totalAvailable: number;
   cashBalance: number;
   bonusBalance: number;
-  activationFee28d: number;
 }
 
 export function CoachRequestsKpiBar({
@@ -15,7 +14,6 @@ export function CoachRequestsKpiBar({
   totalAvailable,
   cashBalance,
   bonusBalance,
-  activationFee28d,
 }: CoachRequestsKpiBarProps) {
   const { t, formatCurrency, formatNumber } = useI18nStore();
 
@@ -47,8 +45,8 @@ export function CoachRequestsKpiBar({
         <div className="text-xs text-[var(--text-muted)]">
           {t('coachRequests.kpiActivationFeeLabel')}
         </div>
-        <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-[var(--text-primary)]">
-          {formatCurrency(activationFee28d)}
+        <div className="mt-1 text-2xl font-bold text-[var(--status-success)]">
+          {t('coachRequests.freeApprovalValue')}
         </div>
         <div className="mt-1 text-xs text-[var(--text-muted)]">
           {t('coachRequests.cycle28dNote')}

@@ -35,8 +35,12 @@ import {
 
 export const StudentExamsPage: React.FC<PageComponentProps> = () => {
   const { t } = useI18nStore();
-  const { firebaseUser } = useAuthStore();
+  const { firebaseUser, profile } = useAuthStore();
   const studentId = firebaseUser?.uid ?? '';
+  const studentTrackId =
+    profile?.studentProfile?.trackId ??
+    profile?.studentProfile?.branchCode ??
+    null;
 
   const [exams, setExams] = useState<ExamResultDoc[]>([]);
   const [analyses, setAnalyses] = useState<ExamAnalysisDoc[]>([]);
@@ -295,6 +299,7 @@ export const StudentExamsPage: React.FC<PageComponentProps> = () => {
           studentId={studentId}
           actorId={studentId}
           mode="student"
+          studentTrackId={studentTrackId}
           subjects={subjects}
           initialExam={editingExam}
           onSaved={() => void loadData()}

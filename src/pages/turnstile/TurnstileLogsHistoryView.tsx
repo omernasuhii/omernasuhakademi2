@@ -138,7 +138,7 @@ export function TurnstileLogsHistoryView() {
         return (
           <div>
             <div className="text-sm font-medium text-[var(--text-primary)]">
-              {row.visitorName || meta?.fullName || row.userId || '—'}
+              {row.visitorName || meta?.fullName || 'Ziyaretçi / Üye'}
             </div>
             <div className="text-xs text-[var(--text-muted)]">
               {row.gateId} · {row.entryCategory}

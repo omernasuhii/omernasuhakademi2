@@ -5,6 +5,7 @@ export * from './Badge';
 export * from './FormField';
 export * from './Select';
 export * from './CitySelect';
+export * from './UserSelectField';
 export * from './Textarea';
 export * from './Switch';
 export * from './Tabs';

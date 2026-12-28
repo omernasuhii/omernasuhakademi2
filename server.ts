@@ -194,33 +194,6 @@ async function dispatchWhatsAppOtpMessage(
   code: string
 ): Promise<'live' | 'emulator_mock'> {
   const bodyText = `FocusON Akademi doğrulama kodunuz: ${code}. Bu kod 5 dakika geçerlidir.`;
-  const metaToken = process.env.META_WHATSAPP_TOKEN?.trim();
-  const metaPhoneId = process.env.META_WHATSAPP_PHONE_ID?.trim();
-  if (metaToken && metaPhoneId) {
-    try {
-      const resp = await fetch(
-        `https://graph.facebook.com/v20.0/${encodeURIComponent(metaPhoneId)}/messages`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${metaToken}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            messaging_product: 'whatsapp',
-            to: norm.metaDigits,
-            type: 'text',
-            text: { preview_url: false, body: bodyText },
-          }),
-          signal: AbortSignal.timeout(8_000),
-        }
-      );
-      if (resp.ok) return 'live';
-    } catch {
-      // Fall through to mock if network fails in sandbox
-    }
-  }
-
   const twilioSid = process.env.TWILIO_ACCOUNT_SID?.trim();
   const twilioToken = process.env.TWILIO_AUTH_TOKEN?.trim();
   const twilioFrom = process.env.TWILIO_WHATSAPP_FROM?.trim();
@@ -427,15 +400,10 @@ app.get('/api/health/secrets-status', async (req: Request, res: Response) => {
         'PAYTR_MERCHANT_KEY',
         'PAYTR_MERCHANT_SALT',
       ]),
-      iyzico: countConfiguredVars(['IYZICO_API_KEY', 'IYZICO_SECRET_KEY']),
       twilioWhatsApp: countConfiguredVars([
         'TWILIO_ACCOUNT_SID',
         'TWILIO_AUTH_TOKEN',
         'TWILIO_WHATSAPP_FROM',
-      ]),
-      metaWhatsApp: countConfiguredVars([
-        'META_WHATSAPP_TOKEN',
-        'META_WHATSAPP_PHONE_ID',
       ]),
       firebaseNativeMail: {
         configured: true,

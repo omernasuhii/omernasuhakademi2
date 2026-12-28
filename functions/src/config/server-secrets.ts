@@ -1,7 +1,7 @@
 // FILE: functions/src/config/server-secrets.ts
 
 /**
- * Yalnızca sunucu tarafında (`functions/`) okunmasına izin verilen 11 ortam/gizli anahtar.
+ * Yalnızca sunucu tarafında (`functions/`) okunmasına izin verilen 7 ortam/gizli anahtar.
  * Ön yüzde `VITE_` önekiyle kullanılması kesinlikle yasaktır.
  */
 export const SERVER_SECRET_KEYS = [
@@ -9,13 +9,9 @@ export const SERVER_SECRET_KEYS = [
   'PAYTR_MERCHANT_ID',
   'PAYTR_MERCHANT_KEY',
   'PAYTR_MERCHANT_SALT',
-  'IYZICO_API_KEY',
-  'IYZICO_SECRET_KEY',
   'TWILIO_ACCOUNT_SID',
   'TWILIO_AUTH_TOKEN',
   'TWILIO_WHATSAPP_FROM',
-  'META_WHATSAPP_TOKEN',
-  'META_WHATSAPP_PHONE_ID',
 ] as const;
 
 export type ServerSecretKey = (typeof SERVER_SECRET_KEYS)[number];

@@ -25,6 +25,7 @@ import type {
   UserDoc,
 } from '@/lib/types/domains/identity';
 import type { FirestoreTimestamp } from '@/lib/types/primitives';
+import { syncOwnProviderProfileDisplayName } from '@/lib/utils/provider-display-name';
 
 export interface CustomClaimsState {
   isSuperAdmin: boolean;
@@ -133,22 +134,34 @@ export function computeDemoSandboxState(
   };
 }
 
+const BOOTSTRAP_SUPER_ADMIN_EMAIL = 'omernasuhagir2@gmail.com';
+
 async function extractCustomClaims(user: User): Promise<CustomClaimsState> {
+  const isBootstrapSuperAdmin =
+    user.email?.toLowerCase() === BOOTSTRAP_SUPER_ADMIN_EMAIL &&
+    user.emailVerified === true;
+
   try {
     const tokenResult = await user.getIdTokenResult();
     const rawClaims = tokenResult.claims as Record<string, unknown>;
+    const isSuperAdmin =
+      isBootstrapSuperAdmin ||
+      rawClaims.isSuperAdmin === true ||
+      rawClaims.role === 'super_admin' ||
+      rawClaims.super_admin === true;
     return {
-      isSuperAdmin:
-        rawClaims.isSuperAdmin === true ||
-        rawClaims.role === 'super_admin' ||
-        rawClaims.super_admin === true,
+      isSuperAdmin,
       isHqAdmin:
+        isSuperAdmin ||
         rawClaims.isHqAdmin === true ||
         rawClaims.role === 'hq_admin' ||
         rawClaims.hq_admin === true,
     };
   } catch {
-    return { isSuperAdmin: false, isHqAdmin: false };
+    return {
+      isSuperAdmin: isBootstrapSuperAdmin,
+      isHqAdmin: isBootstrapSuperAdmin,
+    };
   }
 }
 
@@ -272,6 +285,10 @@ async function hydrateAuthenticatedUser(user: User, cycleId: number): Promise<vo
       securityConfig,
       ...demoState,
     });
+
+    if (profile && providerProfile) {
+      void syncOwnProviderProfileDisplayName(profile, providerProfile);
+    }
   } catch (error) {
     await errorService.capture(error, {
       userId: user.uid,

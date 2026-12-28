@@ -67,7 +67,7 @@ export function buildCoachPortfolioColumns({
             <p className="text-[length:var(--text-xs)] text-[var(--text-muted)] truncate">
               {[row.studentCity, row.studentGradeId]
                 .filter(Boolean)
-                .join(' · ') || row.link.studentId}
+                .join(' · ') || '—'}
             </p>
           </div>
         </div>
@@ -77,24 +77,54 @@ export function buildCoachPortfolioColumns({
       key: 'contextType',
       label: t('coachPortfolio.colContext'),
       sortable: true,
-      sortValue: (row) => row.link.contextType,
-      render: (row) => (
-        <span className="text-[length:var(--text-xs)] text-[var(--text-secondary)]">
-          {row.link.contextType === 'organization'
-            ? row.link.providerSnapshot?.orgName ??
-              t('coachPortfolio.contextOrganization')
-            : t('coachPortfolio.contextIndependent')}
-        </span>
-      ),
+      sortValue: (row) =>
+        row.link.contextType === 'organization'
+          ? `${row.link.contextType}_${row.membershipScope ?? 'full_course'}`
+          : row.link.contextType,
+      render: (row) => {
+        if (row.link.contextType !== 'organization') {
+          return (
+            <Badge tone="neutral" size="sm">
+              {t('relationModel.coachBadgeIndependent')}
+            </Badge>
+          );
+        }
+        const orgName =
+          row.link.providerSnapshot?.orgName ??
+          t('coachPortfolio.contextOrganization');
+        if (row.membershipScope === 'coaching_only') {
+          return (
+            <Badge tone="info" size="sm">
+              {t('relationModel.coachBadgeExternalOrg', { orgName })}
+            </Badge>
+          );
+        }
+        return (
+          <Badge tone="success" size="sm">
+            {t('relationModel.coachBadgeInternalOrg', { orgName })}
+          </Badge>
+        );
+      },
     },
     {
       key: 'accessStatus',
       label: t('coachPortfolio.colStatus'),
       sortable: true,
-      sortValue: (row) => row.link.accessStatus,
+      sortValue: (row) =>
+        row.awaitingSubscription ? 'awaiting_subscription' : row.link.accessStatus,
       render: (row) => (
-        <Badge tone={getStatusTone(row.link.accessStatus)} size="sm" dot>
-          {t(`coachPortfolio.status_${row.link.accessStatus}`)}
+        <Badge
+          tone={
+            row.awaitingSubscription
+              ? 'warning'
+              : getStatusTone(row.link.accessStatus)
+          }
+          size="sm"
+          dot
+        >
+          {row.awaitingSubscription
+            ? t('coachPortfolio.status_awaiting_subscription')
+            : t(`coachPortfolio.status_${row.link.accessStatus}`)}
         </Badge>
       ),
     },
@@ -108,6 +138,13 @@ export function buildCoachPortfolioColumns({
           ? row.graceRemainingDays
           : row.remainingDays,
       render: (row) => {
+        if (row.awaitingSubscription) {
+          return (
+            <span className="text-[length:var(--text-xs)] font-semibold text-[var(--status-warning)]">
+              {t('coachPortfolio.awaitingSubscriptionDaysLabel')}
+            </span>
+          );
+        }
         if (row.link.accessStatus === LINK_ACCESS_STATUSES.FROZEN_LOCKED) {
           return (
             <span className="text-[length:var(--text-xs)] font-semibold text-[var(--status-danger)]">

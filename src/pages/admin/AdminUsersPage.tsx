@@ -1,6 +1,7 @@
 // FILE: src/pages/admin/AdminUsersPage.tsx
 import { useCallback, useEffect, useState } from 'react';
-import { Link2, ShieldAlert, Users, Wifi } from 'lucide-react';
+import { CalendarDays, Link2, ShieldAlert, Users, Wifi } from 'lucide-react';
+import { WeeklyProgramStudioView } from '@/components/program/WeeklyProgramStudioView';
 import { Card, Tabs } from '@/components/ui';
 import type { PageComponentProps } from '@/lib/config/page-registry';
 import { usersAdminService, type UsersAdminMetrics } from '@/lib/services';
@@ -11,7 +12,7 @@ import { ProviderProfilesTab } from './users/ProviderProfilesTab';
 import { UserDetailDrawer } from './users/UserDetailDrawer';
 import { UsersListTab } from './users/UsersListTab';
 
-type UsersTabKey = 'users' | 'providers' | 'links';
+type UsersTabKey = 'users' | 'providers' | 'links' | 'weekly_program';
 
 export default function AdminUsersPage({ page }: PageComponentProps) {
   const { t } = useI18nStore();
@@ -130,30 +131,39 @@ export default function AdminUsersPage({ page }: PageComponentProps) {
             label: t('adminUsers.tabLinks'),
             icon: <Link2 className="h-4 w-4" aria-hidden="true" />,
           },
+          {
+            key: 'weekly_program',
+            label: t('weeklyProgram.studio.tabWeeklyProgram'),
+            icon: <CalendarDays className="h-4 w-4" aria-hidden="true" />,
+          },
         ]}
       />
 
-      <Card>
-        {activeTab === 'users' && (
-          <UsersListTab
-            organizations={organizations}
-            onInspectUser={setSelectedUser}
-            onDataChanged={handleDataChanged}
-            refreshNonce={refreshNonce}
-          />
-        )}
+      {activeTab === 'weekly_program' ? (
+        <WeeklyProgramStudioView />
+      ) : (
+        <Card>
+          {activeTab === 'users' && (
+            <UsersListTab
+              organizations={organizations}
+              onInspectUser={setSelectedUser}
+              onDataChanged={handleDataChanged}
+              refreshNonce={refreshNonce}
+            />
+          )}
 
-        {activeTab === 'providers' && (
-          <ProviderProfilesTab onDataChanged={handleDataChanged} />
-        )}
+          {activeTab === 'providers' && (
+            <ProviderProfilesTab onDataChanged={handleDataChanged} />
+          )}
 
-        {activeTab === 'links' && (
-          <LinksAuditTab
-            organizations={organizations}
-            onDataChanged={handleDataChanged}
-          />
-        )}
-      </Card>
+          {activeTab === 'links' && (
+            <LinksAuditTab
+              organizations={organizations}
+              onDataChanged={handleDataChanged}
+            />
+          )}
+        </Card>
+      )}
 
       <UserDetailDrawer
         user={selectedUser}

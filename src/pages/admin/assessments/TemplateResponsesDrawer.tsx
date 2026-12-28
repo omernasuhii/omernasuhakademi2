@@ -11,7 +11,12 @@ import {
   DataTable,
   Drawer,
 } from '@/components/ui';
-import { AppError, assessmentAdminService } from '@/lib/services';
+import { useUserNamesMap } from '@/lib/hooks/useUserNamesMap';
+import {
+  AppError,
+  assessmentAdminService,
+  resolveUserLabel,
+} from '@/lib/services';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import type {
   AssessmentResponseDoc,
@@ -37,6 +42,12 @@ export function TemplateResponsesDrawer({
     useState<QueryDocumentSnapshot<DocumentData> | null>(null);
   const [selectedRow, setSelectedRow] =
     useState<AssessmentResponseDoc | null>(null);
+
+  const studentUids = useMemo(
+    () => responses.map((r) => r.studentId),
+    [responses]
+  );
+  const studentNamesMap = useUserNamesMap(studentUids);
 
   const loadResponses = useCallback(
     async (
@@ -85,8 +96,8 @@ export function TemplateResponsesDrawer({
         label: t('adminAssessments.respColStudent'),
         render: (row) => (
           <div className="min-w-0">
-            <div className="font-mono text-[length:var(--text-xs)] text-[var(--text-primary)] truncate">
-              {row.studentId}
+            <div className="text-[length:var(--text-sm)] font-medium text-[var(--text-primary)] truncate">
+              {resolveUserLabel(row.studentId, studentNamesMap, 'Öğrenci')}
             </div>
             <div className="text-[length:var(--text-xs)] text-[var(--text-muted)]">
               v{row.templateVersion}
@@ -141,7 +152,7 @@ export function TemplateResponsesDrawer({
         ),
       },
     ],
-    [t, formatDate, formatNumber, selectedRow?.id]
+    [t, formatDate, formatNumber, selectedRow?.id, studentNamesMap]
   );
 
   return (
@@ -192,7 +203,11 @@ export function TemplateResponsesDrawer({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[length:var(--text-xs)] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                   {t('adminAssessments.respDetailHeader', {
-                    studentId: selectedRow.studentId,
+                    studentId: resolveUserLabel(
+                      selectedRow.studentId,
+                      studentNamesMap,
+                      'Öğrenci'
+                    ),
                   })}
                 </span>
                 <Badge tone="neutral" size="sm">

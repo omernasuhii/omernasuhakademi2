@@ -26,7 +26,12 @@ import { turnstileService } from '@/lib/services/turnstile.service';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { useContextStore } from '@/lib/stores/context.store';
 import { useI18nStore } from '@/lib/stores/i18n.store';
+import { ORG_TYPES } from '@/lib/types/constants';
 import type { OrganizationDoc } from '@/lib/types/domains/identity';
+import {
+  createSuperAdminPreviewOrg,
+  isSuperAdminPreviewOrgId,
+} from '@/lib/utils/super-admin-preview';
 
 export interface TurnstileGuardContextValue {
   orgId: string;
@@ -114,36 +119,60 @@ export const TurnstileContextGuard: React.FC<TurnstileContextGuardProps> = ({
     setIsLoading(true);
     setErrorMessage(null);
     try {
-      const orgs = await turnstileService.listAccessibleOrgsForOperator(
-        actorUid,
-        isAdminBypass
-      );
-      setAvailableOrgs(orgs);
+      const orgs = await turnstileService
+        .listAccessibleOrgsForOperator(actorUid, isAdminBypass)
+        .catch(() => [] as OrganizationDoc[]);
 
-      const preferredId =
-        activeOrgId ?? resolvedOrgId ?? profile?.defaultOrgId ?? null;
-      const matched =
-        orgs.find((o) => o.id === preferredId) ?? orgs[0] ?? null;
-
-      if (!matched) {
-        setResolvedOrgId(null);
+      if (orgs.length === 0 && claims.isSuperAdmin) {
+        const previewOrg = createSuperAdminPreviewOrg(
+          ORG_TYPES.INSTITUTION,
+          actorUid
+        );
+        setAvailableOrgs([previewOrg]);
+        setResolvedOrgId(previewOrg.id);
         setInsideCount(0);
       } else {
-        setResolvedOrgId(matched.id);
-        await refreshInsideCount(matched.id);
+        setAvailableOrgs(orgs);
+        const preferredId =
+          activeOrgId ?? resolvedOrgId ?? profile?.defaultOrgId ?? null;
+        const matched =
+          orgs.find((o) => o.id === preferredId) ?? orgs[0] ?? null;
+
+        if (!matched) {
+          setResolvedOrgId(null);
+          setInsideCount(0);
+        } else {
+          setResolvedOrgId(matched.id);
+          if (!isSuperAdminPreviewOrgId(matched.id)) {
+            await refreshInsideCount(matched.id);
+          } else {
+            setInsideCount(0);
+          }
+        }
       }
     } catch (err) {
-      setErrorMessage(
-        err instanceof Error
-          ? err.message
-          : t('turnstile.guard.errorMessage')
-      );
+      if (claims.isSuperAdmin) {
+        const previewOrg = createSuperAdminPreviewOrg(
+          ORG_TYPES.INSTITUTION,
+          actorUid
+        );
+        setAvailableOrgs([previewOrg]);
+        setResolvedOrgId(previewOrg.id);
+        setInsideCount(0);
+      } else {
+        setErrorMessage(
+          err instanceof Error
+            ? err.message
+            : t('turnstile.guard.errorMessage')
+        );
+      }
     } finally {
       setIsLoading(false);
     }
   }, [
     activeOrgId,
     actorUid,
+    claims.isSuperAdmin,
     isAdminBypass,
     profile?.defaultOrgId,
     refreshInsideCount,
@@ -224,6 +253,11 @@ export const TurnstileContextGuard: React.FC<TurnstileContextGuardProps> = ({
                       ? t('turnstile.guard.libraryBadge')
                       : t('turnstile.guard.institutionBadge')}
                   </Badge>
+                  {isSuperAdminPreviewOrgId(organization.id) && (
+                    <Badge tone="warning">
+                      {t('common.superAdminPreviewBadge')}
+                    </Badge>
+                  )}
                   <Badge tone="success">
                     <span className="inline-flex items-center gap-1 tabular-nums">
                       <Users className="h-3.5 w-3.5" />

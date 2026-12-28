@@ -1,0 +1,674 @@
+// FILE: src/components/program/WeeklyProgramStudioView.tsx
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, CalendarClock, CheckCircle2, Eye, Info, ShieldAlert, X } from 'lucide-react';
+import { NoStudentSelectedState } from '@/components/context-bar/NoStudentSelectedState';
+import { useWeeklyProgramStudio } from '@/hooks/useWeeklyProgramStudio';
+import {
+  readStudentStreakSnapshot,
+  type LiveWeeklyProgramBlock,
+  type StudentStreakSnapshot,
+} from '@/lib/services/weekly-program.service';
+import { useActiveStudentStore } from '@/lib/stores/activeStudentStore';
+import { useAuthStore } from '@/lib/stores/auth.store';
+import { useContextStore } from '@/lib/stores/context.store';
+import { useI18nStore } from '@/lib/stores/i18n.store';
+import { buildStudentSubtitle } from '@/lib/utils/active-student-context';
+import { formatIstanbulDateIso } from '@/lib/utils/firestore-safe';
+import type { ProgramDayOfWeek } from '@/lib/utils/weekly-program-calendar';
+import type { WeeklyProgramBlock } from '@/lib/utils/weekly-program-engine';
+import { ExamResultPromptModal, type ExamResultPromptContext } from './ExamResultPromptModal';
+import type { ProgramCardBlock } from './ProgramBlockCard';
+import { ProgramBlockEditorModal, type ProgramBlockEditorDraftValue } from './ProgramBlockEditorModal';
+import { ProgramCarryOverModal } from './ProgramCarryOverModal';
+import { ProgramCopyWeekModal } from './ProgramCopyWeekModal';
+import { ProgramExecutionLogModal, type ProgramExecutionLogSubmitValue } from './ProgramExecutionLogModal';
+import { ProgramTemplatesDrawer } from './ProgramTemplatesDrawer';
+import { StudentStreakBanner } from './StudentStreakBanner';
+import { TaskPoolModal } from './TaskPoolModal';
+import {
+  createStopwatchSessionId,
+  readPersistedStopwatchSession,
+  TaskStopwatchWidget,
+  writePersistedStopwatchSession,
+  type ActiveStopwatchSessionState,
+} from './TaskStopwatchWidget';
+import { WeeklyProgramBoard } from './WeeklyProgramBoard';
+import { WeeklyProgramHeader } from './WeeklyProgramHeader';
+import { WeeklyProgramKpiBar } from './WeeklyProgramKpiBar';
+import { WeeklyProgramPrintSheet } from './WeeklyProgramPrintSheet';
+import { WeeklyProgramRecentHistoryStrip } from './WeeklyProgramRecentHistoryStrip';
+import { YouTubeDistributorModal } from './YouTubeDistributorModal';
+
+export interface WeeklyProgramStudioViewProps {
+  explicitStudentUid?: string | null;
+  initialDateIso?: string | null;
+  className?: string;
+  /** Adım 4.2 DenemeResultModal eklendiğinde doğrudan satır içi deneme sonucu girişi açmak için uzantı kancası */
+  onOpenQuickExamResultModal?: (context: ExamResultPromptContext) => void;
+  onNavigate?: (path: string) => void;
+}
+
+interface EditorModalState {
+  isOpen: boolean;
+  mode: 'create' | 'edit';
+  initialDayOfWeek: ProgramDayOfWeek;
+  editingBlock: LiveWeeklyProgramBlock | null;
+}
+
+interface FeedbackNotice {
+  tone: 'success' | 'info';
+  message: string;
+}
+
+function normalizeTrackId(trackLabel?: string | null): string | null {
+  if (!trackLabel) return null;
+  const upper = trackLabel.trim().toUpperCase();
+  if (upper.includes('SAY')) return 'SAY';
+  if (upper.includes('EA') || upper.includes('EŞİT') || upper.includes('ESIT')) return 'EA';
+  if (upper.includes('SÖZ') || upper.includes('SOZ')) return 'SOZ';
+  if (upper.includes('DİL') || upper.includes('DIL')) return 'DIL';
+  return null;
+}
+
+function toLegacyExecutionBlock(b: ProgramCardBlock): WeeklyProgramBlock {
+  return (b.status === 'awaiting_result' ? { ...b, status: 'in_progress' } : b) as WeeklyProgramBlock;
+}
+
+function resolveTargetExamsRoute(actorRoleId: string | null, studentUid: string): string {
+  if (actorRoleId === 'coach') return `/koc/ogrenciler/${encodeURIComponent(studentUid)}/sinav-sonuclari`;
+  if (actorRoleId === 'private_tutor') return '/ogretmen/deneme-sonuclari';
+  if (actorRoleId === 'institution_admin' || actorRoleId === 'branch_manager') return '/kurum/toplu-deneme-karneleri';
+  return '/ogrenci/denemeler';
+}
+
+export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = ({
+  explicitStudentUid, initialDateIso, className, onOpenQuickExamResultModal, onNavigate,
+}) => {
+  const { t } = useI18nStore();
+  const authState = useAuthStore();
+  const contextState = useContextStore();
+  const activeStudentState = useActiveStudentStore();
+
+  const actorUid = authState.firebaseUser?.uid ?? null;
+  const actorRoleId = contextState.activeRoleId ?? null;
+  const isSuperAdmin = authState.claims.isSuperAdmin === true;
+  const hasOrgScope = Boolean(contextState.activeOrgId ?? activeStudentState.actorOrgId);
+
+  const effectiveStudentUid = useMemo(() => {
+    const explicit = explicitStudentUid?.trim();
+    if (explicit) return explicit;
+    return actorRoleId === 'student' ? actorUid : (activeStudentState.selectedStudent?.studentUid ?? null);
+  }, [explicitStudentUid, actorRoleId, actorUid, activeStudentState.selectedStudent?.studentUid]);
+
+  const matchedStudent = useMemo(() => {
+    if (!effectiveStudentUid) return null;
+    if (activeStudentState.selectedStudent?.studentUid === effectiveStudentUid) return activeStudentState.selectedStudent;
+    return activeStudentState.selectableStudents.find((item) => item.studentUid === effectiveStudentUid) ?? null;
+  }, [effectiveStudentUid, activeStudentState.selectedStudent, activeStudentState.selectableStudents]);
+
+  const studentDisplayName = useMemo(() => {
+    if (matchedStudent?.displayName) return matchedStudent.displayName;
+    if (actorRoleId === 'student' && effectiveStudentUid === actorUid) {
+      const fullName = [authState.profile?.firstName, authState.profile?.lastName].filter(Boolean).join(' ').trim();
+      if (fullName) return fullName;
+      if (authState.firebaseUser?.displayName) return authState.firebaseUser.displayName;
+    }
+    return t('weeklyProgram.studio.studentFallbackName');
+  }, [matchedStudent?.displayName, actorRoleId, effectiveStudentUid, actorUid, authState.profile?.firstName, authState.profile?.lastName, authState.firebaseUser?.displayName, t]);
+
+  const studentSubtitle = useMemo(() => (matchedStudent ? buildStudentSubtitle(matchedStudent) : null), [matchedStudent]);
+  const studentTrackId = useMemo(() => normalizeTrackId(matchedStudent?.trackLabel), [matchedStudent?.trackLabel]);
+  const studio = useWeeklyProgramStudio({ explicitStudentUid: effectiveStudentUid, initialDateIso });
+
+  const isParentReadOnly = actorRoleId === 'parent' || studio.permissions.isReadOnly;
+  const isCoachMode = !isParentReadOnly && studio.permissions.canLockBlocks === true;
+  const canUseStopwatch = !isParentReadOnly && studio.permissions.canLogExecution && Boolean(actorUid);
+
+  const [activeSubjectFilter, setActiveSubjectFilter] = useState<string | null>(null);
+  const [editorState, setEditorState] = useState<EditorModalState>({ isOpen: false, mode: 'create', initialDayOfWeek: 1, editingBlock: null });
+  const [executionModalBlock, setExecutionModalBlock] = useState<WeeklyProgramBlock | null>(null);
+  const [isTemplatesDrawerOpen, setIsTemplatesDrawerOpen] = useState(false);
+  const [isCarryOverModalOpen, setIsCarryOverModalOpen] = useState(false);
+  const [isCopyWeekModalOpen, setIsCopyWeekModalOpen] = useState(false);
+  const [isTaskPoolOpen, setIsTaskPoolOpen] = useState(false);
+  const [isYoutubeDistributorOpen, setIsYoutubeDistributorOpen] = useState(false);
+  const [pendingDeleteBlock, setPendingDeleteBlock] = useState<ProgramCardBlock | null>(null);
+  const [feedbackNotice, setFeedbackNotice] = useState<FeedbackNotice | null>(null);
+  const [studentStreak, setStudentStreak] = useState<StudentStreakSnapshot | null>(null);
+  const [activeStopwatch, setActiveStopwatch] = useState<ActiveStopwatchSessionState | null>(null);
+  const [stopwatchError, setStopwatchError] = useState<string | null>(null);
+  const [examPromptContext, setExamPromptContext] = useState<ExamResultPromptContext | null>(null);
+
+  const todayIstanbulIso = useMemo(() => formatIstanbulDateIso(Date.now()), []);
+  const serverBlockIdSet = useMemo(() => new Set(studio.serverProgram.blocks.map((b) => b.id)), [studio.serverProgram.blocks]);
+  const blockByIdMap = useMemo(() => new Map(studio.workingBlocks.map((b) => [b.id, b])), [studio.workingBlocks]);
+  const legacyBlocks = useMemo<WeeklyProgramBlock[]>(() => studio.workingBlocks.map(toLegacyExecutionBlock), [studio.workingBlocks]);
+  const existingDayLoadMinutes = useMemo<Record<number, number>>(() => {
+    const loads: Record<number, number> = {};
+    for (const day of studio.workingSummary.byDay) loads[day.dayOfWeek] = day.plannedMinutes;
+    return loads;
+  }, [studio.workingSummary.byDay]);
+  const spacedRepetitionBlockCount = useMemo(
+    () => studio.workingBlocks.filter((b) => b.spacedRepetitionEnabled && b.blockType !== 'break').length,
+    [studio.workingBlocks]
+  );
+  const todayMetrics = useMemo(
+    () => studio.weightedMetrics.byDay.find((d) => d.dateIso === todayIstanbulIso) ?? null,
+    [studio.weightedMetrics.byDay, todayIstanbulIso]
+  );
+  const awaitingExamBlocks = useMemo(
+    () => studio.workingBlocks.filter((b) => b.status === 'awaiting_result' && !b.linkedExamResultId),
+    [studio.workingBlocks]
+  );
+
+  // Öğrenci seri verisini oku (kendi hesabındaysa Auth profilindeki streakInfo ile anında ön-doldur)
+  useEffect(() => {
+    if (!effectiveStudentUid) { setStudentStreak(null); return; }
+    let cancelled = false;
+    if (actorRoleId === 'student' && effectiveStudentUid === actorUid && authState.profile?.streakInfo) {
+      const si = authState.profile.streakInfo;
+      const cur = si.currentStreak ?? si.count ?? 0;
+      setStudentStreak({
+        currentStreak: cur,
+        longestStreak: Math.max(cur, si.longestStreak ?? cur),
+        streakFreezeCount: Math.min(3, Math.max(0, si.freezeRights ?? si.freezeCount ?? 0)),
+        lastEvaluatedDateIso: si.lastStreakCalculatedDate ?? si.lastActivityDate ?? null,
+        lastOutcome: null,
+        totalExamPenalties: 0,
+      });
+    } else {
+      setStudentStreak(null);
+    }
+    readStudentStreakSnapshot(effectiveStudentUid).then((snap) => {
+      if (!cancelled && snap) setStudentStreak(snap);
+    });
+    return () => { cancelled = true; };
+  }, [effectiveStudentUid, actorRoleId, actorUid, authState.profile?.streakInfo]);
+
+  // Kalıcı kronometre oturumunu yalnızca yürütme yetkisi varken geri yükle
+  useEffect(() => {
+    if (!canUseStopwatch || !actorUid) { setActiveStopwatch(null); return; }
+    const saved = readPersistedStopwatchSession(actorUid);
+    setActiveStopwatch(saved && (!effectiveStudentUid || saved.studentUid === effectiveStudentUid) ? saved : null);
+  }, [canUseStopwatch, actorUid, effectiveStudentUid]);
+
+  const handleUpdateStopwatch = useCallback((next: ActiveStopwatchSessionState | null) => {
+    setActiveStopwatch(next);
+    setStopwatchError(null);
+    if (actorUid) writePersistedStopwatchSession(actorUid, next);
+  }, [actorUid]);
+
+  useEffect(() => { setActiveSubjectFilter(null); setPendingDeleteBlock(null); }, [effectiveStudentUid, studio.weekDescriptor.weekStartIso]);
+  useEffect(() => {
+    if (!feedbackNotice) return;
+    const timer = window.setTimeout(() => setFeedbackNotice(null), 4600);
+    return () => window.clearTimeout(timer);
+  }, [feedbackNotice]);
+  useEffect(() => {
+    if (!studio.hasUnsavedChanges) return;
+    const onUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', onUnload);
+    return () => window.removeEventListener('beforeunload', onUnload);
+  }, [studio.hasUnsavedChanges]);
+
+  const showNotice = useCallback((tone: 'success' | 'info', message: string) => setFeedbackNotice({ tone, message }), []);
+  const handleOpenCreateBlock = useCallback((dayOfWeek: ProgramDayOfWeek) => {
+    if (isParentReadOnly) return;
+    setEditorState({ isOpen: true, mode: 'create', initialDayOfWeek: dayOfWeek, editingBlock: null });
+  }, [isParentReadOnly]);
+  const handleOpenEditBlock = useCallback((block: ProgramCardBlock) => {
+    if (isParentReadOnly) return;
+    const fullBlock = blockByIdMap.get(block.id) ?? (block as LiveWeeklyProgramBlock);
+    setEditorState({ isOpen: true, mode: 'edit', initialDayOfWeek: fullBlock.dayOfWeek, editingBlock: fullBlock });
+  }, [isParentReadOnly, blockByIdMap]);
+
+  const handleSubmitBlockEditor = useCallback((value: ProgramBlockEditorDraftValue) => {
+    const ok = editorState.mode === 'edit' && editorState.editingBlock
+      ? studio.updateDraftBlock(editorState.editingBlock.id, value)
+      : studio.addDraftBlock(value);
+    if (ok) setEditorState((prev) => ({ ...prev, isOpen: false, editingBlock: null }));
+  }, [editorState.mode, editorState.editingBlock, studio]);
+
+  const handleInsertTaskPoolBlocks = useCallback((draftBlocks: readonly ProgramBlockEditorDraftValue[]) => {
+    let addedCount = 0;
+    for (const draft of draftBlocks) if (studio.addDraftBlock(draft)) addedCount += 1;
+    setIsTaskPoolOpen(false);
+    if (addedCount > 0) showNotice('success', t('weeklyProgram.taskPool.insertedNotice', { count: addedCount }));
+  }, [studio, showNotice, t]);
+
+  const handleDuplicateBlock = useCallback((block: ProgramCardBlock, targetDayOfWeek: ProgramDayOfWeek) => {
+    if (isParentReadOnly) return;
+    const src = blockByIdMap.get(block.id) ?? (block as LiveWeeklyProgramBlock);
+    const ok = studio.addDraftBlock({
+      dayOfWeek: targetDayOfWeek, blockType: src.blockType, taskTypeId: src.taskTypeId ?? null,
+      measurementMode: src.measurementMode ?? null, weight: src.weight ?? null,
+      requiresExamResultOnComplete: src.requiresExamResultOnComplete ?? false, title: src.title,
+      levelId: src.levelId, subjectId: src.subjectId, subjectTitle: src.subjectTitle,
+      topicId: src.topicId, topicTitle: src.topicTitle, subtopicIds: [...src.subtopicIds],
+      bookId: src.bookId ?? null, bookTitle: src.bookTitle ?? null,
+      resourceId: src.resourceId, resourceTitle: src.resourceTitle,
+      startTime: src.startTime, endTime: src.endTime, plannedMinutes: src.plannedMinutes, targetQuestions: src.targetQuestions,
+      lockedByCoach: studio.permissions.canLockBlocks ? src.lockedByCoach : false,
+      spacedRepetitionEnabled: studio.permissions.canLockBlocks ? Boolean(src.spacedRepetitionEnabled) : false,
+      spacedRepetitionSourceBlockId: null, spacedRepetitionOffsetDays: null,
+      coachNote: studio.permissions.canWriteCoachNotes ? src.coachNote : null,
+      status: 'planned', actualMinutes: 0, completedQuestions: 0, correctCount: null, wrongCount: null, blankCount: null,
+      studentReflection: null, awaitingResultSinceIso: null, linkedExamResultId: null, examPenaltyAppliedAtIso: null,
+      stopwatchSecondsTotal: 0, stopwatchSessionCount: 0, lastStopwatchAtMs: null, carriedFromWeekStartIso: null, carriedFromBlockId: null,
+    });
+    if (ok) showNotice('info', t('weeklyProgram.block.duplicatedNotice', { day: t(`weeklyProgram.days.${targetDayOfWeek}`) }));
+  }, [isParentReadOnly, blockByIdMap, studio, showNotice, t]);
+
+  const handleRequestDeleteBlock = useCallback((block: ProgramCardBlock) => {
+    if (isParentReadOnly) return;
+    if (block.status === 'completed' || block.status === 'partial' || block.status === 'awaiting_result') {
+      setPendingDeleteBlock(block);
+      return;
+    }
+    studio.deleteDraftBlock(block.id);
+  }, [isParentReadOnly, studio]);
+
+  const handleConfirmDeleteBlock = useCallback(() => {
+    if (!pendingDeleteBlock) return;
+    studio.deleteDraftBlock(pendingDeleteBlock.id);
+    setPendingDeleteBlock(null);
+  }, [pendingDeleteBlock, studio]);
+
+  const openExamPromptForBlock = useCallback((block: ProgramCardBlock, triggeredByCompletionLock: boolean) => {
+    if (isParentReadOnly || !effectiveStudentUid) return;
+    const fullBlock = blockByIdMap.get(block.id) ?? (block as LiveWeeklyProgramBlock);
+    setExamPromptContext({
+      programId: studio.serverProgram.id,
+      studentUid: effectiveStudentUid,
+      weekStartIso: studio.weekDescriptor.weekStartIso,
+      block: fullBlock,
+      triggeredByCompletionLock,
+    });
+  }, [isParentReadOnly, effectiveStudentUid, blockByIdMap, studio.serverProgram.id, studio.weekDescriptor.weekStartIso]);
+
+  const handleToggleComplete = useCallback(async (block: ProgramCardBlock) => {
+    if (isParentReadOnly) return;
+    const nextStatus = block.status === 'completed' ? 'planned' : 'completed';
+    const actualMinutes = nextStatus === 'completed' ? Math.max(block.actualMinutes, block.plannedMinutes) : 0;
+    const completedQuestions = nextStatus === 'completed' ? Math.max(block.completedQuestions, block.targetQuestions) : 0;
+    if (!serverBlockIdSet.has(block.id)) {
+      studio.updateDraftBlock(block.id, { status: nextStatus, actualMinutes, completedQuestions });
+      showNotice('info', t('weeklyProgram.studio.draftExecutionNotice'));
+      return;
+    }
+    const res = await studio.logBlockExecution({ blockId: block.id, status: nextStatus, actualMinutes, completedQuestions });
+    if (res?.requiresExamResultEntry === true && effectiveStudentUid) {
+      const merged = { ...(blockByIdMap.get(res.blockId) ?? (block as LiveWeeklyProgramBlock)), ...(res.block as Partial<LiveWeeklyProgramBlock>) };
+      setExamPromptContext({
+        programId: res.programId, studentUid: effectiveStudentUid, weekStartIso: res.weekStartIso,
+        block: merged, triggeredByCompletionLock: Boolean(res.lockedToAwaitingResult),
+      });
+    }
+  }, [isParentReadOnly, serverBlockIdSet, studio, showNotice, t, effectiveStudentUid, blockByIdMap]);
+
+  const handleSubmitExecution = useCallback(async (value: ProgramExecutionLogSubmitValue) => {
+    if (isParentReadOnly) return;
+    if (!serverBlockIdSet.has(value.blockId)) {
+      studio.updateDraftBlock(value.blockId, {
+        status: value.status, actualMinutes: value.actualMinutes, completedQuestions: value.completedQuestions,
+        correctCount: value.correctCount, wrongCount: value.wrongCount, blankCount: value.blankCount,
+        studentReflection: value.studentReflection,
+      });
+      setExecutionModalBlock(null);
+      showNotice('info', t('weeklyProgram.studio.draftExecutionNotice'));
+      return;
+    }
+    const res = await studio.logBlockExecution(value);
+    if (res) {
+      setExecutionModalBlock(null);
+      if (res.requiresExamResultEntry === true && effectiveStudentUid) {
+        const merged = { ...(blockByIdMap.get(res.blockId) ?? (res.block as unknown as LiveWeeklyProgramBlock)), ...(res.block as Partial<LiveWeeklyProgramBlock>) };
+        setExamPromptContext({
+          programId: res.programId, studentUid: effectiveStudentUid, weekStartIso: res.weekStartIso,
+          block: merged, triggeredByCompletionLock: Boolean(res.lockedToAwaitingResult),
+        });
+      }
+    }
+  }, [isParentReadOnly, serverBlockIdSet, studio, showNotice, t, effectiveStudentUid, blockByIdMap]);
+
+  const handleStartStopwatch = useCallback((block: ProgramCardBlock) => {
+    if (!canUseStopwatch || !effectiveStudentUid) return;
+    if (!serverBlockIdSet.has(block.id)) {
+      showNotice('info', t('weeklyProgram.stopwatch.draftBlockCannotStart'));
+      return;
+    }
+    if (activeStopwatch && activeStopwatch.blockId !== block.id) {
+      showNotice('info', t('weeklyProgram.stopwatch.alreadyRunningNotice'));
+      return;
+    }
+    if (activeStopwatch && activeStopwatch.blockId === block.id) return;
+    const now = Date.now();
+    handleUpdateStopwatch({
+      sessionId: createStopwatchSessionId(),
+      studentUid: effectiveStudentUid,
+      weekStartIso: studio.weekDescriptor.weekStartIso,
+      blockId: block.id,
+      blockTitle: block.title,
+      subjectTitle: block.subjectTitle ?? null,
+      plannedMinutes: block.plannedMinutes,
+      existingStopwatchSeconds: block.stopwatchSecondsTotal ?? 0,
+      startedAtMs: now,
+      accumulatedSeconds: 0,
+      runningSinceMs: now,
+    });
+  }, [canUseStopwatch, effectiveStudentUid, serverBlockIdSet, activeStopwatch, studio.weekDescriptor.weekStartIso, handleUpdateStopwatch, showNotice, t]);
+
+  const handleCommitStopwatchSession = useCallback(async (payload: {
+    studentUid: string; weekStartIso: string; blockId: string; sessionId: string;
+    startedAtMs: number; endedAtMs: number; elapsedSeconds: number; studentNote: string | null;
+  }): Promise<boolean> => {
+    if (!canUseStopwatch) return false;
+    setStopwatchError(null);
+    const res = await studio.logStopwatchSession({
+      blockId: payload.blockId, sessionId: payload.sessionId, startedAtMs: payload.startedAtMs,
+      endedAtMs: payload.endedAtMs, elapsedSeconds: payload.elapsedSeconds,
+      studentNote: payload.studentNote, autoMarkInProgress: true,
+    });
+    if (!res) {
+      setStopwatchError(t('weeklyProgram.errors.UNKNOWN'));
+      return false;
+    }
+    showNotice('success', t('weeklyProgram.stopwatch.loggedSuccessNotice', { minutes: Math.max(1, res.addedMinutes) }));
+    return true;
+  }, [canUseStopwatch, studio, showNotice, t]);
+
+  const handleSavePlan = useCallback(async (forceOverwrite = false) => {
+    const res = await studio.savePlanDraft({ forceOverwrite });
+    if (res) showNotice('success', t('weeklyProgram.studio.savedSuccess'));
+  }, [studio, showNotice, t]);
+
+  const handleSaveCoachDraft = useCallback(async (forceOverwrite = false) => {
+    const res = await studio.saveCoachDraft({ forceOverwrite });
+    if (res) showNotice('success', t('weeklyProgram.studio.draftSavedSuccess'));
+  }, [studio, showNotice, t]);
+
+  const handlePublishProgram = useCallback(async (options: { applySpacedRepetition: boolean; notifyStudent: boolean }) => {
+    const res = await studio.publishProgram(options);
+    if (!res) return;
+    showNotice(
+      'success',
+      res.spacedRepetitionCreatedCount > 0
+        ? t('weeklyProgram.studio.publishedWithSpacedRepSuccess', { count: res.spacedRepetitionCreatedCount })
+        : t('weeklyProgram.studio.publishedSuccess')
+    );
+  }, [studio, showNotice, t]);
+
+  const handleConfirmCopyWeek = useCallback(async (input: {
+    targetWeekStartIso: string; mode: 'replace_planned' | 'merge_append';
+    targetDestination: 'draft' | 'published'; includeSpacedRepetitionBlocks: boolean;
+    lockCopiedBlocks: boolean; navigateAfter: boolean;
+  }) => {
+    const res = await studio.copyWeek(input);
+    if (!res) return;
+    setIsCopyWeekModalOpen(false);
+    showNotice('success', t('weeklyProgram.studio.copiedSuccess', { count: res.copiedCount }));
+  }, [studio, showNotice, t]);
+
+  const handleConfirmCarryOver = useCallback(async (input: {
+    blockIds: string[]; targetDayStrategy: 'preserve_day' | 'start_of_week';
+    markSourceAsCarriedOver: boolean; navigateAfter: boolean;
+  }) => {
+    const res = await studio.carryOverToNextWeek({
+      blockIds: input.blockIds, targetDayStrategy: input.targetDayStrategy, navigateAfter: input.navigateAfter,
+    });
+    if (!res) return;
+    setIsCarryOverModalOpen(false);
+    showNotice(
+      res.carriedCount > 0 ? 'success' : 'info',
+      res.carriedCount > 0
+        ? t('weeklyProgram.studio.carryOverSuccess', { count: res.carriedCount })
+        : t('weeklyProgram.studio.carryOverNothingNew')
+    );
+  }, [studio, showNotice, t]);
+
+  const handleApplyTemplate = useCallback(async (input: {
+    templateId: string; mode: 'replace_planned' | 'merge_append'; lockAppliedBlocks: boolean;
+  }) => {
+    const res = await studio.applyTemplate(input);
+    if (!res) return;
+    setIsTemplatesDrawerOpen(false);
+    showNotice('success', t('weeklyProgram.studio.templateAppliedSuccess', { count: res.addedCount }));
+  }, [studio, showNotice, t]);
+
+  if (!effectiveStudentUid) return <NoStudentSelectedState />;
+
+  if (!studio.isLoadingProgram && !studio.permissions.canView) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-3 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-12 text-center">
+        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--status-danger-soft)] text-[var(--status-danger)]">
+          <ShieldAlert className="h-6 w-6" aria-hidden="true" />
+        </div>
+        <h2 className="text-base font-semibold text-[var(--text-primary)]">{t('weeklyProgram.studio.unauthorizedTitle')}</h2>
+        <p className="max-w-md text-xs text-[var(--text-muted)]">{t('weeklyProgram.studio.unauthorizedDesc')}</p>
+      </div>
+    );
+  }
+
+  const localizedError = studio.lastError ? t(`weeklyProgram.errors.${studio.lastError.code}`) : null;
+  const showUnpublishedEmptyState =
+    !isCoachMode && !studio.isLoadingProgram && studio.publishState === 'draft' && studio.workingBlocks.length === 0;
+  const targetExamsRoute = resolveTargetExamsRoute(actorRoleId, effectiveStudentUid);
+
+  return (
+    <div className={`min-w-0 ${className ?? ''}`}>
+      <div className="focuson-weekly-studio-screen flex flex-col gap-4 min-w-0">
+        {feedbackNotice && (
+          <div role="status" className={`flex items-center justify-between gap-2 rounded-[var(--radius-md)] border px-3.5 py-2.5 text-xs font-medium ${feedbackNotice.tone === 'success' ? 'border-[var(--status-success)] bg-[var(--status-success-soft)] text-[var(--status-success)]' : 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'}`}>
+            <div className="flex items-center gap-2 min-w-0">
+              {feedbackNotice.tone === 'success' ? <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" /> : <Info className="h-4 w-4 shrink-0" aria-hidden="true" />}
+              <span>{feedbackNotice.message}</span>
+            </div>
+            <button type="button" onClick={() => setFeedbackNotice(null)} aria-label={t('weeklyProgram.header.dismissError')} className="rounded p-1 hover:opacity-75">
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
+        {pendingDeleteBlock && !isParentReadOnly && (
+          <div role="alertdialog" className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--status-warning)] bg-[var(--status-warning-soft)] px-3.5 py-2.5 text-xs">
+            <div className="flex items-start gap-2 min-w-0">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-warning)]" aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="font-semibold text-[var(--text-primary)]">{t('weeklyProgram.studio.deleteCompletedTitle')}</p>
+                <p className="text-[var(--text-secondary)]">{t('weeklyProgram.studio.deleteCompletedDesc', { title: pendingDeleteBlock.title })}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button type="button" onClick={() => setPendingDeleteBlock(null)} className="rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)]">{t('weeklyProgram.studio.cancelDeleteButton')}</button>
+              <button type="button" onClick={handleConfirmDeleteBlock} className="rounded-[var(--radius-sm)] bg-[var(--status-danger)] px-2.5 py-1.5 text-xs font-semibold text-white">{t('weeklyProgram.studio.confirmDeleteButton')}</button>
+            </div>
+          </div>
+        )}
+
+        {/* 1) Veli Salt-Okunur Bilgilendirme Şeridi */}
+        {actorRoleId === 'parent' && (
+          <div role="note" className="flex items-center gap-2.5 rounded-[var(--radius-lg)] border border-[var(--status-info)]/35 bg-[var(--status-info-soft)] px-4 py-2.5 text-xs text-[var(--text-primary)] print:hidden">
+            <Eye className="h-4 w-4 shrink-0 text-[var(--status-info)]" aria-hidden="true" />
+            <span>{t('weeklyProgram.parentReadOnly.bannerText')}</span>
+          </div>
+        )}
+
+        {/* 2) Canlı Seri, Dondurma & %85 Eşik Şeridi */}
+        <StudentStreakBanner
+          streak={studentStreak}
+          todayMetrics={todayMetrics}
+          awaitingExamBlocks={awaitingExamBlocks}
+          isReadOnly={isParentReadOnly}
+          onSelectAwaitingExam={!isParentReadOnly ? (b) => openExamPromptForBlock(b, false) : undefined}
+        />
+
+        {/* 3) Haftalık Program Üst Başlık */}
+        <WeeklyProgramHeader
+          weekDescriptor={studio.weekDescriptor} studentDisplayName={studentDisplayName}
+          permissions={studio.permissions} coachGoalNote={studio.workingCoachGoalNote}
+          hasUnsavedChanges={studio.hasUnsavedChanges} hasExternalServerUpdate={studio.hasExternalServerUpdate}
+          isSavingPlan={studio.isSavingPlan} isCarryingOver={studio.isCarryingOver}
+          conflictCount={studio.workingSummary.conflictCount} errorMessage={localizedError}
+          publishState={studio.publishState} hasPendingDraftRevision={studio.hasPendingDraftRevision}
+          isSavingDraft={studio.isSavingDraft} isPublishing={studio.isPublishing} isCopyingWeek={studio.isCopyingWeek}
+          weightedWeeklyPercent={studio.weightedMetrics.weeklyWeightedCompletionPercent}
+          streakQualifiedDaysCount={studio.weightedMetrics.streakQualifiedDaysCount}
+          spacedRepetitionBlockCount={spacedRepetitionBlockCount}
+          onPrevWeek={studio.goToPreviousWeek} onNextWeek={studio.goToNextWeek} onCurrentWeek={studio.goToCurrentWeek}
+          onCoachGoalNoteChange={studio.setCoachGoalNoteDraft} onOpenAddBlock={() => handleOpenCreateBlock(1)}
+          onOpenTaskPool={!isParentReadOnly && studio.permissions.canManagePlan ? () => setIsTaskPoolOpen(true) : undefined}
+          onOpenYoutubeDistributor={!isParentReadOnly && studio.permissions.canManagePlan ? () => setIsYoutubeDistributorOpen(true) : undefined}
+          onOpenTemplates={() => !isParentReadOnly && setIsTemplatesDrawerOpen(true)}
+          onOpenCarryOver={() => !isParentReadOnly && setIsCarryOverModalOpen(true)}
+          onOpenCopyWeek={isCoachMode ? () => setIsCopyWeekModalOpen(true) : undefined}
+          onPrint={() => window.print()}
+          onSaveDraft={() => void (isCoachMode ? handleSaveCoachDraft(false) : handleSavePlan(false))}
+          onSaveCoachDraft={isCoachMode ? () => void handleSaveCoachDraft(false) : undefined}
+          onPublishProgram={isCoachMode ? (opts) => void handlePublishProgram(opts) : undefined}
+          onDiscardDraft={studio.discardDraft} onAcceptLatestServer={studio.acceptLatestServerProgram}
+          onForceSaveDraft={() => void (isCoachMode ? handleSaveCoachDraft(true) : handleSavePlan(true))}
+          onClearError={studio.clearError}
+        />
+
+        {/* 4) KPI ve Ders Filtre Barı */}
+        <WeeklyProgramKpiBar
+          summary={studio.workingSummary} activeSubjectFilter={activeSubjectFilter}
+          onSelectSubjectFilter={setActiveSubjectFilter}
+        />
+
+        {/* 5) Son 8 Hafta Trend Şeridi */}
+        <WeeklyProgramRecentHistoryStrip
+          recentWeeks={studio.recentWeeks} activeWeekStartIso={studio.weekDescriptor.weekStartIso}
+          isLoading={studio.isLoadingRecentWeeks} onSelectWeek={studio.goToWeek}
+        />
+
+        {/* 6) 7 Günlük Program Tahtası */}
+        {showUnpublishedEmptyState ? (
+          <div className="flex flex-col items-center justify-center gap-2.5 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-12 text-center">
+            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]">
+              <CalendarClock className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <h3 className="text-sm font-semibold text-[var(--text-primary)]">{t('weeklyProgram.studio.notPublishedTitle')}</h3>
+            <p className="max-w-md text-xs text-[var(--text-muted)]">{t('weeklyProgram.studio.notPublishedDesc')}</p>
+          </div>
+        ) : (
+          <WeeklyProgramBoard
+            weekDescriptor={studio.weekDescriptor} blocks={studio.workingBlocks} summary={studio.workingSummary}
+            todayIstanbulIso={todayIstanbulIso} activeSubjectFilter={activeSubjectFilter} isLoading={studio.isLoadingProgram}
+            executingBlockIds={studio.executingBlockIds}
+            canAddBlock={!isParentReadOnly && (studio.permissions.canManagePlan || studio.permissions.canManageOwnPrivateLessonsOnly)}
+            canLogExecution={!isParentReadOnly && studio.permissions.canLogExecution}
+            canEditBlock={isParentReadOnly ? () => false : studio.canEditBlock}
+            onQuickAddDay={handleOpenCreateBlock} onToggleComplete={(b) => void handleToggleComplete(b)}
+            onOpenExecutionModal={(b) => !isParentReadOnly && setExecutionModalBlock(toLegacyExecutionBlock(b))}
+            onEditBlock={handleOpenEditBlock} onDeleteBlock={handleRequestDeleteBlock}
+            onReorderDayBlocks={studio.reorderDraftDayBlocks}
+            onDuplicateBlock={!isParentReadOnly ? handleDuplicateBlock : undefined}
+            activeStopwatchBlockId={activeStopwatch?.blockId ?? null}
+            onStartStopwatch={canUseStopwatch ? handleStartStopwatch : undefined}
+            onOpenExamResultPrompt={!isParentReadOnly ? (b) => openExamPromptForBlock(b, false) : undefined}
+          />
+        )}
+
+        {/* 7) Yetkili Modallar, Deneme Sonuç Tetikleyici & Canlı Kronometre (Veli salt-okunurda sıfır montaj) */}
+        {!isParentReadOnly && (
+          <>
+            <ProgramBlockEditorModal
+              isOpen={editorState.isOpen} mode={editorState.mode} initialDayOfWeek={editorState.initialDayOfWeek}
+              editingBlock={editorState.editingBlock} existingWeekBlocks={studio.workingBlocks}
+              permissions={studio.permissions} actorRoleId={studio.actorRoleId} studentTrackId={studentTrackId}
+              weekStartIso={studio.weekDescriptor.weekStartIso}
+              availableTaskTypes={studio.availableTaskTypes} studentActiveBooks={studio.studentActiveBooks}
+              onClose={() => setEditorState((prev) => ({ ...prev, isOpen: false, editingBlock: null }))}
+              onSubmit={handleSubmitBlockEditor}
+            />
+
+            <TaskPoolModal
+              isOpen={isTaskPoolOpen} defaultDayOfWeek={1} existingWeekBlocks={studio.workingBlocks}
+              availableTaskTypes={studio.availableTaskTypes} studentActiveBooks={studio.studentActiveBooks}
+              studentTrackId={studentTrackId} canLockBlocks={isCoachMode}
+              onClose={() => setIsTaskPoolOpen(false)} onInsertBlocks={handleInsertTaskPoolBlocks}
+            />
+
+            <YouTubeDistributorModal
+              isOpen={isYoutubeDistributorOpen} studentUid={effectiveStudentUid} weekDescriptor={studio.weekDescriptor}
+              existingDayLoadMinutes={existingDayLoadMinutes} canLockBlocks={isCoachMode} studentTrackId={studentTrackId}
+              onClose={() => setIsYoutubeDistributorOpen(false)} onInsertBlocks={handleInsertTaskPoolBlocks}
+            />
+
+            <ProgramExecutionLogModal
+              isOpen={executionModalBlock !== null} block={executionModalBlock}
+              isSubmitting={executionModalBlock ? Boolean(studio.executingBlockIds[executionModalBlock.id]) : false}
+              onClose={() => setExecutionModalBlock(null)} onSubmit={handleSubmitExecution}
+            />
+
+            <ProgramTemplatesDrawer
+              isOpen={isTemplatesDrawerOpen} actorUid={studio.actorUid} actorRoleId={studio.actorRoleId}
+              isSuperAdmin={isSuperAdmin} hasOrgScope={hasOrgScope} weekDescriptor={studio.weekDescriptor}
+              currentWeekBlocks={studio.workingBlocks} templates={studio.templates}
+              isLoadingTemplates={studio.isLoadingTemplates} isSavingTemplate={studio.isSavingTemplate}
+              isApplyingTemplate={studio.isApplyingTemplate} onClose={() => setIsTemplatesDrawerOpen(false)}
+              onRefreshTemplates={() => void studio.refreshTemplates()}
+              onSaveTemplate={(input) => studio.saveTemplate({ ...input, templateId: input.templateId ?? undefined })}
+              onApplyTemplate={handleApplyTemplate}
+            />
+
+            <ProgramCarryOverModal
+              isOpen={isCarryOverModalOpen} sourceWeekDescriptor={studio.weekDescriptor}
+              sourceBlocks={legacyBlocks} permissions={studio.permissions}
+              isCarryingOver={studio.isCarryingOver} onClose={() => setIsCarryOverModalOpen(false)}
+              onConfirmCarryOver={handleConfirmCarryOver}
+            />
+
+            <ProgramCopyWeekModal
+              isOpen={isCopyWeekModalOpen} sourceWeekDescriptor={studio.weekDescriptor}
+              sourceBlockCount={studio.workingBlocks.length} hasUnsavedLocalChanges={studio.hasUnsavedChanges}
+              isCopying={studio.isCopyingWeek} onClose={() => setIsCopyWeekModalOpen(false)}
+              onConfirmCopy={handleConfirmCopyWeek}
+            />
+
+            <ExamResultPromptModal
+              isOpen={examPromptContext !== null}
+              context={examPromptContext}
+              todayIstanbulIso={todayIstanbulIso}
+              targetExamsRoute={targetExamsRoute}
+              onOpenQuickExamResultModal={onOpenQuickExamResultModal}
+              onNavigateToExams={(url) => {
+                if (onNavigate) onNavigate(url);
+                else if (typeof window !== 'undefined') {
+                  window.history.pushState(null, '', url);
+                  window.dispatchEvent(new PopStateEvent('popstate'));
+                }
+              }}
+              onClose={() => setExamPromptContext(null)}
+            />
+
+            {canUseStopwatch && actorUid && (
+              <TaskStopwatchWidget
+                actorUid={actorUid}
+                activeSession={activeStopwatch}
+                isSubmitting={studio.isLoggingStopwatch}
+                errorMessage={stopwatchError}
+                onUpdateSession={handleUpdateStopwatch}
+                onCommitSession={handleCommitStopwatchSession}
+              />
+            )}
+          </>
+        )}
+      </div>
+
+      {/* 8) A4 Yatay Yazdırılabilir PDF Program */}
+      <WeeklyProgramPrintSheet
+        weekDescriptor={studio.weekDescriptor}
+        studentDisplayName={studentDisplayName}
+        studentSubtitle={studentSubtitle}
+        coachGoalNote={studio.workingCoachGoalNote}
+        blocks={studio.workingBlocks}
+        summary={studio.workingSummary}
+        weightedWeeklyPercent={studio.weightedMetrics.weeklyWeightedCompletionPercent}
+        streak={studentStreak}
+        isParentView={actorRoleId === 'parent'}
+      />
+    </div>
+  );
+};

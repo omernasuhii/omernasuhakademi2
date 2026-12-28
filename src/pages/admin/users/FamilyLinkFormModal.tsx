@@ -1,6 +1,6 @@
 // FILE: src/pages/admin/users/FamilyLinkFormModal.tsx
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Input, Modal, Select, Switch, toast } from '@/components/ui';
+import { Button, Modal, Select, Switch, UserSelectField, toast } from '@/components/ui';
 import { AppError, usersAdminService } from '@/lib/services';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import {
@@ -114,17 +114,18 @@ export function FamilyLinkFormModal({
     >
       <div className="space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Input
+          <UserSelectField
             label={t('adminUsers.fieldParentUidLabel')}
             required
             value={parentUserId}
-            onChange={(e) => setParentUserId(e.target.value)}
+            onChange={setParentUserId}
           />
-          <Input
+          <UserSelectField
             label={t('adminUsers.fieldStudentUidLabel')}
+            roleFilter="student"
             required
             value={studentUserId}
-            onChange={(e) => setStudentUserId(e.target.value)}
+            onChange={setStudentUserId}
           />
         </div>
 

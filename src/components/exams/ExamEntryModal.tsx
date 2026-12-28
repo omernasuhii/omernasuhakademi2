@@ -12,6 +12,7 @@ import { curriculumService } from '@/lib/services/curriculum.service';
 import { formatIsoDateKey } from '@/lib/services/daily-program.service';
 import { examsService } from '@/lib/services/exams.service';
 import { useI18nStore } from '@/lib/stores/i18n.store';
+import { useTaxonomyStore } from '@/lib/stores/taxonomyStore';
 import type {
   CurriculumLevelDoc,
   CurriculumSubjectDoc,
@@ -24,6 +25,13 @@ import {
   type SubjectScoreInputRow,
 } from '@/lib/utils/exam-analytics';
 import {
+  normalizeTrackToken,
+  resolveLevelSubjectsForStudent,
+  validateAndCompleteSubjectRow,
+  type ResolvedLevelSubject,
+  type SubjectRowValidationErrorCode,
+} from '@/lib/utils/exam-blueprint';
+import {
   ExamSubjectScoresTable,
   type SubjectCountMap,
 } from './ExamSubjectScoresTable';
@@ -35,6 +43,7 @@ export interface ExamEntryModalProps {
   actorId: string;
   mode: 'student' | 'coach';
   activeOrgId?: string | null;
+  studentTrackId?: string | null;
   subjects: readonly CurriculumSubjectDoc[];
   levels?: readonly CurriculumLevelDoc[];
   initialExam?: ExamResultDoc | null;
@@ -48,12 +57,14 @@ export const ExamEntryModal: React.FC<ExamEntryModalProps> = ({
   actorId,
   mode,
   activeOrgId = null,
+  studentTrackId = null,
   subjects,
   levels: propLevels,
   initialExam = null,
   onSaved,
 }) => {
   const { t } = useI18nStore();
+  const { taxonomy } = useTaxonomyStore();
 
   const [fetchedLevels, setFetchedLevels] = useState<CurriculumLevelDoc[]>([]);
   const [examType, setExamType] = useState<string>('tyt_genel');
@@ -137,34 +148,100 @@ export const ExamEntryModal: React.FC<ExamEntryModalProps> = ({
     );
   }, [levels, targetLevelId]);
 
-  const visibleSubjects = useMemo(() => {
-    const levelMatches = subjects.filter((s) =>
-      s.levelIds.includes(targetLevelId)
+  const resolvedSubjects = useMemo<ResolvedLevelSubject[]>(() => {
+    const base = resolveLevelSubjectsForStudent(
+      matchedLevelDoc ?? { id: targetLevelId },
+      subjects,
+      studentTrackId,
+      taxonomy.tracks
     );
-    const base = levelMatches.length > 0 ? levelMatches : subjects;
-    const seen = new Set(base.map((s) => s.id));
-    const extras: CurriculumSubjectDoc[] = [];
-    for (const sid of Object.keys(scoreMap)) {
+    const seen = new Set(base.map((row) => row.subjectId));
+    const extras: ResolvedLevelSubject[] = [];
+    for (const sid of Object.keys(initialExam?.scores ?? {})) {
       if (!seen.has(sid)) {
-        const found = subjects.find((s) => s.id === sid);
-        if (found) extras.push(found);
+        const matched = subjects.find((s) => s.id === sid);
+        extras.push({
+          subjectId: sid,
+          subjectName: matched?.name ?? sid,
+          maxQuestions: 0,
+          orderIndex: 9999,
+          applicableTrackIds: [],
+          isOptional: false,
+        });
       }
     }
     return [...base, ...extras];
-  }, [subjects, targetLevelId, scoreMap]);
+  }, [
+    matchedLevelDoc,
+    targetLevelId,
+    subjects,
+    studentTrackId,
+    taxonomy.tracks,
+    initialExam,
+  ]);
+
+  const maxQuestionsBySubject = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const row of resolvedSubjects) {
+      map.set(row.subjectId, row.maxQuestions);
+    }
+    return map;
+  }, [resolvedSubjects]);
+
+  const effectiveTotalQuestions = useMemo(
+    () => resolvedSubjects.reduce((acc, row) => acc + row.maxQuestions, 0),
+    [resolvedSubjects]
+  );
+
+  const studentTrackLabel = useMemo(() => {
+    const token = normalizeTrackToken(studentTrackId, taxonomy.tracks);
+    if (!token) return null;
+    const matched = taxonomy.tracks.find(
+      (tr) => normalizeTrackToken(tr.code, taxonomy.tracks) === token
+    );
+    return matched?.shortLabel || matched?.code || token;
+  }, [studentTrackId, taxonomy.tracks]);
+
+  const rowErrors = useMemo<Record<string, SubjectRowValidationErrorCode>>(() => {
+    const errs: Record<string, SubjectRowValidationErrorCode> = {};
+    for (const sub of resolvedSubjects) {
+      const entry = scoreMap[sub.subjectId];
+      if (!entry) continue;
+      if (entry.correct === 0 && entry.wrong === 0 && entry.empty === 0) continue;
+      const check = validateAndCompleteSubjectRow({
+        correct: entry.correct,
+        wrong: entry.wrong,
+        maxQuestions: sub.maxQuestions,
+      });
+      if (!check.valid && check.errorCode) {
+        errs[sub.subjectId] = check.errorCode;
+      }
+    }
+    return errs;
+  }, [resolvedSubjects, scoreMap]);
+
+  const hasRowErrors = Object.keys(rowErrors).length > 0;
 
   const rowsForComputation = useMemo<SubjectScoreInputRow[]>(
     () =>
-      visibleSubjects.map((sub) => {
-        const entry = scoreMap[sub.id];
+      resolvedSubjects.map((sub) => {
+        const entry = scoreMap[sub.subjectId];
+        const c = entry?.correct ?? 0;
+        const w = entry?.wrong ?? 0;
+        const e =
+          sub.maxQuestions > 0
+            ? c > 0 || w > 0
+              ? Math.max(0, sub.maxQuestions - c - w)
+              : 0
+            : (entry?.empty ?? 0);
         return {
-          subjectId: sub.id,
-          correct: entry?.correct ?? 0,
-          wrong: entry?.wrong ?? 0,
-          empty: entry?.empty ?? 0,
+          subjectId: sub.subjectId,
+          correct: c,
+          wrong: w,
+          empty: e,
         };
       }),
-    [visibleSubjects, scoreMap]
+    [resolvedSubjects, scoreMap]
   );
 
   const liveTotals = useMemo(
@@ -205,20 +282,52 @@ export const ExamEntryModal: React.FC<ExamEntryModalProps> = ({
     rawValue: string
   ) => {
     const num = Math.max(0, Math.round(Number(rawValue) || 0));
-    setScoreMap((prev) => ({
-      ...prev,
-      [subjectId]: {
-        correct: prev[subjectId]?.correct ?? 0,
-        wrong: prev[subjectId]?.wrong ?? 0,
-        empty: prev[subjectId]?.empty ?? 0,
-        [field]: num,
-      },
-    }));
+    const maxQuestions = maxQuestionsBySubject.get(subjectId) ?? 0;
+
+    setScoreMap((prev) => {
+      const current = prev[subjectId] ?? { correct: 0, wrong: 0, empty: 0 };
+      const nextCorrect = field === 'correct' ? num : current.correct;
+      const nextWrong = field === 'wrong' ? num : current.wrong;
+
+      if (maxQuestions > 0 && field !== 'empty') {
+        if (nextCorrect === 0 && nextWrong === 0) {
+          return {
+            ...prev,
+            [subjectId]: { correct: 0, wrong: 0, empty: 0 },
+          };
+        }
+        const validated = validateAndCompleteSubjectRow({
+          correct: nextCorrect,
+          wrong: nextWrong,
+          maxQuestions,
+        });
+        return {
+          ...prev,
+          [subjectId]: {
+            correct: nextCorrect,
+            wrong: nextWrong,
+            empty: validated.valid ? validated.blank : 0,
+          },
+        };
+      }
+
+      return {
+        ...prev,
+        [subjectId]: {
+          ...current,
+          [field]: num,
+        },
+      };
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
+    if (hasRowErrors) {
+      toast.error(t('examBlueprint.fixRowErrorsToast'));
+      return;
+    }
     setIsSubmitting(true);
     try {
       const resolvedOrgId =
@@ -284,7 +393,7 @@ export const ExamEntryModal: React.FC<ExamEntryModalProps> = ({
               type="submit"
               form="exam-entry-form"
               loading={isSubmitting}
-              disabled={isSubmitting}
+              disabled={isSubmitting || hasRowErrors}
             >
               {t('common.save')}
             </Button>
@@ -334,7 +443,10 @@ export const ExamEntryModal: React.FC<ExamEntryModalProps> = ({
           examType={examType}
           targetLevelId={targetLevelId}
           levelDoc={matchedLevelDoc}
-          subjects={visibleSubjects}
+          resolvedSubjects={resolvedSubjects}
+          rowErrors={rowErrors}
+          effectiveTotalQuestions={effectiveTotalQuestions}
+          studentTrackLabel={studentTrackLabel}
           scoreMap={scoreMap}
           onChangeCount={handleFieldChange}
         />

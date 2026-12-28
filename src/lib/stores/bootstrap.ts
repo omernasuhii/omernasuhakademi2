@@ -3,6 +3,7 @@ import { firestoreService } from '@/lib/services/firestore.service';
 import { authStore } from './auth.store';
 import { contextStore } from './context.store';
 import { i18nStore } from './i18n.store';
+import { moduleFlagsStore } from './moduleFlagsStore';
 import { rbacStore } from './rbac.store';
 
 export interface InitCoreRuntimeOptions {
@@ -15,7 +16,7 @@ export interface CoreRuntimeHandle {
 
 /**
  * Uygulama açılışında çağrılacak tekil başlatıcı:
- * `authStore` -> `contextStore` -> `rbacStore` -> `i18nStore` ve
+ * `authStore` -> `contextStore` -> `rbacStore` -> `moduleFlagsStore` -> `i18nStore` ve
  * `firestoreService.setActorContextProvider` bağlantısını sırayla kurar.
  */
 export function initCoreRuntime(
@@ -36,6 +37,7 @@ export function initCoreRuntime(
   const cleanupAuth = authStore.init();
   const cleanupContext = contextStore.init();
   const cleanupRbac = rbacStore.init();
+  const cleanupModuleFlags = moduleFlagsStore.init();
   const cleanupI18n = i18nStore.init();
 
   firestoreService.setActorContextProvider(() => {
@@ -70,6 +72,7 @@ export function initCoreRuntime(
         window.removeEventListener('popstate', handlePopState);
       }
       cleanupI18n();
+      cleanupModuleFlags();
       cleanupRbac();
       cleanupContext();
       cleanupAuth();

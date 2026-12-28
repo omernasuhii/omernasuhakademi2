@@ -21,9 +21,7 @@ import { useAuthStore } from '@/lib/stores/auth.store';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import {
   LINK_ACCESS_STATUSES,
-  PREPAID_TIER_CODES,
   type LinkAccessStatus,
-  type PrepaidTierCode,
 } from '@/lib/types/constants';
 import type { ConversationDoc } from '@/lib/types/domains/engagement';
 import type { StudentProviderLinkDoc } from '@/lib/types/domains/identity';
@@ -38,7 +36,7 @@ export default function CoachRequestsPage({
   page,
   onNavigate,
 }: PageComponentProps) {
-  const { t, formatCurrency, formatDateTime } = useI18nStore();
+  const { t, formatDateTime } = useI18nStore();
   const { firebaseUser, profile } = useAuthStore();
   const activeUid = firebaseUser?.uid ?? profile?.uid ?? 'demo-coach-01';
 
@@ -59,9 +57,6 @@ export default function CoachRequestsPage({
   const [chatLink, setChatLink] = useState<StudentProviderLinkDoc | null>(null);
   const [approveTarget, setApproveTarget] =
     useState<StudentProviderLinkDoc | null>(null);
-  const [approveTier, setApproveTier] = useState<PrepaidTierCode>(
-    PREPAID_TIER_CODES.BRONZE
-  );
   const [rejectTarget, setRejectTarget] = useState<StudentProviderLinkDoc | null>(
     null
   );
@@ -117,19 +112,6 @@ export default function CoachRequestsPage({
   const cashBalance = walletBundle?.wallet.cashBalance ?? 0;
   const bonusBalance = walletBundle?.wallet.bonusBalance ?? 0;
   const totalAvailable = cashBalance + bonusBalance;
-  const tierPrices = walletBundle?.financialConfig.prepaidTiers ?? {
-    bronze: 250,
-    silver: 450,
-    gold: 750,
-  };
-  const selectedFee =
-    approveTarget?.billingModel === 'prepaid_28d_per_student'
-      ? tierPrices[approveTier] ?? walletBundle?.financialConfig.coachPrepaid28dPerStudent ?? 250
-      : 0;
-  const insufficientBalance =
-    Boolean(approveTarget) &&
-    approveTarget?.billingModel === 'prepaid_28d_per_student' &&
-    totalAvailable < selectedFee;
 
   const handleApproveConfirm = async () => {
     if (!approveTarget) return;
@@ -138,12 +120,11 @@ export default function CoachRequestsPage({
       const res = await callRespondToProviderLink({
         linkId: approveTarget.id,
         decision: 'approve',
-        tierCode: approveTier,
       });
       toast.success(
-        t('coachRequests.approvedSuccessToast', {
-          amount: formatCurrency(res.deductionAmount),
-        })
+        res.accessStatus === LINK_ACCESS_STATUSES.FROZEN_LOCKED
+          ? t('coachRequests.approvedAwaitingSubscriptionToast')
+          : t('coachRequests.approvedFreeActiveToast')
       );
       setApproveTarget(null);
       await loadData(statusFilter);
@@ -191,7 +172,6 @@ export default function CoachRequestsPage({
         formatDateTime,
         onOpenChat: setChatLink,
         onOpenApprove: (row) => {
-          setApproveTier(PREPAID_TIER_CODES.BRONZE);
           setApproveTarget(row);
         },
         onOpenReject: (row) => {
@@ -232,9 +212,6 @@ export default function CoachRequestsPage({
         totalAvailable={totalAvailable}
         cashBalance={cashBalance}
         bonusBalance={bonusBalance}
-        activationFee28d={
-          walletBundle?.financialConfig.coachPrepaid28dPerStudent ?? 250
-        }
       />
 
       <Card className="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -246,6 +223,10 @@ export default function CoachRequestsPage({
             {
               value: LINK_ACCESS_STATUSES.PENDING_APPROVAL,
               label: t('coachRequests.filterPending'),
+            },
+            {
+              value: LINK_ACCESS_STATUSES.FROZEN_LOCKED,
+              label: t('coachRequests.filterAwaitingSub'),
             },
             { value: LINK_ACCESS_STATUSES.ACTIVE, label: t('coachRequests.filterActive') },
             {
@@ -298,18 +279,8 @@ export default function CoachRequestsPage({
       <CoachRequestDecisionModals
         approveTarget={approveTarget}
         onCloseApprove={() => setApproveTarget(null)}
-        approveTier={approveTier}
-        onApproveTierChange={setApproveTier}
-        tierPrices={tierPrices}
-        totalAvailable={totalAvailable}
-        selectedFee={selectedFee}
-        insufficientBalance={insufficientBalance}
         isSubmitting={isSubmitting}
         onConfirmApprove={() => void handleApproveConfirm()}
-        onGoToWallet={() => {
-          setApproveTarget(null);
-          onNavigate('/koc/cuzdan-kazanc');
-        }}
         rejectTarget={rejectTarget}
         onCloseReject={() => setRejectTarget(null)}
         rejectReason={rejectReason}

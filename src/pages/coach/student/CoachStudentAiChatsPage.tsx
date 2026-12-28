@@ -223,7 +223,7 @@ export function CoachStudentAiChatsPage({
     ? [bundle.student.firstName, bundle.student.lastName]
         .filter(Boolean)
         .join(' ') || bundle.student.username
-    : bundle?.access.primaryLink?.studentSnapshot?.fullName ?? studentId;
+    : bundle?.access.primaryLink?.studentSnapshot?.fullName ?? 'Öğrenci';
 
   const frictionSummary = useMemo(
     () =>

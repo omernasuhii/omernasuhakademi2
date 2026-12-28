@@ -19,8 +19,14 @@ import {
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { useContextStore } from '@/lib/stores/context.store';
 import { useI18nStore } from '@/lib/stores/i18n.store';
+import { useModuleFlagsStore } from '@/lib/stores/moduleFlagsStore';
 import { useRbacStore } from '@/lib/stores/rbac.store';
 import { resolveStudentUiPolicy } from '@/lib/utils/access-gate-rules';
+import {
+  filterAdminNavigationByPermissions,
+  isModuleEnabledForUser,
+  resolveModuleKeyForRoute,
+} from '@/lib/utils/rbac-policy';
 
 export interface SidebarProps {
   currentPath: string;
@@ -48,10 +54,16 @@ export function Sidebar({
   mobileOpen,
   onCloseMobile,
 }: SidebarProps) {
-  const { familyLinks, profile, memberships } = useAuthStore();
-  const { activePanelKey, activeOrganization } = useContextStore();
-  const { checkAccess } = useRbacStore();
+  const { familyLinks, profile, memberships, claims } = useAuthStore();
+  const { activePanelKey, activeOrganization, activeRoleId } = useContextStore();
+  const { checkAccess, effectivePermissions } = useRbacStore();
+  const { flags: globalModuleFlags } = useModuleFlagsStore();
   const { t } = useI18nStore();
+
+  const staffRolePermissionsMap = useMemo(
+    () => ({ [activeRoleId]: effectivePermissions }),
+    [activeRoleId, effectivePermissions]
+  );
 
   const studentUiPolicy = useMemo(
     () => resolveStudentUiPolicy(profile, memberships),
@@ -85,8 +97,30 @@ export function Sidebar({
     visible: boolean;
     isSoftLocked: boolean;
     lockReason: string | null;
+    isMaintenancePreview?: boolean;
   } => {
+    const globalModuleKey = resolveModuleKeyForRoute(resolvedRoutePath);
+    if (globalModuleKey) {
+      const modEval = isModuleEnabledForUser(
+        globalModuleKey,
+        globalModuleFlags,
+        claims.isSuperAdmin
+      );
+      if (!modEval.enabled) {
+        return { visible: false, isSoftLocked: false, lockReason: null };
+      }
+      if (modEval.bypassAsAdmin) {
+        return {
+          visible: true,
+          isSoftLocked: false,
+          lockReason: null,
+          isMaintenancePreview: true,
+        };
+      }
+    }
+
     if (
+      !claims.isSuperAdmin &&
       activePanelKey === 'student' &&
       studentUiPolicy.hiddenRoutes.includes(resolvedRoutePath)
     ) {
@@ -200,6 +234,12 @@ export function Sidebar({
             )}
           </Badge>
         )}
+
+        {!isCompact && !evalState.isSoftLocked && evalState.isMaintenancePreview && (
+          <Badge tone="warning" size="sm">
+            {t('moduleFlags.maintenanceShortBadge')}
+          </Badge>
+        )}
       </button>
     );
   };
@@ -251,7 +291,20 @@ export function Sidebar({
 
         {/* Standart (Parametresiz) Panel Bölüm Grupları */}
         {nonParametricSections.map((group) => {
-          const renderedItems = group.pages
+          const isStaffFilteredPanel =
+            activePanelKey === 'admin' ||
+            activePanelKey === 'hq' ||
+            activePanelKey === 'institution';
+          const permittedPages = isStaffFilteredPanel
+            ? filterAdminNavigationByPermissions(
+                group.pages,
+                activeRoleId,
+                staffRolePermissionsMap,
+                claims.isSuperAdmin
+              )
+            : group.pages;
+
+          const renderedItems = permittedPages
             .map((page) => renderNavButton(page, page.routePath, isCompact))
             .filter(Boolean);
 

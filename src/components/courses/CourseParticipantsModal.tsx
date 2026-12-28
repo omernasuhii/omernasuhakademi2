@@ -10,8 +10,10 @@ import {
   toast,
   type ColumnDef,
 } from '@/components/ui';
+import { useUserNamesMap } from '@/lib/hooks/useUserNamesMap';
 import { callApproveThirdPartyCourseEnrollment } from '@/lib/services/functions-client.service';
 import { onlineCoursesService } from '@/lib/services/online-courses.service';
+import { resolveUserLabel } from '@/lib/services/user-directory.service';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import type {
   CourseDoc,
@@ -34,6 +36,11 @@ export function CourseParticipantsModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [processingKey, setProcessingKey] = useState<string | null>(null);
+
+  const studentNamesMap = useUserNamesMap(
+    enrollments.map((e) => e.studentId),
+    { orgId: course?.orgId ?? null }
+  );
 
   const loadParticipants = useCallback(async () => {
     if (!course) return;
@@ -96,8 +103,8 @@ export function CourseParticipantsModal({
       label: t('onlineCourses.colStudent'),
       render: (row) => (
         <div className="space-y-0.5">
-          <span className="font-mono text-xs text-[var(--text-primary)]">
-            {row.studentId}
+          <span className="text-xs font-medium text-[var(--text-primary)]">
+            {resolveUserLabel(row.studentId, studentNamesMap, 'Öğrenci')}
           </span>
           {row.paymentStatus && (
             <div className="text-[11px] text-[var(--text-muted)]">

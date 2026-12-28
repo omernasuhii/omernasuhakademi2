@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.removeOrgMemberSafe = exports.assignOrgCoachToStudent = exports.manageOrgStaffMembership = exports.enrollOrgStudent = void 0;
+exports.generateOrUpdateOrgExternalCoachingCode = exports.removeOrgMemberSafe = exports.assignOrgCoachToStudent = exports.manageOrgStaffMembership = exports.enrollOrgStudent = void 0;
 exports.assertInstitutionAdmin = assertInstitutionAdmin;
 const https_1 = require("firebase-functions/v2/https");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
@@ -246,6 +246,7 @@ exports.enrollOrgStudent = (0, https_1.onCall)(FUNCTION_OPTIONS, async (request)
                 avatarUrl,
             },
             roleId: 'student',
+            membershipScope: 'full_course',
             secondaryRoleIds: [],
             branchId,
             classId,
@@ -656,6 +657,7 @@ exports.assignOrgCoachToStudent = (0, https_1.onCall)(FUNCTION_OPTIONS, async (r
             activeCoachId: coachId,
             activeCoachContext: 'organization',
             activeCoachOrgId: orgId,
+            activeCoachLinkId: linkId,
             updatedAt: now,
         }, { merge: true });
         const orgName = typeof orgData.name === 'string' ? orgData.name : 'Eğitim Kurumu';
@@ -874,6 +876,132 @@ exports.removeOrgMemberSafe = (0, https_1.onCall)(FUNCTION_OPTIONS, async (reque
         membershipId,
         targetUserId,
         closedLinksCount,
+    };
+});
+const EXT_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function createExternalCoachingCodeCandidate() {
+    let suffix = '';
+    for (let i = 0; i < 6; i += 1) {
+        const idx = Math.floor(Math.random() * EXT_CODE_ALPHABET.length);
+        suffix += EXT_CODE_ALPHABET[idx];
+    }
+    return `KKOC-${suffix}`;
+}
+async function generateUniqueExternalCoachingCode(excludeOrgId) {
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+        const candidate = createExternalCoachingCodeCandidate();
+        const existing = await firebase_admin_js_1.db
+            .collection('organizations')
+            .where('externalCoachingCode', '==', candidate)
+            .where('isDeleted', '==', false)
+            .limit(1)
+            .get();
+        if (existing.empty || existing.docs[0].id === excludeOrgId) {
+            return candidate;
+        }
+    }
+    return `KKOC-${Date.now().toString(36).slice(-6).toUpperCase()}`;
+}
+/**
+ * 5. generateOrUpdateOrgExternalCoachingCode (Faz 6.13)
+ * Kurum yöneticisinin dış kurumsal koçluk kodunu (`KKOC-XXXXXX`), varsayılan koçunu,
+ * dış koçluk satış iznini ve kapalı bahçe (`blockExternalCoachingCodes`) politikasını yönetir.
+ */
+exports.generateOrUpdateOrgExternalCoachingCode = (0, https_1.onCall)(FUNCTION_OPTIONS, async (request) => {
+    const actorUid = requireAuthUid(request.auth);
+    const raw = (request.data ?? {});
+    const orgId = (0, link_guards_js_1.assertValidSegment)(raw.orgId, 'orgId');
+    await assertInstitutionAdmin(firebase_admin_js_1.db, actorUid, request.auth?.token, orgId);
+    const orgRef = firebase_admin_js_1.db.collection('organizations').doc(orgId);
+    const orgSnap = await orgRef.get();
+    if (!orgSnap.exists || orgSnap.data()?.isDeleted === true) {
+        throw new https_1.HttpsError('not-found', 'Kurum kaydı bulunamadı.');
+    }
+    const orgData = orgSnap.data() ?? {};
+    const defaultCoachId = raw.externalCoachingDefaultCoachId === undefined
+        ? (typeof orgData.externalCoachingDefaultCoachId === 'string'
+            ? orgData.externalCoachingDefaultCoachId
+            : null)
+        : typeof raw.externalCoachingDefaultCoachId === 'string' &&
+            raw.externalCoachingDefaultCoachId.trim()
+            ? raw.externalCoachingDefaultCoachId.trim()
+            : null;
+    if (defaultCoachId) {
+        const coachMemSnap = await firebase_admin_js_1.db
+            .collection('memberships')
+            .doc(`${orgId}_${defaultCoachId}`)
+            .get();
+        const cMem = coachMemSnap.exists ? (coachMemSnap.data() ?? {}) : null;
+        const roleId = String(cMem?.roleId ?? '');
+        const secondary = Array.isArray(cMem?.secondaryRoleIds)
+            ? cMem.secondaryRoleIds
+            : [];
+        const isValidCoach = cMem &&
+            cMem.isDeleted !== true &&
+            cMem.status === 'active' &&
+            (roleId === 'coach' ||
+                roleId === 'counselor' ||
+                roleId === 'institution_admin' ||
+                secondary.includes('coach') ||
+                secondary.includes('counselor'));
+        if (!isValidCoach) {
+            throw new https_1.HttpsError('failed-precondition', 'Varsayılan dış koçluk koçu bu kurumda aktif bir koç/rehber personel olmalıdır.');
+        }
+    }
+    const allowExternalCoachingSales = typeof raw.allowExternalCoachingSales === 'boolean'
+        ? raw.allowExternalCoachingSales
+        : orgData.allowExternalCoachingSales !== false;
+    const existingCode = typeof orgData.externalCoachingCode === 'string' &&
+        orgData.externalCoachingCode.trim()
+        ? orgData.externalCoachingCode.trim()
+        : null;
+    const shouldGenerateCode = raw.regenerateCode === true ||
+        (!existingCode && allowExternalCoachingSales);
+    const nextCode = shouldGenerateCode
+        ? await generateUniqueExternalCoachingCode(orgId)
+        : existingCode;
+    const currentUiPolicy = orgData.uiPolicy && typeof orgData.uiPolicy === 'object'
+        ? orgData.uiPolicy
+        : {};
+    const nextBlockExternal = typeof raw.blockExternalCoachingCodes === 'boolean'
+        ? raw.blockExternalCoachingCodes
+        : currentUiPolicy.blockExternalCoachingCodes === true;
+    const now = firebase_admin_js_1.Timestamp.now();
+    const batch = firebase_admin_js_1.db.batch();
+    batch.set(orgRef, {
+        externalCoachingCode: nextCode,
+        allowExternalCoachingSales,
+        externalCoachingDefaultCoachId: defaultCoachId,
+        uiPolicy: {
+            ...currentUiPolicy,
+            blockExternalCoachingCodes: nextBlockExternal,
+        },
+        updatedAt: now,
+    }, { merge: true });
+    const auditRef = firebase_admin_js_1.db.collection('audit_logs').doc();
+    batch.set(auditRef, {
+        id: auditRef.id,
+        orgId,
+        performedBy: actorUid,
+        actionType: 'UPDATE_ORG_EXTERNAL_COACHING_CODE',
+        targetCollection: 'organizations',
+        targetDocId: orgId,
+        changesDiff: {
+            externalCoachingCode: { before: existingCode, after: nextCode },
+            allowExternalCoachingSales,
+            externalCoachingDefaultCoachId: defaultCoachId,
+            blockExternalCoachingCodes: nextBlockExternal,
+        },
+        createdAt: now,
+        expiresAt: (0, link_guards_js_1.buildTtlTimestamp)(365),
+    });
+    await batch.commit();
+    return {
+        orgId,
+        externalCoachingCode: nextCode,
+        allowExternalCoachingSales,
+        externalCoachingDefaultCoachId: defaultCoachId,
+        blockExternalCoachingCodes: nextBlockExternal,
     };
 });
 //# sourceMappingURL=institution-ops.functions.js.map

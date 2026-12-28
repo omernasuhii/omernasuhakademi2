@@ -10,6 +10,7 @@ const server_secrets_js_1 = require("../config/server-secrets.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const payment_math_js_1 = require("./payment-math.js");
 const platform_ownership_js_1 = require("./platform-ownership.js");
+const dual_wallet_functions_js_1 = require("../billing/dual-wallet.functions.js");
 const REGION = 'europe-west1';
 const NOTIFICATION_TTL_DAYS = 90;
 function isEmulatorRuntime() {
@@ -50,10 +51,11 @@ async function settlePaymentSessionIdempotent(params) {
         }
         // İdempotans kilidi: aynı webhook ikinci kez gelirse yan etki üretmeden döner
         if (currentStatus === 'paid' || currentStatus === 'failed') {
+            const settledStatus = currentStatus === 'paid' ? 'paid' : 'failed';
             return {
                 merchantOid: params.merchantOid,
                 paymentType,
-                status: currentStatus === 'paid' ? 'paid' : 'failed',
+                status: settledStatus,
                 alreadyProcessed: true,
                 fulfillment: summary.fulfillmentResult ?? null,
             };
@@ -103,6 +105,7 @@ async function settlePaymentSessionIdempotent(params) {
                 ? Number(walletSnap.data()?.bonusBalance ?? 0)
                 : 0;
             const nextCash = (0, payment_math_js_1.roundCurrency)(prevCash + netChargedAmount);
+            const nextSystemTotal = (0, payment_math_js_1.roundCurrency)(nextCash + prevBonus);
             if (walletSnap.exists) {
                 tx.update(walletRef, {
                     cashBalance: nextCash,
@@ -121,17 +124,24 @@ async function settlePaymentSessionIdempotent(params) {
                     updatedAt: nowTs,
                 });
             }
+            tx.set(firebase_admin_js_1.db.collection('users').doc(userId), {
+                systemBalance: nextSystemTotal,
+                updatedAt: nowTs,
+            }, { merge: true });
             const txId = `wtx_${params.merchantOid}`;
             tx.set(firebase_admin_js_1.db.collection('wallet_transactions').doc(txId), {
                 id: txId,
                 walletId: userId,
+                studentId: userId,
+                coachId: 'SYSTEM',
+                type: 'DEPOSIT',
                 transactionType: 'topup',
                 balanceBucket: 'cash',
                 amount: netChargedAmount,
-                balanceAfter: nextCash,
+                balanceAfter: nextSystemTotal,
                 referenceType: 'payment_gateway',
                 referenceId: params.merchantOid,
-                description: `${params.provider.toUpperCase()} ile cüzdan bakiye yüklemesi`,
+                description: `${params.provider.toUpperCase()} ile sistem cüzdanı bakiye yüklemesi`,
                 createdAt: nowTs,
             });
             const notifRef = firebase_admin_js_1.db.collection('notifications').doc();
@@ -140,10 +150,10 @@ async function settlePaymentSessionIdempotent(params) {
                 userId,
                 orgId: null,
                 title: 'Cüzdan Bakiye Yüklemesi Tamamlandı',
-                body: `Sistem cüzdanınıza ${netChargedAmount.toFixed(2)} TL eklendi. Güncel nakit bakiye: ${nextCash.toFixed(2)} TL.`,
+                body: `Sistem cüzdanınıza ${netChargedAmount.toFixed(2)} TL eklendi. Güncel sistem bakiyesi: ${nextSystemTotal.toFixed(2)} TL.`,
                 notificationType: 'wallet_topup',
                 relatedEntityId: params.merchantOid,
-                actionUrl: '/koc/cuzdan',
+                actionUrl: '/koc/cuzdan-kazanc',
                 isRead: false,
                 expiresAt: notifExpiresAt,
                 createdAt: nowTs,
@@ -151,6 +161,7 @@ async function settlePaymentSessionIdempotent(params) {
             fulfillmentResult = {
                 walletId: userId,
                 cashBalanceAfter: nextCash,
+                systemBalanceAfter: nextSystemTotal,
                 walletTransactionId: txId,
             };
         }
@@ -380,55 +391,34 @@ async function settlePaymentSessionIdempotent(params) {
             status: 'paid',
             alreadyProcessed: false,
             fulfillment: fulfillmentResult,
+            _postWalletTopup: paymentType === 'wallet_topup'
+                ? { coachId: userId, depositAmount: netChargedAmount }
+                : null,
         };
-    });
-}
-async function retrieveIyzicoCheckoutResult(params) {
-    const baseUrl = process.env.IYZICO_BASE_URL?.trim() || 'https://sandbox-api.iyzipay.com';
-    const uriPath = '/payment/iyzipos/checkoutform/auth/ecom/detail';
-    const randomKey = `${Date.now()}iyzi`;
-    const requestBody = JSON.stringify({
-        locale: 'tr',
-        conversationId: params.conversationId,
-        token: params.token,
-    });
-    const authHeader = (0, payment_math_js_1.buildIyzicoAuthorizationHeader)({
-        apiKey: params.apiKey,
-        secretKey: params.secretKey,
-        randomKey,
-        uriPath,
-        requestBody,
-    });
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15000);
-    try {
-        const resp = await fetch(`${baseUrl}${uriPath}`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                Authorization: authHeader,
-                'x-iyzi-rnd': randomKey,
-            },
-            body: requestBody,
-            signal: controller.signal,
-        });
-        const json = (await resp.json());
-        const isSuccess = json.status === 'success' &&
-            String(json.paymentStatus ?? '').toUpperCase() === 'SUCCESS';
-        const paidPrice = json.paidPrice !== undefined ? Number(json.paidPrice) : null;
+    }).then(async (txRes) => {
+        const post = txRes._postWalletTopup;
+        if (post && !txRes.alreadyProcessed && txRes.status === 'paid') {
+            await (0, dual_wallet_functions_js_1.processCoachDepositReferral)({
+                database: firebase_admin_js_1.db,
+                coachId: post.coachId,
+                depositAmount: post.depositAmount,
+                referenceId: params.merchantOid,
+            }).catch((refErr) => {
+                console.error('processCoachDepositReferral warning:', refErr);
+            });
+        }
+        const settledStatus = txRes.status === 'paid' ? 'paid' : 'failed';
         return {
-            ok: isSuccess,
-            paidPrice: paidPrice !== null && Number.isFinite(paidPrice) ? paidPrice : null,
-            paymentId: json.paymentId ?? null,
-            errorMessage: json.errorMessage ?? null,
+            merchantOid: txRes.merchantOid,
+            paymentType: txRes.paymentType,
+            status: settledStatus,
+            alreadyProcessed: txRes.alreadyProcessed,
+            fulfillment: txRes.fulfillment,
         };
-    }
-    finally {
-        clearTimeout(timeout);
-    }
+    });
 }
 /**
- * 3) handlePaymentGatewayWebhook — PayTR & iyzico HTTP Webhook İşleyicisi
+ * 3) handlePaymentGatewayWebhook — PayTR HTTP Webhook İşleyicisi
  */
 exports.handlePaymentGatewayWebhook = (0, https_1.onRequest)({
     region: REGION,
@@ -483,83 +473,6 @@ exports.handlePaymentGatewayWebhook = (0, https_1.onRequest)({
         catch (err) {
             console.error('PayTR webhook settlement error:', err);
             res.status(500).send('SETTLEMENT_ERROR');
-        }
-        return;
-    }
-    // ---- B) iyzico Callback / Webhook ----
-    if (providerQuery === 'iyzico' || typeof body.token === 'string') {
-        const iyzicoApiKey = (0, server_secrets_js_1.getServerSecret)('IYZICO_API_KEY') ?? '';
-        const iyzicoSecretKey = (0, server_secrets_js_1.getServerSecret)('IYZICO_SECRET_KEY') ?? '';
-        if (!iyzicoApiKey || !iyzicoSecretKey) {
-            res.status(500).send('IYZICO_SECRETS_NOT_CONFIGURED');
-            return;
-        }
-        const signatureHeader = String(req.headers['x-iyz-signature-v3'] ?? '').trim();
-        const token = String(body.token ?? '').trim();
-        const merchantOid = String(req.query?.merchantOid ??
-            body.paymentConversationId ??
-            body.conversationId ??
-            '').trim();
-        if (signatureHeader) {
-            const rawPayload = typeof req.rawBody === 'string'
-                ? req.rawBody
-                : Buffer.isBuffer(req.rawBody)
-                    ? req.rawBody.toString('utf8')
-                    : JSON.stringify(body);
-            const sigValid = (0, payment_math_js_1.verifyIyzicoWebhookSignature)({
-                rawPayload,
-                signatureHeader,
-                secretKey: iyzicoSecretKey,
-            });
-            if (!sigValid) {
-                res.status(403).send('INVALID_IYZICO_SIGNATURE');
-                return;
-            }
-            try {
-                await settlePaymentSessionIdempotent({
-                    merchantOid,
-                    outcome: String(body.status ?? '').toUpperCase() === 'SUCCESS'
-                        ? 'paid'
-                        : 'failed',
-                    provider: 'iyzico',
-                    providerTxRef: String(body.paymentId ?? '') || null,
-                    verifiedAmountTry: null,
-                    failureReason: String(body.status ?? '').toUpperCase() === 'SUCCESS'
-                        ? null
-                        : 'iyzico ödemesi reddedildi.',
-                });
-                res.status(200).json({ status: 'ok' });
-            }
-            catch (err) {
-                console.error('iyzico webhook settlement error:', err);
-                res.status(500).json({ error: 'SETTLEMENT_ERROR' });
-            }
-            return;
-        }
-        if (!token || !merchantOid) {
-            res.status(400).send('MISSING_IYZICO_TOKEN');
-            return;
-        }
-        try {
-            const retrieved = await retrieveIyzicoCheckoutResult({
-                apiKey: iyzicoApiKey,
-                secretKey: iyzicoSecretKey,
-                token,
-                conversationId: merchantOid,
-            });
-            await settlePaymentSessionIdempotent({
-                merchantOid,
-                outcome: retrieved.ok ? 'paid' : 'failed',
-                provider: 'iyzico',
-                providerTxRef: retrieved.paymentId,
-                verifiedAmountTry: retrieved.paidPrice,
-                failureReason: retrieved.errorMessage,
-            });
-            res.status(200).json({ status: retrieved.ok ? 'paid' : 'failed' });
-        }
-        catch (err) {
-            console.error('iyzico callback retrieve error:', err);
-            res.status(500).json({ error: 'IYZICO_RETRIEVE_FAILED' });
         }
         return;
     }

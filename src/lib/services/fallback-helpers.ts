@@ -160,6 +160,32 @@ export async function isHqAdminActor(uid: string): Promise<boolean> {
   }
 }
 
+export async function isSuperAdminActor(uid: string): Promise<boolean> {
+  const currentUser = auth.currentUser;
+  if (
+    currentUser &&
+    currentUser.uid === uid &&
+    currentUser.email?.toLowerCase() === SUPER_ADMIN_EMAIL &&
+    currentUser.emailVerified
+  ) {
+    return true;
+  }
+
+  try {
+    if (currentUser && currentUser.uid === uid) {
+      const tokenRes = await currentUser.getIdTokenResult();
+      const claims = tokenRes.claims as Record<string, unknown>;
+      if (claims.isSuperAdmin === true || claims.role === 'super_admin') {
+        return true;
+      }
+    }
+  } catch {
+    // Fallback below
+  }
+
+  return false;
+}
+
 export async function hasOrgAdminRole(
   uid: string,
   orgId: string,

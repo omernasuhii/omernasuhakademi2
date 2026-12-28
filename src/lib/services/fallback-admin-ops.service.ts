@@ -18,10 +18,20 @@ import {
   generateRandomCode,
   getAuthBearerToken,
   isHqAdminActor,
+  isSuperAdminActor,
   requireCurrentUid,
   resolveUserByIdentifier,
   slugifyTurkish,
 } from './fallback-helpers';
+import {
+  GLOBAL_MODULE_CATALOG,
+  GLOBAL_MODULE_KEY_SET,
+  isEndUserExcludedRole,
+  normalizePermissionsToArray,
+  permissionsArrayToRecord,
+  STAFF_PERMISSION_KEY_SET,
+  STAFF_ROLE_CATALOG,
+} from '@/lib/utils/rbac-policy';
 import type {
   ConvertLeadToOrganizationInput,
   ConvertLeadToOrganizationResult,
@@ -44,6 +54,10 @@ import type {
   SubmitPublicLeadApplicationResult,
   UpdateCareerApplicationStatusInput,
   UpdateCareerApplicationStatusResult,
+  UpdateGlobalModuleFlagsInput,
+  UpdateGlobalModuleFlagsResult,
+  UpdateStaffRolePermissionsInput,
+  UpdateStaffRolePermissionsResult,
 } from './functions-client.service';
 
 async function requireHqAdmin(): Promise<string> {
@@ -72,9 +86,7 @@ export async function fallbackGetSystemGoLiveReadiness(): Promise<GoLiveReadines
   let secrets: GoLiveReadinessReport['secrets'] = {
     gemini: emptySecretStatus(1),
     paytr: emptySecretStatus(3),
-    iyzico: emptySecretStatus(2),
     twilioWhatsApp: emptySecretStatus(3),
-    metaWhatsApp: emptySecretStatus(2),
     firebaseNativeMail: {
       configured: true,
       mode: 'firebase_auth_and_trigger_email',
@@ -169,10 +181,10 @@ export async function fallbackGetSystemGoLiveReadiness(): Promise<GoLiveReadines
   if (!secrets.gemini.configured) {
     actionCodes.push('MISSING_GEMINI_SECRET');
   }
-  if (!secrets.paytr.configured && !secrets.iyzico.configured) {
+  if (!secrets.paytr.configured) {
     actionCodes.push('NO_PAYMENT_GATEWAY_CONFIGURED');
   }
-  if (!secrets.twilioWhatsApp.configured && !secrets.metaWhatsApp.configured) {
+  if (!secrets.twilioWhatsApp.configured) {
     actionCodes.push('NO_WHATSAPP_PROVIDER_CONFIGURED');
   }
   if (coreData.approvedCatalogCount === 0) {
@@ -704,3 +716,265 @@ export async function fallbackSubmitPublicCareerApplication(
     createdAtIso: now.toDate().toISOString(),
   };
 }
+
+function buildAuditTtlTimestamp(days = 365): Timestamp {
+  return Timestamp.fromMillis(Date.now() + days * 24 * 60 * 60 * 1000);
+}
+
+function sanitizePlainNote(value: unknown, maxLen: number): string | null {
+  if (typeof value !== 'string') return null;
+  const cleaned = value.replace(/[<>]/g, '').trim();
+  return cleaned ? cleaned.slice(0, maxLen) : null;
+}
+
+export async function fallbackUpdateStaffRolePermissions(
+  input: UpdateStaffRolePermissionsInput
+): Promise<UpdateStaffRolePermissionsResult> {
+  const actorUid = requireCurrentUid();
+  if (!(await isSuperAdminActor(actorUid))) {
+    throw new AppError(
+      'PERMISSION_DENIED',
+      'Personel rol yetkileri yalnızca Süper Yönetici tarafından güncellenebilir.',
+      'warning'
+    );
+  }
+
+  const roleId = typeof input.roleId === 'string' ? input.roleId.trim() : '';
+  if (!roleId) {
+    throw new AppError('INVALID_ARGUMENT', 'Geçerli bir rol kimliği gereklidir.', 'warning');
+  }
+  if (roleId === 'super_admin') {
+    throw new AppError(
+      'SUPER_ADMIN_IMMUTABLE',
+      'Süper Yönetici rolü kilitlidir ve yetkileri değiştirilemez.',
+      'warning'
+    );
+  }
+  if (isEndUserExcludedRole(roleId)) {
+    throw new AppError(
+      'END_USER_ROLE_NOT_IN_MATRIX',
+      'Son kullanıcı rolleri personel izin matrisinde yer almaz.',
+      'warning'
+    );
+  }
+
+  const roleMeta = STAFF_ROLE_CATALOG.find((item) => item.roleId === roleId);
+  if (!roleMeta) {
+    throw new AppError(
+      'INVALID_ARGUMENT',
+      `Desteklenmeyen personel alt rolü: ${roleId}`,
+      'warning'
+    );
+  }
+
+  const cleanPermissions: string[] = [];
+  const seen = new Set<string>();
+  for (const rawKey of input.permissions ?? []) {
+    const key = typeof rawKey === 'string' ? rawKey.trim() : '';
+    if (!key) continue;
+    if (!STAFF_PERMISSION_KEY_SET.has(key)) {
+      throw new AppError(
+        'UNKNOWN_PERMISSION_KEY',
+        `Bilinmeyen eylem anahtarı: ${key}`,
+        'warning'
+      );
+    }
+    if (!seen.has(key)) {
+      seen.add(key);
+      cleanPermissions.push(key);
+    }
+  }
+
+  const roleRef = doc(db, 'rbac_roles', roleId);
+  const existingSnap = await getDoc(roleRef);
+  const existingData = existingSnap.exists()
+    ? (existingSnap.data() as Record<string, unknown>)
+    : null;
+
+  const beforePermissions = existingData
+    ? normalizePermissionsToArray(
+        Array.isArray(existingData.actionPermissions)
+          ? existingData.actionPermissions
+          : existingData.permissions
+      )
+    : [];
+
+  const now = Timestamp.now();
+  const nextVersion =
+    typeof existingData?.version === 'number' && Number.isFinite(existingData.version)
+      ? Math.max(1, Math.round(existingData.version) + 1)
+      : 1;
+
+  const nextIsActive =
+    typeof input.isActive === 'boolean'
+      ? input.isActive
+      : existingData?.isActive !== false;
+
+  await setDoc(
+    roleRef,
+    {
+      id: roleId,
+      name:
+        sanitizePlainNote(input.label, 80) ||
+        (typeof existingData?.name === 'string' && existingData.name.trim()) ||
+        roleMeta.label,
+      description:
+        input.description !== undefined
+          ? sanitizePlainNote(input.description, 300)
+          : existingData?.description !== undefined
+            ? existingData.description
+            : roleMeta.description,
+      scope:
+        typeof existingData?.scope === 'string'
+          ? existingData.scope
+          : roleMeta.scope === 'hq'
+            ? 'global'
+            : 'organization',
+      hierarchyLevel:
+        typeof existingData?.hierarchyLevel === 'number'
+          ? existingData.hierarchyLevel
+          : roleMeta.hierarchyLevel,
+      isSystemRole: true,
+      isActive: nextIsActive,
+      allowedPanels: Array.isArray(existingData?.allowedPanels)
+        ? existingData.allowedPanels
+        : [...roleMeta.defaultPanels],
+      allowedRoutes: Array.isArray(existingData?.allowedRoutes)
+        ? existingData.allowedRoutes
+        : [...roleMeta.defaultRoutes],
+      permissions: permissionsArrayToRecord(cleanPermissions),
+      actionPermissions: cleanPermissions,
+      version: nextVersion,
+      updatedAt: now,
+      updatedBy: actorUid,
+    },
+    { merge: true }
+  );
+
+  const auditRef = doc(collection(db, 'audit_logs'));
+  await setDoc(auditRef, {
+    id: auditRef.id,
+    orgId: null,
+    performedBy: actorUid,
+    actionType: 'role_change',
+    eventCode: 'staff_role_permissions_updated',
+    targetCollection: 'rbac_roles',
+    targetDocId: roleId,
+    changesDiff: {
+      permissions: { before: beforePermissions, after: cleanPermissions },
+      version: { before: existingData?.version ?? 0, after: nextVersion },
+    },
+    createdAt: now,
+    expiresAt: buildAuditTtlTimestamp(365),
+  }).catch(() => undefined);
+
+  return {
+    roleId,
+    permissions: cleanPermissions,
+    version: nextVersion,
+    isActive: nextIsActive,
+  };
+}
+
+export async function fallbackUpdateGlobalModuleFlags(
+  input: UpdateGlobalModuleFlagsInput
+): Promise<UpdateGlobalModuleFlagsResult> {
+  const actorUid = requireCurrentUid();
+  if (!(await isSuperAdminActor(actorUid))) {
+    throw new AppError(
+      'PERMISSION_DENIED',
+      'Global modül anahtarları yalnızca Süper Yönetici tarafından değiştirilebilir.',
+      'warning'
+    );
+  }
+
+  const rawEntries = Object.entries(input.flags ?? {});
+  if (rawEntries.length === 0) {
+    throw new AppError(
+      'INVALID_ARGUMENT',
+      'En az bir modül durumu gönderilmelidir.',
+      'warning'
+    );
+  }
+
+  const sanitizedFlags: Record<
+    string,
+    { enabled: boolean; maintenanceMessage: string | null }
+  > = {};
+
+  for (const [moduleKey, entry] of rawEntries) {
+    if (!GLOBAL_MODULE_KEY_SET.has(moduleKey)) {
+      throw new AppError(
+        'UNKNOWN_MODULE_KEY',
+        `Bilinmeyen modül anahtarı: ${moduleKey}`,
+        'warning'
+      );
+    }
+    sanitizedFlags[moduleKey] = {
+      enabled: entry.enabled !== false,
+      maintenanceMessage: sanitizePlainNote(entry.maintenanceMessage, 240),
+    };
+  }
+
+  const settingRef = doc(db, 'system_settings', 'module_flags');
+  const existingSnap = await getDoc(settingRef).catch(() => null);
+  const existingData = existingSnap?.exists()
+    ? (existingSnap.data() as Record<string, unknown>)
+    : null;
+  const existingFlags =
+    (existingData?.flags && typeof existingData.flags === 'object'
+      ? (existingData.flags as Record<string, Record<string, unknown>>)
+      : {}) ?? {};
+
+  const mergedFlags: Record<
+    string,
+    { enabled: boolean; maintenanceMessage: string | null }
+  > = {};
+
+  for (const item of GLOBAL_MODULE_CATALOG) {
+    if (sanitizedFlags[item.moduleKey]) {
+      mergedFlags[item.moduleKey] = sanitizedFlags[item.moduleKey];
+    } else {
+      const prev = existingFlags[item.moduleKey];
+      mergedFlags[item.moduleKey] = {
+        enabled: prev?.enabled !== false,
+        maintenanceMessage: sanitizePlainNote(prev?.maintenanceMessage, 240),
+      };
+    }
+  }
+
+  const now = Timestamp.now();
+  await setDoc(
+    settingRef,
+    {
+      id: 'module_flags',
+      flags: mergedFlags,
+      config: { flags: mergedFlags },
+      updatedAt: now,
+      updatedBy: actorUid,
+    },
+    { merge: true }
+  );
+
+  const auditRef = doc(collection(db, 'audit_logs'));
+  await setDoc(auditRef, {
+    id: auditRef.id,
+    orgId: null,
+    performedBy: actorUid,
+    actionType: 'settings_update',
+    eventCode: 'global_module_flags_updated',
+    targetCollection: 'system_settings',
+    targetDocId: 'module_flags',
+    changesDiff: {
+      flags: { before: existingFlags, after: mergedFlags },
+    },
+    createdAt: now,
+    expiresAt: buildAuditTtlTimestamp(365),
+  }).catch(() => undefined);
+
+  return {
+    flags: mergedFlags,
+    updatedAtIso: now.toDate().toISOString(),
+  };
+}
+

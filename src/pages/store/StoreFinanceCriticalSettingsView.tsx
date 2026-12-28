@@ -37,6 +37,7 @@ import {
   formatOrderCurrency,
   isCriticalStock,
 } from '@/lib/utils/commerce-calc';
+import { formatPlanCodeLabel } from '@/lib/utils/display-labels';
 
 export const StorePayoutsView: React.FC = () => {
   const { orgId, organization } = useStoreContext();
@@ -174,11 +175,11 @@ export const StorePayoutsView: React.FC = () => {
             <Building2 className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
           </div>
           <div className="mt-2 text-sm font-semibold text-[var(--text-primary)]">
-            {(
+            {formatPlanCodeLabel(
               activeSub?.planCode ||
-              organization.license?.planId ||
-              'STORE_STANDARD'
-            ).toUpperCase()}
+                organization.license?.planId ||
+                'store_standard'
+            )}
           </div>
           <div className="mt-1 text-xs font-mono text-[var(--text-muted)] truncate">
             {organization.financialConfig?.payoutIban ||

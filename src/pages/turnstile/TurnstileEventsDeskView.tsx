@@ -156,7 +156,7 @@ export function TurnstileEventsDeskView() {
     return tickets.filter((row) => {
       const code = (row.registration.ticketCode ?? '').toLowerCase();
       const name = (
-        directory[row.registration.userId]?.fullName ?? row.registration.userId
+        directory[row.registration.userId]?.fullName ?? ''
       ).toLowerCase();
       return code.includes(q) || name.includes(q);
     });
@@ -230,10 +230,10 @@ export function TurnstileEventsDeskView() {
         return (
           <div>
             <div className="font-medium text-[var(--text-primary)]">
-              {meta?.fullName ?? row.registration.userId}
+              {meta?.fullName ?? 'Etkinlik Katılımcısı'}
             </div>
             <div className="text-xs text-[var(--text-muted)]">
-              {meta?.className || meta?.email || row.registration.userId}
+              {meta?.className || meta?.email || '—'}
             </div>
           </div>
         );

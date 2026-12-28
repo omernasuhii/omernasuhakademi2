@@ -32,6 +32,7 @@ import type {
 import type {
   FamilyLinkDoc,
   MembershipDoc,
+  OrganizationDoc,
   StudentProfile,
   StudentProviderLinkDoc,
   UserDeviceDoc,
@@ -39,6 +40,7 @@ import type {
 } from '@/lib/types/domains/identity';
 import type { NotificationDoc } from '@/lib/types/domains/system';
 import type { PaginatedResult } from '@/lib/types/primitives';
+import { enrichLinksWithRealProviderNames } from '@/lib/utils/provider-display-name';
 import { AppError } from './error.service';
 import { firestoreService, type WhereClause } from './firestore.service';
 import {
@@ -52,6 +54,8 @@ export interface StudentProfileBundle {
   user: UserDoc | null;
   profileCompletionPercent: number;
   activeMemberships: MembershipDoc[];
+  activeCourseOrg: OrganizationDoc | null;
+  activeCoachOrg: OrganizationDoc | null;
   activeCoachLink: StudentProviderLinkDoc | null;
   activeTutorLinks: StudentProviderLinkDoc[];
   activeTutorsCount: number;
@@ -278,9 +282,10 @@ class StudentAccountService {
       LINK_ACCESS_STATUSES.PENDING_APPROVAL,
     ]);
 
-    const activeLinks = linksPage.items.filter((l) =>
+    const rawActiveLinks = linksPage.items.filter((l) =>
       activeStatuses.has(l.accessStatus)
     );
+    const activeLinks = await enrichLinksWithRealProviderNames(rawActiveLinks);
 
     const activeCoachLink =
       activeLinks.find((l) => l.providerRole === PROVIDER_ROLES.COACH) ?? null;
@@ -296,10 +301,29 @@ class StudentAccountService {
       (fl) => fl.status !== FAMILY_LINK_STATUSES.REVOKED
     );
 
+    const courseOrgId = user?.activeCourseOrgId ?? null;
+    const coachOrgId = user?.activeCoachOrgId ?? null;
+
+    const [activeCourseOrg, activeCoachOrg] = await Promise.all([
+      courseOrgId
+        ? firestoreService.getById('organizations', courseOrgId).catch(() => null)
+        : Promise.resolve(null),
+      coachOrgId
+        ? coachOrgId === courseOrgId
+          ? Promise.resolve(null)
+          : firestoreService.getById('organizations', coachOrgId).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+
+    const resolvedCoachOrg =
+      coachOrgId && coachOrgId === courseOrgId ? activeCourseOrg : activeCoachOrg;
+
     return {
       user,
       profileCompletionPercent: calculateProfileCompletionPercent(user),
       activeMemberships: membershipsPage.items,
+      activeCourseOrg,
+      activeCoachOrg: resolvedCoachOrg,
       activeCoachLink,
       activeTutorLinks,
       activeTutorsCount: activeTutorLinks.length,

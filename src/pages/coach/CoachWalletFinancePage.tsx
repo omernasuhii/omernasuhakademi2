@@ -1,18 +1,22 @@
 // FILE: src/pages/coach/CoachWalletFinancePage.tsx
 import { useCallback, useEffect, useState } from 'react';
-import { Coins } from 'lucide-react';
+import { Coins, Layers, Receipt, Users, Wallet } from 'lucide-react';
 import { Button, DataStateBoundary, Tabs } from '@/components/ui';
 import type { PageComponentProps } from '@/lib/config/page-registry';
 import {
   coachFinanceService,
   type CoachSystemWalletBundle,
 } from '@/lib/services/coach-finance.service';
+import { dualWalletBillingService } from '@/lib/services/dual-wallet-billing.service';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { useI18nStore } from '@/lib/stores/i18n.store';
+import type { WalletTransactionDoc } from '@/lib/types/domains/commerce';
+import { CoachPackagesBuilderTab } from './wallet/CoachPackagesBuilderTab';
+import { CoachStudentWalletsTab } from './wallet/CoachStudentWalletsTab';
 import { PersonalLedgerTab } from './wallet/PersonalLedgerTab';
 import { SystemWalletTab } from './wallet/SystemWalletTab';
 
-type WalletTabKey = 'system' | 'personal_ledger';
+type WalletTabKey = 'system' | 'packages' | 'student_wallets' | 'personal_ledger';
 
 export default function CoachWalletFinancePage({
   page,
@@ -26,6 +30,7 @@ export default function CoachWalletFinancePage({
   const [walletBundle, setWalletBundle] = useState<CoachSystemWalletBundle | null>(
     null
   );
+  const [dualLedgerTx, setDualLedgerTx] = useState<WalletTransactionDoc[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
 
@@ -33,8 +38,14 @@ export default function CoachWalletFinancePage({
     setLoading(true);
     setError(null);
     try {
-      const data = await coachFinanceService.getCoachSystemWalletSummary(activeUid);
+      const [data, dualTx] = await Promise.all([
+        coachFinanceService.getCoachSystemWalletSummary(activeUid),
+        dualWalletBillingService
+          .listCoachDualWalletTransactions(activeUid, 60)
+          .catch(() => []),
+      ]);
       setWalletBundle(data);
+      setDualLedgerTx(dualTx);
     } catch (err) {
       setError(err);
     } finally {
@@ -72,12 +83,30 @@ export default function CoachWalletFinancePage({
         activeKey={activeTab}
         onChange={(k) => setActiveTab(k as WalletTabKey)}
         items={[
-          { key: 'system', label: t('coachWallet.tabSystemWallet') },
-          { key: 'personal_ledger', label: t('coachWallet.tabPersonalLedger') },
+          {
+            key: 'system',
+            label: t('dualWallet.coachTabSystemAndNet'),
+            icon: <Wallet className="h-4 w-4" />,
+          },
+          {
+            key: 'packages',
+            label: t('dualWallet.coachTabPackages'),
+            icon: <Layers className="h-4 w-4" />,
+          },
+          {
+            key: 'student_wallets',
+            label: t('dualWallet.coachTabStudentWallets'),
+            icon: <Users className="h-4 w-4" />,
+          },
+          {
+            key: 'personal_ledger',
+            label: t('coachWallet.tabPersonalLedger'),
+            icon: <Receipt className="h-4 w-4" />,
+          },
         ]}
       />
 
-      {activeTab === 'system' ? (
+      {activeTab === 'system' && (
         <DataStateBoundary
           loading={loading}
           error={error}
@@ -88,13 +117,26 @@ export default function CoachWalletFinancePage({
             <SystemWalletTab
               coachUid={activeUid}
               bundle={walletBundle}
+              dualTransactions={dualLedgerTx}
               onRefresh={loadWallet}
             />
           )}
         </DataStateBoundary>
-      ) : (
+      )}
+
+      {activeTab === 'packages' && <CoachPackagesBuilderTab coachUid={activeUid} />}
+
+      {activeTab === 'student_wallets' && (
+        <CoachStudentWalletsTab
+          coachUid={activeUid}
+          onWalletUpdated={loadWallet}
+        />
+      )}
+
+      {activeTab === 'personal_ledger' && (
         <PersonalLedgerTab providerId={activeUid} />
       )}
     </div>
   );
 }
+

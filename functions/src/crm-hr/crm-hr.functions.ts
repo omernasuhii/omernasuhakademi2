@@ -4,6 +4,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { getStorage } from 'firebase-admin/storage';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { adminApp, db, Timestamp } from '../infra/firebase-admin.js';
+import { assertStaffPermission } from '../auth/staff-permissions.js';
 import {
   addDaysToTimestamp,
   assertValidSegment,
@@ -13,7 +14,6 @@ import {
   assertPublicSubmissionSafe,
   extractClientIp,
   normalizeTurkishPhone,
-  requireHqOrSuperAdmin,
   splitFullName,
   validateOptionalHttpsUrl,
   validateStrictEmail,
@@ -620,7 +620,15 @@ export interface ConvertLeadToOrganizationResult {
 export const convertLeadToOrganization = onCall(
   FUNCTION_OPTIONS,
   async (request): Promise<ConvertLeadToOrganizationResult> => {
-    const actorUid = requireHqOrSuperAdmin(request.auth);
+    if (!request.auth) {
+      throw new HttpsError('unauthenticated', 'Oturum doğrulaması gereklidir.');
+    }
+    const { actorUid } = await assertStaffPermission(
+      db,
+      request.auth.uid,
+      request.auth.token as Record<string, unknown>,
+      'crm.convert_to_org'
+    );
     const raw = (request.data ?? {}) as Partial<ConvertLeadToOrganizationInput>;
     const leadId = assertValidSegment(raw.leadId, 'leadId', true);
     const ownerEmail = validateStrictEmail(raw.ownerEmail, 'Kurum Sahibi E-postası');
@@ -958,7 +966,15 @@ export interface UpdateCareerApplicationStatusResult {
 export const updateCareerApplicationStatus = onCall(
   FUNCTION_OPTIONS,
   async (request): Promise<UpdateCareerApplicationStatusResult> => {
-    const actorUid = requireHqOrSuperAdmin(request.auth);
+    if (!request.auth) {
+      throw new HttpsError('unauthenticated', 'Oturum doğrulaması gereklidir.');
+    }
+    const { actorUid } = await assertStaffPermission(
+      db,
+      request.auth.uid,
+      request.auth.token as Record<string, unknown>,
+      'hr.manage_applications'
+    );
     const raw = (request.data ?? {}) as Partial<UpdateCareerApplicationStatusInput>;
 
     const applicationId = assertValidSegment(raw.applicationId, 'applicationId', true);

@@ -298,7 +298,11 @@ export const CoachPeriodicReportsPage: React.FC<PageComponentProps> = () => {
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         coachId={coachId}
-        students={students}
+        students={students.filter(
+          (item) =>
+            item.link.accessStatus === 'active' ||
+            item.link.accessStatus === 'grace_period'
+        )}
         onCreated={loadData}
       />
 

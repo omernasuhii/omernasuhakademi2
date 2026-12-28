@@ -1,6 +1,9 @@
 // FILE: src/pages/admin/users/UserDetailRelationsTabs.tsx
+import { useMemo } from 'react';
 import { Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { Badge, Button, EmptyState } from '@/components/ui';
+import { useUserNamesMap } from '@/lib/hooks/useUserNamesMap';
+import { resolveUserLabel } from '@/lib/services/user-directory.service';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import type {
   FamilyLinkDoc,
@@ -130,6 +133,14 @@ export function UserLinksSection({
   onAddLink,
 }: UserLinksSectionProps) {
   const { t } = useI18nStore();
+  const linkUids = useMemo(
+    () => [
+      ...studentLinks.map((l) => l.providerId),
+      ...providerLinks.map((l) => l.studentId),
+    ],
+    [studentLinks, providerLinks]
+  );
+  const userNamesMap = useUserNamesMap(linkUids);
   const combined = [
     ...studentLinks.map((l) => ({ dir: 'student' as const, link: l })),
     ...providerLinks.map((l) => ({ dir: 'provider' as const, link: l })),
@@ -166,8 +177,8 @@ export function UserLinksSection({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[length:var(--text-sm)] font-medium text-[var(--text-primary)] truncate">
                   {dir === 'student'
-                    ? `${t('adminUsers.asStudentLabel')}: ${link.providerSnapshot?.fullName ?? link.providerId}`
-                    : `${t('adminUsers.asProviderLabel')}: ${link.studentSnapshot?.fullName ?? link.studentId}`}
+                    ? `${t('adminUsers.asStudentLabel')}: ${link.providerSnapshot?.fullName || resolveUserLabel(link.providerId, userNamesMap, 'Eğitimci')}`
+                    : `${t('adminUsers.asProviderLabel')}: ${link.studentSnapshot?.fullName || resolveUserLabel(link.studentId, userNamesMap, 'Öğrenci')}`}
                 </span>
                 <Badge tone={getLinkAccessStatusTone(link.accessStatus)} size="sm">
                   {link.accessStatus}
@@ -205,6 +216,11 @@ export function UserFamilySection({
   onDeleteFamilyLink,
 }: UserFamilySectionProps) {
   const { t } = useI18nStore();
+  const familyUids = useMemo(
+    () => familyLinks.flatMap((fl) => [fl.parentUserId, fl.studentUserId]),
+    [familyLinks]
+  );
+  const userNamesMap = useUserNamesMap(familyUids);
 
   return (
     <div className="space-y-3">
@@ -237,10 +253,13 @@ export function UserFamilySection({
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 space-y-1">
                   <div className="text-[length:var(--text-sm)] font-medium text-[var(--text-primary)] truncate">
-                    {fl.studentSnapshot?.fullName ?? fl.studentUserId}
+                    {fl.studentSnapshot?.fullName ||
+                      resolveUserLabel(fl.studentUserId, userNamesMap, 'Öğrenci')}
                   </div>
-                  <div className="text-[length:var(--text-xs)] font-mono text-[var(--text-muted)]">
-                    {fl.parentUserId} → {fl.studentUserId}
+                  <div className="text-[length:var(--text-xs)] text-[var(--text-muted)]">
+                    {resolveUserLabel(fl.parentUserId, userNamesMap, 'Veli')} →{' '}
+                    {fl.studentSnapshot?.fullName ||
+                      resolveUserLabel(fl.studentUserId, userNamesMap, 'Öğrenci')}
                   </div>
                 </div>
                 <Button
