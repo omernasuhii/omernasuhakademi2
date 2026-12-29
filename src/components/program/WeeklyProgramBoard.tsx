@@ -6,7 +6,7 @@ import { useI18nStore } from '@/lib/stores/i18n.store';
 import { slugifyTurkishKey } from '@/lib/utils/catalog-key-utils';
 import type { ExtendedProgramBlockStatus } from '@/lib/utils/program-calculations';
 import {
-  PROGRAM_DAYS_OF_WEEK, type IstanbulWeekDescriptor, type ProgramDayOfWeek,
+  getDayOfWeekFromIsoDate, PROGRAM_DAYS_OF_WEEK, type IstanbulWeekDescriptor, type ProgramDayOfWeek,
 } from '@/lib/utils/weekly-program-calendar';
 import {
   sortDayProgramBlocks, type WeeklyProgramBlock,
@@ -116,11 +116,14 @@ export const WeeklyProgramBoard: React.FC<WeeklyProgramBoardProps> = ({
 
   const mobileTabs = useMemo<ResponsiveTabItem<string>[]>(
     () =>
-      weekDescriptor.days.map((d) => ({
-        id: String(d.dayOfWeek),
-        label: `${t(`weeklyProgram.daysShort.${d.dayOfWeek}`)} ${getDayNumberLabel(d.dateIso)}`,
-        badge: blocksByDay.get(d.dayOfWeek)?.length ?? 0,
-      })),
+      weekDescriptor.days.map((d) => {
+        const realDow = getDayOfWeekFromIsoDate(d.dateIso);
+        return {
+          id: String(d.dayOfWeek),
+          label: `${t(`weeklyProgram.daysShort.${realDow}`)} ${getDayNumberLabel(d.dateIso)}`,
+          badge: blocksByDay.get(d.dayOfWeek)?.length ?? 0,
+        };
+      }),
     [weekDescriptor.days, blocksByDay, t]
   );
 
@@ -152,7 +155,8 @@ export const WeeklyProgramBoard: React.FC<WeeklyProgramBoardProps> = ({
     const dayBlocks = blocksByDay.get(dayOfWeek) ?? [];
     const daySummary = daySummaryMap.get(dayOfWeek);
     const isToday = dateIso === todayIstanbulIso;
-    const dayName = t(`weeklyProgram.days.${dayOfWeek}`);
+    const realDow = getDayOfWeekFromIsoDate(dateIso);
+    const dayName = t(`weeklyProgram.days.${realDow}`);
 
     return (
       <section

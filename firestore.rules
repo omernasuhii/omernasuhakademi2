@@ -2315,7 +2315,7 @@ service cloud.firestore {
 
     // daily_programs ({studentId}_{YYYY-MM-DD})
     match /daily_programs/{programId} {
-  function isValidDailyProgramDoc(data) {
+      function isValidDailyProgramDoc(data) {
         return data.keys().hasOnly([
           'id',
           'studentId',
@@ -2331,6 +2331,7 @@ service cloud.firestore {
           'publishedAt',
           'updatedAt'
         ]) &&
+        (!('id' in data) || data.id == programId) &&
         (strRange(data.studentId, 1, 160)) &&
         data.programDate is string &&
         data.programDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
@@ -2339,7 +2340,8 @@ service cloud.firestore {
         data.participantOrgIds is list &&
         data.participantOrgIds.size() <= 20 &&
         data.providerNotes is map &&
-        (data.studentNote == null || (data.studentNote is string && data.studentNote.size() <= 2000)) &&
+        data.providerNotes.size() <= 20 &&
+        (!('studentNote' in data) || data.studentNote == null || (data.studentNote is string && data.studentNote.size() <= 2000)) &&
         data.tasks is list &&
         data.tasks.size() <= 100 &&
         data.draftTasks is list &&
@@ -2359,7 +2361,8 @@ service cloud.firestore {
             (request.auth != null && request.auth.uid == programId.split('_')[0]) ||
             isVerifiedParentOf(programId.split('_')[0]) ||
             isActiveCoachOf(programId.split('_')[0]) ||
-            isActivePrivateTutorOf(programId.split('_')[0])
+            isActivePrivateTutorOf(programId.split('_')[0]) ||
+            isStudentAcademicOrgStaff(programId.split('_')[0])
           )
         ) ||
         (
@@ -2847,7 +2850,7 @@ service cloud.firestore {
 
     // study_sessions — Faz 2.6 Pomodoro, Kronometre ve Sınav Metronomu oturumları
     match /study_sessions/{sessionId} {
-  function isValidStudySessionDoc(data) {
+      function isValidStudySessionDoc(data) {
         return data.keys().hasOnly([
           'id',
           'orgId',
@@ -2868,7 +2871,7 @@ service cloud.firestore {
         (data.topicId == null || (strRange(data.topicId, 1, 160))) &&
         data.toolType in ['pomodoro', 'stopwatch', 'exam_metronome'] &&
         data.sessionDate is string &&
-        data.sessionDate.size() == 10 &&
+        data.sessionDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
         data.durationSeconds is number &&
         data.durationSeconds >= 60 &&
         data.durationSeconds <= 86400 &&
@@ -2880,9 +2883,23 @@ service cloud.firestore {
 
       allow get: if (
         isHqAdmin() ||
-        (request.auth != null && request.auth.uid == resource.data.studentId) ||
-        isVerifiedParentOf(resource.data.studentId) ||
-        isActiveCoachOf(resource.data.studentId)
+        (
+          resource == null &&
+          sessionId.split('_').size() == 3 &&
+          sessionId.split('_')[0] == 'sw' &&
+          (
+            (request.auth != null && request.auth.uid == sessionId.split('_')[1]) ||
+            isVerifiedParentOf(sessionId.split('_')[1]) ||
+            isActiveCoachOf(sessionId.split('_')[1])
+          )
+        ) ||
+        (
+          resource != null && (
+            (request.auth != null && request.auth.uid == resource.data.studentId) ||
+            isVerifiedParentOf(resource.data.studentId) ||
+            isActiveCoachOf(resource.data.studentId)
+          )
+        )
       );
       allow list: if isHqAdmin() || (
         (request.auth != null) && (
@@ -4092,69 +4109,6 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // =========================================================================
-    // HAFTALIK PROGRAM VE ŞABLONLAR (BLOK 3 — ZERO-TRUST CLOUD FUNCTIONS ONLY)
-    // =========================================================================
-    match /weekly_programs/{programId} {
-      // Yayınlanmış (veya eski şemada publishState alanı bulunmayan) programlar yetkili öğrenci/koç/veli/özel-ders/kuruma açıktır.
-      // publishState == 'draft' olan taslak programlar YALNIZCA yetkili koça (authorizedCoachUids) veya super_admin'e açıktır!
-      allow read: if request.auth != null
-        && (
-          isSuperAdmin()
-          || (resource.data.authorizedCoachUids is list && request.auth.uid in resource.data.authorizedCoachUids)
-          || (
-            resource.data.get('publishState', 'published') != 'draft'
-            && (
-              resource.data.studentUid == request.auth.uid
-              || (resource.data.authorizedViewerUids is list && request.auth.uid in resource.data.authorizedViewerUids)
-              || (
-                resource.data.orgIds is list
-                && request.auth.token.get('orgId', null) != null
-                && request.auth.token.get('orgId', '') in resource.data.orgIds
-                && (
-                  request.auth.token.get('roleId', '') in ['institution_admin', 'exam_coordinator']
-                  || request.auth.token.get('role', '') in ['institution_admin', 'exam_coordinator']
-                )
-              )
-            )
-          )
-        );
-      allow create, update, delete: if false;
-
-      match /coach_drafts/{draftId} {
-        // Koçun yayına almadığı taslak revizyonları öğrenci ve veliye %100 kapalıdır.
-        allow read: if request.auth != null
-          && (
-            isSuperAdmin()
-            || (resource.data.authorizedCoachUids is list && request.auth.uid in resource.data.authorizedCoachUids)
-          );
-        allow create, update, delete: if false;
-      }
-
-      match /stopwatch_sessions/{sessionId} {
-        allow read: if request.auth != null
-          && (
-            isSuperAdmin()
-            || resource.data.studentUid == request.auth.uid
-            || (resource.data.authorizedCoachUids is list && request.auth.uid in resource.data.authorizedCoachUids)
-          );
-        allow create, update, delete: if false;
-      }
-    }
-
-    match /weekly_program_templates/{templateId} {
-      allow get, list: if request.auth != null && resource.data.isDeleted != true && (
-        isSuperAdmin() ||
-        resource.data.scope == 'system' ||
-        resource.data.ownerUid == request.auth.uid ||
-        (resource.data.scope == 'institution' &&
-          resource.data.orgId is string &&
-          request.auth.token.get('orgId', null) != null &&
-          resource.data.orgId == request.auth.token.get('orgId', ''))
-      );
-      allow create, update, delete: if false;
-    }
-
     // program_templates (Haftalık program şablonları: sahip / kurum üyesi (isSharedInOrg) / sistem paylaşımlı (orgId == null && isSharedInOrg) okur;
     // yalnızca sahip oluşturur/günceller; fiziksel delete yasak, silme isDeleted soft-delete ile yapılır)
     match /program_templates/{templateId} {
@@ -4184,6 +4138,8 @@ service cloud.firestore {
           data.createdAt is timestamp &&
           data.updatedAt is timestamp &&
           data.isDeleted is bool &&
+          (!('deletedAt' in data) || data.deletedAt == null || data.deletedAt is timestamp) &&
+          (!('deletedBy' in data) || data.deletedBy == null || strRange(data.deletedBy, 1, 128)) &&
           (
             data.get('orgId', null) == null
               ? (data.isSharedInOrg == false || isHqAdmin())
@@ -4191,13 +4147,13 @@ service cloud.firestore {
           );
       }
 
-      allow get, list: if request.auth != null && resource.data.get('isDeleted', false) != true && (
-        resource.data.ownerUserId == request.auth.uid ||
+      allow get, list: if request.auth != null && (
         isHqAdmin() ||
-        (resource.data.get('isSharedInOrg', false) == true && resource.data.get('orgId', null) == null) ||
+        resource.data.ownerUserId == request.auth.uid ||
+        (resource.data.isSharedInOrg == true && resource.data.orgId == null) ||
         (
-          resource.data.get('isSharedInOrg', false) == true &&
-          resource.data.get('orgId', null) is string &&
+          resource.data.isSharedInOrg == true &&
+          resource.data.orgId is string &&
           hasActiveMembership(resource.data.orgId)
         )
       );

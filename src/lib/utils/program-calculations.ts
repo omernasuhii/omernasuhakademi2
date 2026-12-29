@@ -1,6 +1,6 @@
 // FILE: src/lib/utils/program-calculations.ts
 import { toFiniteNumber } from './firestore-safe';
-import { resolveIstanbulWeekDescriptor, type ProgramDayOfWeek } from './weekly-program-calendar';
+import { resolveRollingWindowDescriptor, type ProgramDayOfWeek } from './weekly-program-calendar';
 import type { ProgramBlockStatus, ProgramBlockType, WeeklyProgramBlock } from './weekly-program-engine';
 
 export type TaskMeasurementMode = 'numeric' | 'boolean';
@@ -216,7 +216,7 @@ export function computeWeightedWeeklyProgramMetrics(params: {
   customTaskTypes?: readonly DynamicProgramTaskTypeConfig[];
   streakThresholdPercent?: number;
 }): WeightedWeeklyProgramMetrics {
-  const week = resolveIstanbulWeekDescriptor(params.weekStartIso);
+  const week = resolveRollingWindowDescriptor(params.weekStartIso);
   const blocksByDay = new Map<ProgramDayOfWeek, ExtendedWeeklyProgramBlock[]>();
   for (const d of week.days) blocksByDay.set(d.dayOfWeek, []);
   for (const block of params.blocks) blocksByDay.get(block.dayOfWeek)?.push(block);

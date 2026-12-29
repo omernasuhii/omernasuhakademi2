@@ -2,7 +2,7 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { Forward, Info, Loader2, Lock, X } from 'lucide-react';
 import { useI18nStore } from '@/lib/stores/i18n.store';
-import { shiftIstanbulWeek, type IstanbulWeekDescriptor } from '@/lib/utils/weekly-program-calendar';
+import { shiftRollingWindow, type IstanbulWeekDescriptor } from '@/lib/utils/weekly-program-calendar';
 import {
   sortDayProgramBlocks, type ProgramBlockStatus, type WeeklyProgramBlock, type WeeklyProgramPermissionSet,
 } from '@/lib/utils/weekly-program-engine';
@@ -31,7 +31,7 @@ export const ProgramCarryOverModal: React.FC<ProgramCarryOverModalProps> = ({
 }) => {
   const { t } = useI18nStore();
   const headingId = useId();
-  const targetWeek = useMemo(() => shiftIstanbulWeek(sourceWeekDescriptor.weekStartIso, 1), [sourceWeekDescriptor.weekStartIso]);
+  const targetWeek = useMemo(() => shiftRollingWindow(sourceWeekDescriptor.weekStartIso, 7), [sourceWeekDescriptor.weekStartIso]);
 
   const eligibleItems = useMemo(
     () =>

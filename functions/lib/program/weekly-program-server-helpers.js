@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.computeServerProgramContentHash = exports.sortServerProgramBlocks = exports.nullableClampInt = exports.clampInt = exports.formatMinutesToClockTime = exports.parseClockTimeToMinutes = exports.buildServerWeeklyProgramDocId = exports.shiftServerIstanbulWeek = exports.getServerDayOfWeekFromIsoDate = exports.addDaysIsoServer = exports.isPlainRecord = exports.ALLOWED_BLOCK_ORIGINS = exports.ALLOWED_BLOCK_STATUSES = exports.ALLOWED_BLOCK_TYPES = exports.MAX_TEMPLATE_BLOCKS = exports.MAX_BLOCKS_PER_WEEK = exports.AUDIT_LOGS_COLLECTION = exports.MEMBERSHIPS_COLLECTION = exports.FAMILY_LINKS_COLLECTION = exports.STUDENT_PROVIDER_LINKS_COLLECTION = exports.USERS_COLLECTION = exports.WEEKLY_PROGRAM_TEMPLATES_COLLECTION = exports.WEEKLY_PROGRAMS_COLLECTION = void 0;
+exports.computeServerProgramContentHash = exports.sortServerProgramBlocks = exports.nullableClampInt = exports.clampInt = exports.formatMinutesToClockTime = exports.parseClockTimeToMinutes = exports.buildServerWeeklyProgramDocId = exports.shiftServerIstanbulWeek = exports.getServerDayOfWeekFromIsoDate = exports.addDaysIsoServer = exports.isPlainRecord = exports.ALLOWED_BLOCK_ORIGINS = exports.ALLOWED_BLOCK_STATUSES = exports.ALLOWED_BLOCK_TYPES = exports.MAX_TEMPLATE_BLOCKS = exports.MAX_BLOCKS_PER_WEEK = exports.AUDIT_LOGS_COLLECTION = exports.MEMBERSHIPS_COLLECTION = exports.FAMILY_LINKS_COLLECTION = exports.STUDENT_PROVIDER_LINKS_COLLECTION = exports.USERS_COLLECTION = void 0;
 exports.stripUndefinedDeepServer = stripUndefinedDeepServer;
 exports.slugifyTrServer = slugifyTrServer;
 exports.buildDeterministicServerId = buildDeterministicServerId;
@@ -9,6 +9,7 @@ exports.isValidServerIsoDate = isValidServerIsoDate;
 exports.getServerIstanbulTodayIso = getServerIstanbulTodayIso;
 exports.isExamResultLockedBlock = isExamResultLockedBlock;
 exports.resolveServerIstanbulWeek = resolveServerIstanbulWeek;
+exports.resolveServerRollingWindow = resolveServerRollingWindow;
 exports.sanitizeServerProgramBlock = sanitizeServerProgramBlock;
 exports.computeServerSingleDayWeightedMetrics = computeServerSingleDayWeightedMetrics;
 exports.computeServerWeeklySummary = computeServerWeeklySummary;
@@ -19,8 +20,6 @@ exports.enforceBlockMutationGuard = enforceBlockMutationGuard;
 const node_crypto_1 = require("node:crypto");
 const https_1 = require("firebase-functions/v2/https");
 const staff_permissions_js_1 = require("../auth/staff-permissions.js");
-exports.WEEKLY_PROGRAMS_COLLECTION = 'weekly_programs';
-exports.WEEKLY_PROGRAM_TEMPLATES_COLLECTION = 'weekly_program_templates';
 exports.USERS_COLLECTION = 'users';
 exports.STUDENT_PROVIDER_LINKS_COLLECTION = 'student_provider_links';
 exports.FAMILY_LINKS_COLLECTION = 'family_links';
@@ -122,6 +121,13 @@ function resolveServerIstanbulWeek(inputDateIso) {
     const w1Mon = addDaysIso(`${isoYear}-01-04`, -(dowFromIso(`${isoYear}-01-04`) - 1));
     const isoWeek = Math.floor(Math.round((isoToNoonMs(weekStartIso) - isoToNoonMs(w1Mon)) / MS_PER_DAY) / 7) + 1;
     return { weekStartIso, weekEndIso: addDaysIso(weekStartIso, 6), isoWeekKey: `${isoYear}-W${pad2(isoWeek)}`, days: DAYS_ORDER.map((dayOfWeek) => ({ dayOfWeek, dateIso: addDaysIso(weekStartIso, dayOfWeek - 1) })) };
+}
+/** Kayan 7 günlük pencere: başlangıç herhangi bir gün olabilir (Pazartesi kilidi yok). Slot 1..7 = başlangıç + (slot-1). */
+function resolveServerRollingWindow(startDateIso) {
+    if (typeof startDateIso !== 'string' || !isValidServerIsoDate(startDateIso.trim()))
+        throw new https_1.HttpsError('invalid-argument', 'INVALID_WEEK_DATE');
+    const weekStartIso = startDateIso.trim();
+    return { weekStartIso, weekEndIso: addDaysIso(weekStartIso, 6), isoWeekKey: resolveServerIstanbulWeek(weekStartIso).isoWeekKey, days: DAYS_ORDER.map((dayOfWeek) => ({ dayOfWeek, dateIso: addDaysIso(weekStartIso, dayOfWeek - 1) })) };
 }
 const shiftServerIstanbulWeek = (weekStartIso, deltaWeeks) => resolveServerIstanbulWeek(addDaysIso(resolveServerIstanbulWeek(weekStartIso).weekStartIso, Math.trunc(deltaWeeks) * 7));
 exports.shiftServerIstanbulWeek = shiftServerIstanbulWeek;
@@ -278,7 +284,7 @@ function computeServerSingleDayWeightedMetrics(params) {
     return { activeTaskCount, completedTaskCount, awaitingResultCount, totalWeight, earnedWeight, weightedCompletionPercent, hasActiveTasks, meetsStreakThreshold: hasActiveTasks && weightedCompletionPercent >= threshold };
 }
 function computeServerWeeklySummary(weekStartIso, blocks) {
-    const week = resolveServerIstanbulWeek(weekStartIso);
+    const week = resolveServerRollingWindow(weekStartIso);
     const todayIso = getServerIstanbulTodayIso();
     const slotsByDay = new Map();
     for (const b of blocks) {

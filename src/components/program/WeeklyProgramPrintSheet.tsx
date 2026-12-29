@@ -4,6 +4,7 @@ import type { StudentStreakSnapshot } from '@/lib/services/weekly-program.servic
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import { formatIstanbulDateIso } from '@/lib/utils/firestore-safe';
 import {
+  getDayOfWeekFromIsoDate,
   PROGRAM_DAYS_OF_WEEK,
   type IstanbulWeekDescriptor,
   type ProgramDayOfWeek,
@@ -133,10 +134,11 @@ export const WeeklyProgramPrintSheet: React.FC<WeeklyProgramPrintSheetProps> = (
           {PROGRAM_DAYS_OF_WEEK.map((day) => {
             const dayInfo = weekDescriptor.days.find((d) => d.dayOfWeek === day);
             const dayBlocks = groupedByDay.get(day) ?? [];
+            const realDow = dayInfo?.dateIso ? getDayOfWeekFromIsoDate(dayInfo.dateIso) : day;
             return (
               <div key={`print-day-${day}`} className="focuson-print-day">
                 <div className="mb-1.5 border-b border-slate-200 pb-1">
-                  <div className="font-bold text-slate-900">{t(`weeklyProgram.days.${day}`)}</div>
+                  <div className="font-bold text-slate-900">{t(`weeklyProgram.days.${realDow}`)}</div>
                   <div className="text-[9.5px] text-slate-500">{dayInfo?.dateIso ?? ''}</div>
                 </div>
 

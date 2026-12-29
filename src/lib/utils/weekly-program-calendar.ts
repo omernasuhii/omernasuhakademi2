@@ -76,6 +76,47 @@ function computeIsoWeekKey(weekStartIso: string): string {
 }
 
 /**
+ * Verilen tarih/zaman damgasını Pazartesiye sabitlemeden (kayan 7 günlük pencere)
+ * `Europe/Istanbul` saat diliminde başlangıç günü olarak çözümler.
+ * `days[i].dayOfWeek` pencere içi slot numarası (`1..7`), gerçek haftanın günü
+ * `getDayOfWeekFromIsoDate(d.dateIso)` ile elde edilir.
+ */
+export function resolveRollingWindowDescriptor(
+  input?: Date | number | string | null
+): IstanbulWeekDescriptor {
+  const weekStartIso =
+    typeof input === 'string' && isValidIsoDateString(input.trim())
+      ? input.trim()
+      : formatIstanbulDateIso(input ?? Date.now());
+
+  const weekEndIso = addDaysToIsoDate(weekStartIso, 6);
+  const isoWeekKey = computeIsoWeekKey(weekStartIso);
+  const days = PROGRAM_DAYS_OF_WEEK.map((slot) => ({
+    dayOfWeek: slot,
+    dateIso: addDaysToIsoDate(weekStartIso, slot - 1),
+  }));
+
+  return { weekStartIso, weekEndIso, isoWeekKey, days };
+}
+
+/** Kayan 7 günlük pencere başlangıcını `deltaDays` gün ileri veya geri kaydırır. */
+export function shiftRollingWindow(
+  windowStartIso: string,
+  deltaDays: number
+): IstanbulWeekDescriptor {
+  const normalizedStart = resolveRollingWindowDescriptor(windowStartIso).weekStartIso;
+  const safeDelta = Number.isFinite(deltaDays) ? Math.trunc(deltaDays) : 0;
+  return resolveRollingWindowDescriptor(addDaysToIsoDate(normalizedStart, safeDelta));
+}
+
+/** `daily_programs` koleksiyonu için deterministik doküman kimliği (`{studentId}_{YYYY-MM-DD}`) üretir. */
+export function buildDailyProgramDocId(studentUid: string, dateIso: string): string {
+  const cleanUid = studentUid.trim();
+  const normalizedDate = resolveRollingWindowDescriptor(dateIso).weekStartIso;
+  return `${cleanUid}_${normalizedDate}`;
+}
+
+/**
  * Verilen tarih/zaman damgasını `Europe/Istanbul` saat dilimine göre Pazartesi başlangıçlı
  * 7 günlük hafta tanımına ve ISO-8601 hafta anahtarına (`YYYY-Www`) çözümler.
  */
@@ -109,11 +150,9 @@ export function shiftIstanbulWeek(
   return resolveIstanbulWeekDescriptor(addDaysToIsoDate(normalizedStart, safeDelta * 7));
 }
 
-/** Öğrenci UID ve haftanın Pazartesi tarihinden deterministik Firestore doküman kimliği üretir. */
+/** Öğrenci UID ve kayan pencere başlangıç tarihinden deterministik pencere kimliği üretir. */
 export function buildWeeklyProgramDocId(studentUid: string, weekStartIso: string): string {
-  const cleanUid = studentUid.trim();
-  const normalizedStart = resolveIstanbulWeekDescriptor(weekStartIso).weekStartIso;
-  return `wp_${cleanUid}_${normalizedStart}`;
+  return buildDailyProgramDocId(studentUid, weekStartIso);
 }
 
 /** `'00:00'`..`'23:59'` biçimindeki saat dizesini gün içi dakikaya (`0..1439`) çevirir. */

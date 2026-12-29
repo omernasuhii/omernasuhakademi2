@@ -1,5 +1,5 @@
 // FILE: functions/src/program/nightly-streak.cron.ts
-import type { DocumentData, DocumentReference, DocumentSnapshot, QueryDocumentSnapshot } from 'firebase-admin/firestore';
+import type { DocumentData, QueryDocumentSnapshot } from 'firebase-admin/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { db, FieldValue } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
@@ -8,19 +8,18 @@ import {
   type ExamAwaitingCandidate, type NightlyStreakEvaluationResult, type OverdueExamPenaltyCandidate,
 } from './nightly-streak-rules.js';
 import {
-  AUDIT_LOGS_COLLECTION, buildServerWeeklyProgramDocId, cleanTextField,
-  computeServerProgramContentHash, computeServerSingleDayWeightedMetrics, computeServerWeeklySummary,
-  getServerDayOfWeekFromIsoDate, getServerIstanbulTodayIso, isPlainRecord, resolveServerIstanbulWeek,
-  sanitizeServerProgramBlock, shiftServerIstanbulWeek, sortServerProgramBlocks, stripUndefinedDeepServer,
-  USERS_COLLECTION, WEEKLY_PROGRAMS_COLLECTION, type ServerWeeklyProgramBlock,
+  addDaysIsoServer, AUDIT_LOGS_COLLECTION, cleanTextField, computeServerSingleDayWeightedMetrics,
+  getServerIstanbulTodayIso, isPlainRecord, stripUndefinedDeepServer, USERS_COLLECTION,
+  type ServerWeeklyProgramBlock,
 } from './weekly-program-server-helpers.js';
+import { txReadWindow, txWriteWindow, type WindowState } from './daily-program-window-store.js';
 
 const NOTIFICATIONS_COLLECTION = 'notifications' as const;
 const PAGE_SIZE = 200;
 const MAX_PAGES = 25;
 
 interface WeekProgramSnapshotContext {
-  programId: string; weekStartIso: string; ref: DocumentReference;
+  programId: string; weekStartIso: string; state: WindowState;
   isPublishedActive: boolean; blocks: ServerWeeklyProgramBlock[]; authorizedCoachUids: string[];
 }
 interface StudentTransactionOutcome {
@@ -33,22 +32,17 @@ interface CronRunSummary {
   examPenaltiesApplied: number; failedStudents: number; durationMs: number;
 }
 
-function parsePublishedWeekContext(
-  snap: DocumentSnapshot, programId: string, weekStartIso: string, studentUid: string
-): WeekProgramSnapshotContext {
-  const data = snap.exists ? snap.data() : undefined;
-  if (!snap.exists || !data || data.isDeleted === true || data.publishState === 'draft') {
-    return { programId, weekStartIso, ref: snap.ref, isPublishedActive: false, blocks: [], authorizedCoachUids: [] };
+function buildWeekContext(state: WindowState): WeekProgramSnapshotContext {
+  const coaches = new Set<string>();
+  for (const day of state.days) {
+    const ids = day.data?.participantProviderIds;
+    if (!Array.isArray(ids)) continue;
+    for (const id of ids) { const u = cleanTextField(id, 128); if (u) coaches.add(u); }
   }
-  const rawBlocks = Array.isArray(data.blocks) ? data.blocks : [];
-  const blocks: ServerWeeklyProgramBlock[] = [];
-  for (let i = 0; i < rawBlocks.length; i += 1) {
-    try { blocks.push(sanitizeServerProgramBlock(rawBlocks[i], studentUid, i)); } catch { /* skip malformed legacy row */ }
-  }
-  const coaches = Array.isArray(data.authorizedCoachUids)
-    ? Array.from(new Set(data.authorizedCoachUids.map((u: unknown) => cleanTextField(u, 128)).filter((u): u is string => u !== null))).sort()
-    : [];
-  return { programId, weekStartIso, ref: snap.ref, isPublishedActive: true, blocks, authorizedCoachUids: coaches };
+  return {
+    programId: `${state.studentUid}_${state.startIso}`, weekStartIso: state.startIso, state,
+    isPublishedActive: state.exists, blocks: state.mainBlocks, authorizedCoachUids: Array.from(coaches).sort(),
+  };
 }
 
 function toExamCandidates(ctx: WeekProgramSnapshotContext): ExamAwaitingCandidate[] {
@@ -123,34 +117,31 @@ async function evaluateSingleStudentNightly(params: {
 }): Promise<StudentTransactionOutcome> {
   const { studentUid, todayIso, todayDayOfWeek, currentWeekStartIso, previousWeekStartIso } = params;
   const userRef = db.collection(USERS_COLLECTION).doc(studentUid);
-  const currentProgramId = buildServerWeeklyProgramDocId(studentUid, currentWeekStartIso);
-  const previousProgramId = buildServerWeeklyProgramDocId(studentUid, previousWeekStartIso);
-  const currentProgRef = db.collection(WEEKLY_PROGRAMS_COLLECTION).doc(currentProgramId);
-  const previousProgRef = db.collection(WEEKLY_PROGRAMS_COLLECTION).doc(previousProgramId);
-
   return db.runTransaction(async (tx) => {
-    const [userSnap, currentProgSnap, previousProgSnap] = await Promise.all([
-      tx.get(userRef), tx.get(currentProgRef), tx.get(previousProgRef),
+    const userSnap = await tx.get(userRef);
+    const [currentState, previousState0] = await Promise.all([
+      txReadWindow(tx, studentUid, currentWeekStartIso, studentUid),
+      txReadWindow(tx, studentUid, previousWeekStartIso, studentUid),
     ]);
     const userData = userSnap.exists ? userSnap.data() : undefined;
     if (!userSnap.exists || !userData || userData.isDeleted === true) {
       return { evaluated: false, evaluation: null, authorizedCoachUids: [], studentDisplayName: 'Öğrenci' };
     }
     const studentDisplayName = resolveStudentDisplayName(userData);
-    const previousState = normalizeStudentStreakState(userData.streak);
-    if (previousState.lastEvaluatedDateIso === todayIso) {
+    const streakBefore = normalizeStudentStreakState(userData.streak);
+    if (streakBefore.lastEvaluatedDateIso === todayIso) {
       return { evaluated: false, evaluation: null, authorizedCoachUids: [], studentDisplayName };
     }
 
-    const currentCtx = parsePublishedWeekContext(currentProgSnap, currentProgramId, currentWeekStartIso, studentUid);
-    const previousCtx = parsePublishedWeekContext(previousProgSnap, previousProgramId, previousWeekStartIso, studentUid);
+    const currentCtx = buildWeekContext(currentState);
+    const previousCtx = buildWeekContext(previousState0);
     const todayMetrics = computeServerSingleDayWeightedMetrics({ dayOfWeek: todayDayOfWeek, blocks: currentCtx.blocks });
     const overdueExams = findOverdueUnpenalizedExamBlocks({
       candidates: [...toExamCandidates(currentCtx), ...toExamCandidates(previousCtx)],
       todayIstanbulIso: todayIso,
     });
     const evaluation = evaluateStudentNightlyStreak({
-      todayIstanbulIso: todayIso, previousState,
+      todayIstanbulIso: todayIso, previousState: streakBefore,
       hasActiveTasksToday: todayMetrics.hasActiveTasks,
       weightedCompletionPercentToday: todayMetrics.weightedCompletionPercent,
       overdueUnpenalizedExams: overdueExams,
@@ -178,15 +169,8 @@ async function evaluateSingleStudentNightly(params: {
       for (const ctx of [currentCtx, previousCtx]) {
         const blockIds = penalizedByProgram.get(ctx.programId);
         if (!ctx.isPublishedActive || !blockIds || blockIds.size === 0) continue;
-        const stampedBlocks = sortServerProgramBlocks(
-          ctx.blocks.map((blk) => (blockIds.has(blk.id) ? { ...blk, examPenaltyAppliedAtIso: todayIso } : blk))
-        );
-        tx.update(ctx.ref, stripUndefinedDeepServer({
-          blocks: stampedBlocks,
-          summary: computeServerWeeklySummary(ctx.weekStartIso, stampedBlocks),
-          contentHash: computeServerProgramContentHash(ctx.weekStartIso, stampedBlocks),
-          updatedAt: FieldValue.serverTimestamp(),
-        }));
+        const stampedBlocks = ctx.blocks.map((blk) => (blockIds.has(blk.id) ? { ...blk, examPenaltyAppliedAtIso: todayIso } : blk));
+        txWriteWindow(tx, ctx.state, { target: 'main', blocks: stampedBlocks, actorUid: 'system_cron', participantProviderIds: [], participantOrgIds: [] });
       }
     }
     return { evaluated: true, evaluation, authorizedCoachUids: Array.from(coachUidSet).sort(), studentDisplayName };
@@ -202,9 +186,9 @@ export const nightlyStreakSyncCron = onSchedule(
   async () => {
     const startedMs = Date.now();
     const todayIso = getServerIstanbulTodayIso(new Date());
-    const todayDayOfWeek = getServerDayOfWeekFromIsoDate(todayIso);
-    const currentWeek = resolveServerIstanbulWeek(todayIso);
-    const previousWeek = shiftServerIstanbulWeek(currentWeek.weekStartIso, -1);
+    const todayDayOfWeek = 7;
+    const currentWeek = { weekStartIso: addDaysIsoServer(todayIso, -6) };
+    const previousWeek = { weekStartIso: addDaysIsoServer(todayIso, -13) };
 
     const summary: CronRunSummary = {
       todayIso, evaluatedStudents: 0, alreadyEvaluated: 0, restDays: 0, incremented: 0,

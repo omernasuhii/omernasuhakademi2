@@ -3,7 +3,7 @@ import { buildDeterministicCatalogId, computeCanonicalSha256, slugifyTurkishKey 
 import { formatIstanbulDateIso, stripUndefinedDeep, toFiniteNumber } from './firestore-safe';
 import {
   detectDayTimeConflicts, formatMinutesToClockTime, isValidIsoDateString, parseClockTimeToMinutes,
-  resolveIstanbulWeekDescriptor, shiftIstanbulWeek, type DayTimeConflict, type ProgramDayOfWeek,
+  resolveRollingWindowDescriptor, shiftRollingWindow, type DayTimeConflict, type ProgramDayOfWeek,
 } from './weekly-program-calendar';
 
 export type ProgramBlockType = 'study' | 'question_practice' | 'mock_exam' | 'video_lesson' | 'book_reading' | 'revision' | 'private_lesson' | 'break';
@@ -136,7 +136,7 @@ export function sortDayProgramBlocks(blocks: readonly WeeklyProgramBlock[]): Wee
 export function computeWeeklyProgramSummary(params: {
   weekStartIso: string; blocks: readonly WeeklyProgramBlock[]; todayIstanbulIso?: string;
 }): WeeklyProgramSummary {
-  const week = resolveIstanbulWeekDescriptor(params.weekStartIso);
+  const week = resolveRollingWindowDescriptor(params.weekStartIso);
   const todayIso = params.todayIstanbulIso && isValidIsoDateString(params.todayIstanbulIso)
     ? params.todayIstanbulIso : formatIstanbulDateIso(Date.now());
 
@@ -217,19 +217,19 @@ export function computeWeeklyProgramSummary(params: {
 /** Haftalık program içeriğinin gereksiz yazımları engelleyen deterministik SHA-256 özetini üretir. */
 export function computeWeeklyProgramContentHash(weekStartIso: string, blocks: readonly WeeklyProgramBlock[]): string {
   return computeCanonicalSha256({
-    weekStartIso: resolveIstanbulWeekDescriptor(weekStartIso).weekStartIso,
+    weekStartIso: resolveRollingWindowDescriptor(weekStartIso).weekStartIso,
     blocks: sortDayProgramBlocks(blocks),
   });
 }
 
-/** Tamamlanmamış çalışma bloklarını sonraki haftaya mükerrer oluşturmadan (idempotent) devreder. */
+/** Tamamlanmamış çalışma bloklarını sonraki 7 günlük pencereye mükerrer oluşturmadan (idempotent) devreder. */
 export function buildCarryOverBlocksForNextWeek(params: {
   sourceWeekStartIso: string; sourceBlocks: readonly WeeklyProgramBlock[];
   targetWeekExistingBlocks?: readonly WeeklyProgramBlock[]; actorUid: string;
   includeStatuses?: readonly ProgramBlockStatus[]; targetDayStrategy?: 'preserve_day' | 'start_of_week';
 }): { targetWeekStartIso: string; createdBlocks: WeeklyProgramBlock[]; skippedAlreadyCarriedIds: string[]; markedSourceBlockIds: string[] } {
-  const sourceWeek = resolveIstanbulWeekDescriptor(params.sourceWeekStartIso).weekStartIso;
-  const targetWeekStartIso = shiftIstanbulWeek(sourceWeek, 1).weekStartIso;
+  const sourceWeek = resolveRollingWindowDescriptor(params.sourceWeekStartIso).weekStartIso;
+  const targetWeekStartIso = shiftRollingWindow(sourceWeek, 7).weekStartIso;
   const includeSet = new Set<ProgramBlockStatus>(params.includeStatuses ?? DEFAULT_CARRY_OVER_STATUSES);
   const existingCarriedIds = new Set<string>();
   for (const existing of params.targetWeekExistingBlocks ?? []) {
@@ -267,13 +267,13 @@ export function buildCarryOverBlocksForNextWeek(params: {
   return { targetWeekStartIso, createdBlocks, skippedAlreadyCarriedIds, markedSourceBlockIds };
 }
 
-/** Şablon bloklarını hedef haftaya uygular; `replace_planned` modunda tamamlanan/kısmi/süren öğrenci bloklarını korur. */
+/** Şablon bloklarını hedef 7 günlük pencereye uygular; `replace_planned` modunda tamamlanan/kısmi/süren öğrenci bloklarını korur. */
 export function applyTemplateToWeek(params: {
   targetWeekStartIso: string; templateBlocks: readonly WeeklyProgramTemplateBlock[];
   existingBlocks: readonly WeeklyProgramBlock[]; mode: 'replace_planned' | 'merge_append';
   actorUid: string; lockAppliedBlocks?: boolean;
 }): { mergedBlocks: WeeklyProgramBlock[]; addedCount: number; replacedCount: number; preservedCompletedCount: number } {
-  const targetWeek = resolveIstanbulWeekDescriptor(params.targetWeekStartIso).weekStartIso;
+  const targetWeek = resolveRollingWindowDescriptor(params.targetWeekStartIso).weekStartIso;
   const protectedExisting = params.existingBlocks.filter((b) => PROTECTED_TEMPLATE_STATUSES.has(b.status));
   const keptBlocks = params.mode === 'replace_planned' ? protectedExisting : [...params.existingBlocks];
   const replacedCount = params.mode === 'replace_planned' ? params.existingBlocks.length - keptBlocks.length : 0;

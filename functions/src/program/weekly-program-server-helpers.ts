@@ -4,8 +4,6 @@ import type { DocumentData, Firestore } from 'firebase-admin/firestore';
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { isSuperAdminClaims } from '../auth/staff-permissions.js';
 
-export const WEEKLY_PROGRAMS_COLLECTION = 'weekly_programs' as const;
-export const WEEKLY_PROGRAM_TEMPLATES_COLLECTION = 'weekly_program_templates' as const;
 export const USERS_COLLECTION = 'users' as const;
 export const STUDENT_PROVIDER_LINKS_COLLECTION = 'student_provider_links' as const;
 export const FAMILY_LINKS_COLLECTION = 'family_links' as const;
@@ -143,6 +141,12 @@ export function resolveServerIstanbulWeek(inputDateIso: unknown): ServerIstanbul
   const isoWeek = Math.floor(Math.round((isoToNoonMs(weekStartIso) - isoToNoonMs(w1Mon)) / MS_PER_DAY) / 7) + 1;
   return { weekStartIso, weekEndIso: addDaysIso(weekStartIso, 6), isoWeekKey: `${isoYear}-W${pad2(isoWeek)}`, days: DAYS_ORDER.map((dayOfWeek) => ({ dayOfWeek, dateIso: addDaysIso(weekStartIso, dayOfWeek - 1) })) };
 }
+/** Kayan 7 günlük pencere: başlangıç herhangi bir gün olabilir (Pazartesi kilidi yok). Slot 1..7 = başlangıç + (slot-1). */
+export function resolveServerRollingWindow(startDateIso: unknown): ServerIstanbulWeekDescriptor {
+  if (typeof startDateIso !== 'string' || !isValidServerIsoDate(startDateIso.trim())) throw new HttpsError('invalid-argument', 'INVALID_WEEK_DATE');
+  const weekStartIso = startDateIso.trim();
+  return { weekStartIso, weekEndIso: addDaysIso(weekStartIso, 6), isoWeekKey: resolveServerIstanbulWeek(weekStartIso).isoWeekKey, days: DAYS_ORDER.map((dayOfWeek) => ({ dayOfWeek, dateIso: addDaysIso(weekStartIso, dayOfWeek - 1) })) };
+}
 export const shiftServerIstanbulWeek = (weekStartIso: string, deltaWeeks: number): ServerIstanbulWeekDescriptor => resolveServerIstanbulWeek(addDaysIso(resolveServerIstanbulWeek(weekStartIso).weekStartIso, Math.trunc(deltaWeeks) * 7));
 export const buildServerWeeklyProgramDocId = (studentUid: string, weekStartIso: string): string => `wp_${studentUid.trim()}_${resolveServerIstanbulWeek(weekStartIso).weekStartIso}`;
 export const parseClockTimeToMinutes = (raw: unknown): number | null => { if (typeof raw !== 'string') return null; const m = CLOCK_RE.exec(raw.trim()); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
@@ -275,7 +279,7 @@ export function computeServerSingleDayWeightedMetrics(params: {
 }
 
 export function computeServerWeeklySummary(weekStartIso: string, blocks: readonly ServerWeeklyProgramBlock[]): ServerWeeklyProgramSummary {
-  const week = resolveServerIstanbulWeek(weekStartIso);
+  const week = resolveServerRollingWindow(weekStartIso);
   const todayIso = getServerIstanbulTodayIso();
   const slotsByDay = new Map<ServerProgramDayOfWeek, Array<{ id: string; s: number; e: number }>>();
   for (const b of blocks) {

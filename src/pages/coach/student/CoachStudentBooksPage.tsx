@@ -1,6 +1,6 @@
 // FILE: src/pages/coach/student/CoachStudentBooksPage.tsx
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { BookOpen, Lock, Plus } from 'lucide-react';
+import { BookOpen, Lock, Plus, ScanBarcode } from 'lucide-react';
 import {
   Button,
   Card,
@@ -10,6 +10,7 @@ import {
 } from '@/components/ui';
 import { CoachStudentContextBar } from '@/components/coaching/CoachStudentContextBar';
 import { BookTopicProgressDrawer } from '@/components/academic';
+import { BarcodeScannerModal } from '@/components/academic/BarcodeScannerModal';
 import type { PageComponentProps } from '@/lib/config/page-registry';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { useI18nStore } from '@/lib/stores/i18n.store';
@@ -62,6 +63,7 @@ export const CoachStudentBooksPage: React.FC<PageComponentProps> = ({
 
   const [isCatalogModalOpen, setIsCatalogModalOpen] = useState(false);
   const [isManualModalOpen, setIsManualModalOpen] = useState(false);
+  const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [isAssigning, setIsAssigning] = useState(false);
 
   const loadBooksData = useCallback(async () => {
@@ -286,6 +288,16 @@ export const CoachStudentBooksPage: React.FC<PageComponentProps> = ({
                 variant="secondary"
                 size="sm"
                 disabled={isFrozen}
+                onClick={() => setIsScannerOpen(true)}
+              >
+                <ScanBarcode className="h-4 w-4 mr-1.5" aria-hidden="true" />
+                {t('coachDataEntry.scanIsbnBtn')}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={isFrozen}
                 onClick={() => setIsManualModalOpen(true)}
               >
                 <Plus className="h-4 w-4 mr-1" />
@@ -350,6 +362,19 @@ export const CoachStudentBooksPage: React.FC<PageComponentProps> = ({
             isAssigning={isAssigning}
             onAssignCatalog={handleAssignFromCatalog}
             onAssignCustom={handleAssignCustom}
+          />
+
+          <BarcodeScannerModal
+            isOpen={isScannerOpen}
+            isSubmitting={isAssigning}
+            onClose={() => setIsScannerOpen(false)}
+            onSelectCatalogBook={handleAssignFromCatalog}
+            onFallbackCustomBook={async (isbn, customTitle) => {
+              await handleAssignCustom({
+                customTitle: `${customTitle} (ISBN: ${isbn})`,
+                subjectId: null,
+              });
+            }}
           />
         </div>
       ) : null}

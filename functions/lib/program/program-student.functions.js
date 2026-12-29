@@ -1,12 +1,14 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.logTaskStopwatchSession = exports.updateStudentTaskProgress = void 0;
+// FILE: functions/src/program/program-student.functions.ts
 const https_1 = require("firebase-functions/v2/https");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
 const weekly_program_server_helpers_js_1 = require("./weekly-program-server-helpers.js");
+const daily_program_window_store_js_1 = require("./daily-program-window-store.js");
 const CALLABLE_OPTIONS = { region: 'europe-west1', maxInstances: 30 };
-const STOPWATCH_SESSIONS_SUBCOLLECTION = 'stopwatch_sessions';
+const STUDY_SESSIONS_COLLECTION = 'study_sessions';
 const MIN_STOPWATCH_SESSION_SECONDS = 10;
 const MAX_STOPWATCH_SESSION_SECONDS = 6 * 60 * 60;
 const MAX_STOPWATCH_BACKDATE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -23,34 +25,17 @@ async function assertCanExecutePublishedProgram(auth, studentUid) {
         throw new https_1.HttpsError('permission-denied', 'STUDENT_EXECUTION_FORBIDDEN');
     return access;
 }
-function parseBlocksSafe(docData, fallbackUid) {
-    if (!docData || !Array.isArray(docData.blocks))
-        return [];
-    const out = [];
-    for (let i = 0; i < docData.blocks.length; i += 1) {
-        try {
-            out.push((0, weekly_program_server_helpers_js_1.sanitizeServerProgramBlock)(docData.blocks[i], fallbackUid, i));
-        }
-        catch { /* skip malformed legacy row */ }
-    }
-    return out;
-}
-function assertPublishedProgramAndFindBlock(progSnap, blockId, fallbackUid) {
-    if (!progSnap.exists)
+function findBlockInWindow(state, blockId) {
+    if (!state.exists)
         throw new https_1.HttpsError('not-found', 'WEEKLY_PROGRAM_NOT_FOUND');
-    const progData = progSnap.data();
-    if (!progData || progData.isDeleted === true)
-        throw new https_1.HttpsError('not-found', 'WEEKLY_PROGRAM_NOT_FOUND');
-    if (progData.publishState === 'draft')
-        throw new https_1.HttpsError('failed-precondition', 'PROGRAM_NOT_PUBLISHED');
-    const blocks = parseBlocksSafe(progData, fallbackUid);
+    const blocks = state.mainBlocks;
     const targetIndex = blocks.findIndex((b) => b.id === blockId);
     if (targetIndex < 0)
         throw new https_1.HttpsError('not-found', 'PROGRAM_BLOCK_NOT_FOUND');
     const existingBlock = blocks[targetIndex];
     if (existingBlock.blockType === 'break')
         throw new https_1.HttpsError('failed-precondition', 'BREAK_BLOCK_NOT_EXECUTABLE');
-    return { progData, blocks, targetIndex, existingBlock };
+    return { blocks, targetIndex, existingBlock };
 }
 function parseOptionalBoundedInt(raw, min, max, errorCode) {
     if (raw === undefined)
@@ -69,11 +54,6 @@ function parseOptionalNullableBoundedInt(raw, max, errorCode) {
         throw new https_1.HttpsError('invalid-argument', errorCode);
     }
     return raw;
-}
-function extractAuthorizedCoachUids(progData) {
-    if (!Array.isArray(progData.authorizedCoachUids))
-        return [];
-    return Array.from(new Set(progData.authorizedCoachUids.map((u) => (0, weekly_program_server_helpers_js_1.cleanTextField)(u, 128)).filter((u) => u !== null))).sort();
 }
 /** 1) Öğrenci görev yürütmesini günceller; deneme görevlerinde sonuç girilmeden `completed` olmasını `awaiting_result` ile kilitler. */
 exports.updateStudentTaskProgress = (0, https_1.onCall)(CALLABLE_OPTIONS, async (request) => {
@@ -106,13 +86,12 @@ exports.updateStudentTaskProgress = (0, https_1.onCall)(CALLABLE_OPTIONS, async 
         else
             throw new https_1.HttpsError('invalid-argument', 'INVALID_STUDENT_REFLECTION');
     }
-    const week = (0, weekly_program_server_helpers_js_1.resolveServerIstanbulWeek)(data.weekStartIso);
+    const week = (0, weekly_program_server_helpers_js_1.resolveServerRollingWindow)(data.weekStartIso);
     const access = await assertCanExecutePublishedProgram(request.auth, studentUid);
-    const programId = (0, weekly_program_server_helpers_js_1.buildServerWeeklyProgramDocId)(studentUid, week.weekStartIso);
-    const programRef = firebase_admin_js_1.db.collection(weekly_program_server_helpers_js_1.WEEKLY_PROGRAMS_COLLECTION).doc(programId);
+    const programId = (0, daily_program_window_store_js_1.buildDailyProgramDocId)(studentUid, week.weekStartIso);
     return firebase_admin_js_1.db.runTransaction(async (tx) => {
-        const progSnap = await tx.get(programRef);
-        const { blocks, targetIndex, existingBlock } = assertPublishedProgramAndFindBlock(progSnap, blockId, access.actorUid);
+        const state = await (0, daily_program_window_store_js_1.txReadWindow)(tx, studentUid, week.weekStartIso, access.actorUid);
+        const { blocks, targetIndex, existingBlock } = findBlockInWindow(state, blockId);
         const examLocked = (0, weekly_program_server_helpers_js_1.isExamResultLockedBlock)(existingBlock);
         const hasLinkedExamResult = typeof existingBlock.linkedExamResultId === 'string' && existingBlock.linkedExamResultId.trim().length > 0;
         if (!examLocked && requestedStatus === 'awaiting_result') {
@@ -146,15 +125,12 @@ exports.updateStudentTaskProgress = (0, https_1.onCall)(CALLABLE_OPTIONS, async 
         const summary = (0, weekly_program_server_helpers_js_1.computeServerWeeklySummary)(week.weekStartIso, nextBlocks);
         const contentHash = (0, weekly_program_server_helpers_js_1.computeServerProgramContentHash)(week.weekStartIso, nextBlocks);
         const dayMetrics = (0, weekly_program_server_helpers_js_1.computeServerSingleDayWeightedMetrics)({ dayOfWeek: updatedBlock.dayOfWeek, blocks: nextBlocks });
-        tx.update(programRef, (0, weekly_program_server_helpers_js_1.stripUndefinedDeepServer)({
-            blocks: nextBlocks, summary, contentHash,
-            lastExecutionLoggedAt: firebase_admin_js_1.FieldValue.serverTimestamp(), lastExecutionByUid: access.actorUid, updatedAt: firebase_admin_js_1.FieldValue.serverTimestamp(),
-        }));
+        (0, daily_program_window_store_js_1.txWriteWindow)(tx, state, { target: 'main', blocks: nextBlocks, actorUid: access.actorUid, participantProviderIds: [access.actorUid], participantOrgIds: [] });
         if (existingBlock.status !== 'awaiting_result' && resolvedStatus === 'awaiting_result') {
             const auditRef = firebase_admin_js_1.db.collection(weekly_program_server_helpers_js_1.AUDIT_LOGS_COLLECTION).doc();
             tx.set(auditRef, (0, weekly_program_server_helpers_js_1.stripUndefinedDeepServer)({
                 id: auditRef.id, action: 'student_exam_task_awaiting_result', actorUid: access.actorUid, actorRoleId: access.actorRoleId,
-                targetCollection: weekly_program_server_helpers_js_1.WEEKLY_PROGRAMS_COLLECTION, targetId: programId,
+                targetCollection: daily_program_window_store_js_1.DAILY_PROGRAMS_COLLECTION, targetId: programId,
                 details: { studentUid, programId, blockId, awaitingResultSinceIso },
                 createdAt: firebase_admin_js_1.FieldValue.serverTimestamp(), expiresAt: (0, link_guards_js_1.buildTtlTimestamp)(180),
             }));
@@ -210,17 +186,18 @@ exports.logTaskStopwatchSession = (0, https_1.onCall)(CALLABLE_OPTIONS, async (r
     }
     const autoMarkInProgress = data.autoMarkInProgress !== false;
     const sanitizedNote = (0, weekly_program_server_helpers_js_1.cleanTextField)(data.studentNote, 400);
-    const week = (0, weekly_program_server_helpers_js_1.resolveServerIstanbulWeek)(data.weekStartIso);
+    const week = (0, weekly_program_server_helpers_js_1.resolveServerRollingWindow)(data.weekStartIso);
     const access = await assertCanExecutePublishedProgram(request.auth, studentUid);
-    const programId = (0, weekly_program_server_helpers_js_1.buildServerWeeklyProgramDocId)(studentUid, week.weekStartIso);
-    const programRef = firebase_admin_js_1.db.collection(weekly_program_server_helpers_js_1.WEEKLY_PROGRAMS_COLLECTION).doc(programId);
-    const sessionRef = programRef.collection(STOPWATCH_SESSIONS_SUBCOLLECTION).doc(sessionId);
+    const programId = (0, daily_program_window_store_js_1.buildDailyProgramDocId)(studentUid, week.weekStartIso);
+    const sessionRef = firebase_admin_js_1.db.collection(STUDY_SESSIONS_COLLECTION).doc(`sw_${studentUid}_${sessionId}`);
     return firebase_admin_js_1.db.runTransaction(async (tx) => {
-        const [progSnap, existingSessionSnap] = await Promise.all([tx.get(programRef), tx.get(sessionRef)]);
-        const { progData, blocks, targetIndex, existingBlock } = assertPublishedProgramAndFindBlock(progSnap, blockId, access.actorUid);
+        const [state, existingSessionSnap] = await Promise.all([
+            (0, daily_program_window_store_js_1.txReadWindow)(tx, studentUid, week.weekStartIso, access.actorUid), tx.get(sessionRef),
+        ]);
+        const { blocks, targetIndex, existingBlock } = findBlockInWindow(state, blockId);
         if (existingSessionSnap.exists) {
             const existingSummary = (0, weekly_program_server_helpers_js_1.computeServerWeeklySummary)(week.weekStartIso, blocks);
-            const existingContentHash = typeof progData.contentHash === 'string' ? progData.contentHash : (0, weekly_program_server_helpers_js_1.computeServerProgramContentHash)(week.weekStartIso, blocks);
+            const existingContentHash = (0, weekly_program_server_helpers_js_1.computeServerProgramContentHash)(week.weekStartIso, blocks);
             const existingDayMetrics = (0, weekly_program_server_helpers_js_1.computeServerSingleDayWeightedMetrics)({ dayOfWeek: existingBlock.dayOfWeek, blocks });
             return {
                 logged: true, deduplicated: true, programId, blockId, sessionId, addedMinutes: 0,
@@ -244,16 +221,17 @@ exports.logTaskStopwatchSession = (0, https_1.onCall)(CALLABLE_OPTIONS, async (r
         const summary = (0, weekly_program_server_helpers_js_1.computeServerWeeklySummary)(week.weekStartIso, nextBlocks);
         const contentHash = (0, weekly_program_server_helpers_js_1.computeServerProgramContentHash)(week.weekStartIso, nextBlocks);
         const dayMetrics = (0, weekly_program_server_helpers_js_1.computeServerSingleDayWeightedMetrics)({ dayOfWeek: updatedBlock.dayOfWeek, blocks: nextBlocks });
+        const blockDateIso = week.days.find((d) => d.dayOfWeek === existingBlock.dayOfWeek)?.dateIso ?? week.weekStartIso;
         tx.set(sessionRef, (0, weekly_program_server_helpers_js_1.stripUndefinedDeepServer)({
-            sessionId, programId, studentUid, weekStartIso: week.weekStartIso, blockId, actorUid: access.actorUid,
-            startedAtMs: Math.trunc(startedAtMs), endedAtMs: Math.trunc(endedAtMs), elapsedSeconds, deltaMinutes,
-            studentNote: sanitizedNote ?? null, authorizedCoachUids: extractAuthorizedCoachUids(progData),
-            createdAt: firebase_admin_js_1.FieldValue.serverTimestamp(), expiresAt: (0, link_guards_js_1.buildTtlTimestamp)(365),
+            id: sessionRef.id, orgId: null, studentId: studentUid, subjectId: existingBlock.subjectId, topicId: existingBlock.topicId,
+            toolType: 'stopwatch', sessionDate: blockDateIso, durationSeconds: elapsedSeconds, focusScore: null,
+            metadata: {
+                programId, weekStartIso: week.weekStartIso, blockId, sessionId, actorUid: access.actorUid,
+                startedAtMs: Math.trunc(startedAtMs), endedAtMs: Math.trunc(endedAtMs), deltaMinutes, studentNote: sanitizedNote ?? null,
+            },
+            createdAt: firebase_admin_js_1.FieldValue.serverTimestamp(),
         }));
-        tx.update(programRef, (0, weekly_program_server_helpers_js_1.stripUndefinedDeepServer)({
-            blocks: nextBlocks, summary, contentHash,
-            lastExecutionLoggedAt: firebase_admin_js_1.FieldValue.serverTimestamp(), lastExecutionByUid: access.actorUid, updatedAt: firebase_admin_js_1.FieldValue.serverTimestamp(),
-        }));
+        (0, daily_program_window_store_js_1.txWriteWindow)(tx, state, { target: 'main', blocks: nextBlocks, actorUid: access.actorUid, participantProviderIds: [access.actorUid], participantOrgIds: [] });
         return {
             logged: true, deduplicated: false, programId, blockId, sessionId, addedMinutes: deltaMinutes,
             stopwatchSecondsTotal: nextSeconds, stopwatchSessionCount: nextSessionCount, actualMinutes: nextActualMinutes, status: nextStatus,

@@ -1,7 +1,8 @@
 // FILE: src/pages/coach/student/CoachStudentOverviewPage.tsx
 import { useCallback, useEffect, useState } from 'react';
-import { Lock } from 'lucide-react';
+import { ClipboardPlus, Lock } from 'lucide-react';
 import { CoachStudentContextBar } from '@/components/coaching';
+import { CoachStudentDataEntryDrawer } from '@/components/coaching/CoachStudentDataEntryDrawer';
 import { Button, DataStateBoundary, LockedState } from '@/components/ui';
 import { resolveParametricRoute } from '@/lib/config/blueprint';
 import type { PageComponentProps } from '@/lib/config/page-registry';
@@ -29,6 +30,7 @@ export function CoachStudentOverviewPage({
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [selectedRisk, setSelectedRisk] = useState<RiskAlertDoc | null>(null);
+  const [isDataEntryOpen, setIsDataEntryOpen] = useState(false);
 
   const loadSummary = useCallback(async (): Promise<void> => {
     if (!coachId || !studentId) {
@@ -127,6 +129,20 @@ export function CoachStudentOverviewPage({
               </div>
             )}
 
+            {!bundle.access.isFrozen && coachId && (
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setIsDataEntryOpen(true)}
+                >
+                  <ClipboardPlus className="h-4 w-4 mr-1.5" aria-hidden="true" />
+                  {t('coachDataEntry.openDrawerBtn')}
+                </Button>
+              </div>
+            )}
+
             <CoachStudentOverviewSections
               bundle={bundle}
               onSelectRisk={setSelectedRisk}
@@ -141,6 +157,18 @@ export function CoachStudentOverviewPage({
         onClose={() => setSelectedRisk(null)}
         onSuccess={loadSummary}
       />
+
+      {coachId && bundle?.access.allowed && !bundle.access.isFrozen && (
+        <CoachStudentDataEntryDrawer
+          isOpen={isDataEntryOpen}
+          studentId={studentId}
+          studentName={studentFullName}
+          orgId={bundle.access.primaryLink?.orgId ?? null}
+          coachId={coachId}
+          onClose={() => setIsDataEntryOpen(false)}
+          onDataChanged={loadSummary}
+        />
+      )}
     </div>
   );
 }

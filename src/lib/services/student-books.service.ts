@@ -164,6 +164,40 @@ export async function listActiveCatalogResources(filters?: {
   }
 }
 
+/** `resources_catalog` içinde ISBN alanıyla tekil kitap eşleşmesi arar (tireli ve tiresiz destekli). */
+export async function findCatalogResourceByIsbn(
+  rawIsbn: string
+): Promise<ResourceCatalogDoc | null> {
+  const clean = rawIsbn.replace(/[^0-9Xx]/g, '').toUpperCase();
+  if (clean.length !== 10 && clean.length !== 13) return null;
+
+  try {
+    const directPage = await firestoreService.getPaginated('resources_catalog', {
+      where: [{ field: 'isbn', op: '==', value: clean }],
+      limit: 5,
+    });
+    const directMatch = directPage.items.find((item) => !item.isDeleted);
+    if (directMatch) return directMatch;
+
+    const trimmedRaw = rawIsbn.trim();
+    if (trimmedRaw && trimmedRaw !== clean) {
+      const formattedPage = await firestoreService.getPaginated('resources_catalog', {
+        where: [{ field: 'isbn', op: '==', value: trimmedRaw }],
+        limit: 5,
+      });
+      const formattedMatch = formattedPage.items.find((item) => !item.isDeleted);
+      if (formattedMatch) return formattedMatch;
+    }
+    return null;
+  } catch (error) {
+    void errorService.capture(error, {
+      source: 'client',
+      operation: 'findCatalogResourceByIsbn',
+    });
+    return null;
+  }
+}
+
 export async function listStudentBooks(
   studentId: string,
   options?: { limit?: number }

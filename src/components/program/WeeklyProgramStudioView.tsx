@@ -514,7 +514,9 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
           weightedWeeklyPercent={studio.weightedMetrics.weeklyWeightedCompletionPercent}
           streakQualifiedDaysCount={studio.weightedMetrics.streakQualifiedDaysCount}
           spacedRepetitionBlockCount={spacedRepetitionBlockCount}
+          onPrevDay={studio.goToPreviousDay} onNextDay={studio.goToNextDay}
           onPrevWeek={studio.goToPreviousWeek} onNextWeek={studio.goToNextWeek} onCurrentWeek={studio.goToCurrentWeek}
+          onSelectStartDate={studio.goToWeek}
           onCoachGoalNoteChange={studio.setCoachGoalNoteDraft} onOpenAddBlock={() => handleOpenCreateBlock(1)}
           onOpenTaskPool={!isParentReadOnly && studio.permissions.canManagePlan ? () => setIsTaskPoolOpen(true) : undefined}
           onOpenYoutubeDistributor={!isParentReadOnly && studio.permissions.canManagePlan ? () => setIsYoutubeDistributorOpen(true) : undefined}

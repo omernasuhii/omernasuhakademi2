@@ -32,7 +32,7 @@ import {
   type DynamicProgramTaskTypeConfig, type WeightedWeeklyProgramMetrics,
 } from '@/lib/utils/program-calculations';
 import {
-  resolveIstanbulWeekDescriptor, shiftIstanbulWeek, type IstanbulWeekDescriptor, type ProgramDayOfWeek,
+  resolveRollingWindowDescriptor, shiftRollingWindow, type IstanbulWeekDescriptor, type ProgramDayOfWeek,
 } from '@/lib/utils/weekly-program-calendar';
 import {
   canActorEditOrDeleteBlock, computeWeeklyProgramSummary, resolveWeeklyProgramPermissions,
@@ -69,6 +69,7 @@ export interface UseWeeklyProgramStudioReturn {
   isCopyingWeek: boolean; isLoggingStopwatch: boolean; executingBlockIds: Record<string, boolean>; isCarryingOver: boolean;
   templates: WeeklyProgramTemplateItem[]; isLoadingTemplates: boolean; isSavingTemplate: boolean; isApplyingTemplate: boolean;
   recentWeeks: RecentWeeklyProgramMeta[]; isLoadingRecentWeeks: boolean; lastError: WeeklyProgramStudioError | null;
+  goToPreviousDay: () => void; goToNextDay: () => void;
   goToPreviousWeek: () => void; goToNextWeek: () => void; goToCurrentWeek: () => void; goToWeek: (dateIso: string) => void;
   addDraftBlock: (input: Partial<LiveWeeklyProgramBlock> & { title: string; dayOfWeek: ProgramDayOfWeek; createdByUid?: string }) => boolean;
   updateDraftBlock: (blockId: string, patch: Partial<LiveWeeklyProgramBlock>) => boolean;
@@ -140,8 +141,8 @@ export function useWeeklyProgramStudio(options?: UseWeeklyProgramStudioOptions):
   }, [actorRoleId, actorUid, targetStudentUid, isSuperAdmin, actorOrgId, activeStudentState.selectedStudent, activeStudentState.selectableStudents, authState.providerLinks, authState.familyLinks]);
 
   const isCoachDraftCapable = permissions.canLockBlocks === true;
-  const [weekStartIso, setWeekStartIso] = useState<string>(() => resolveIstanbulWeekDescriptor(options?.initialDateIso ?? undefined).weekStartIso);
-  const weekDescriptor = useMemo(() => resolveIstanbulWeekDescriptor(weekStartIso), [weekStartIso]);
+  const [weekStartIso, setWeekStartIso] = useState<string>(() => resolveRollingWindowDescriptor(options?.initialDateIso ?? undefined).weekStartIso);
+  const weekDescriptor = useMemo(() => resolveRollingWindowDescriptor(weekStartIso), [weekStartIso]);
   const [serverProgram, setServerProgram] = useState<LiveWeeklyProgramDocument>(() => createEmptyWeeklyProgramDocument(targetStudentUid ?? '', weekStartIso));
   const [coachDraft, setCoachDraft] = useState<LiveCoachDraftDocument>(() => createEmptyCoachDraftDocument(targetStudentUid ?? '', weekStartIso));
   const [draftBlocks, setDraftBlocks] = useState<LiveWeeklyProgramBlock[] | null>(null);
@@ -271,10 +272,12 @@ export function useWeeklyProgramStudio(options?: UseWeeklyProgramStudioOptions):
   const shouldAutoLoadTemplates = options?.autoLoadTemplates ?? (permissions.canManagePlan && permissions.canLockBlocks);
   useEffect(() => { if (shouldAutoLoadTemplates) void refreshTemplates(); }, [shouldAutoLoadTemplates, refreshTemplates]);
 
-  const goToPreviousWeek = useCallback(() => setWeekStartIso((p) => shiftIstanbulWeek(p, -1).weekStartIso), []);
-  const goToNextWeek = useCallback(() => setWeekStartIso((p) => shiftIstanbulWeek(p, 1).weekStartIso), []);
-  const goToCurrentWeek = useCallback(() => setWeekStartIso(resolveIstanbulWeekDescriptor().weekStartIso), []);
-  const goToWeek = useCallback((dateIso: string) => setWeekStartIso(resolveIstanbulWeekDescriptor(dateIso).weekStartIso), []);
+  const goToPreviousDay = useCallback(() => setWeekStartIso((p) => shiftRollingWindow(p, -1).weekStartIso), []);
+  const goToNextDay = useCallback(() => setWeekStartIso((p) => shiftRollingWindow(p, 1).weekStartIso), []);
+  const goToPreviousWeek = useCallback(() => setWeekStartIso((p) => shiftRollingWindow(p, -7).weekStartIso), []);
+  const goToNextWeek = useCallback(() => setWeekStartIso((p) => shiftRollingWindow(p, 7).weekStartIso), []);
+  const goToCurrentWeek = useCallback(() => setWeekStartIso(resolveRollingWindowDescriptor().weekStartIso), []);
+  const goToWeek = useCallback((dateIso: string) => setWeekStartIso(resolveRollingWindowDescriptor(dateIso).weekStartIso), []);
 
   const guardPlanWrite = useCallback((): boolean => {
     if (permissions.canManagePlan || permissions.canManageOwnPrivateLessonsOnly) return true;
@@ -501,7 +504,7 @@ export function useWeeklyProgramStudio(options?: UseWeeklyProgramStudioOptions):
     availableTaskTypes, studentActiveBooks, hasUnsavedChanges, hasExternalServerUpdate, isLoadingProgram,
     isSavingPlan, isSavingDraft, isPublishing, isCopyingWeek, isLoggingStopwatch, executingBlockIds, isCarryingOver,
     templates, isLoadingTemplates, isSavingTemplate, isApplyingTemplate, recentWeeks, isLoadingRecentWeeks, lastError,
-    goToPreviousWeek, goToNextWeek, goToCurrentWeek, goToWeek, addDraftBlock, updateDraftBlock, deleteDraftBlock,
+    goToPreviousDay, goToNextDay, goToPreviousWeek, goToNextWeek, goToCurrentWeek, goToWeek, addDraftBlock, updateDraftBlock, deleteDraftBlock,
     moveDraftBlock, reorderDraftDayBlocks, setCoachGoalNoteDraft, discardDraft, acceptLatestServerProgram,
     savePlanDraft, saveCoachDraft, publishProgram, copyWeek, logBlockExecution, logStopwatchSession,
     carryOverToNextWeek, refreshTemplates, saveTemplate, applyTemplate, refreshRecentWeeks, clearError,

@@ -4,7 +4,7 @@ import { db, FieldValue } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
 import {
   AUDIT_LOGS_COLLECTION, clampInt, cleanTextField, isPlainRecord, resolveActorProgramAccess,
-  resolveServerIstanbulWeek, stripUndefinedDeepServer, USERS_COLLECTION, WEEKLY_PROGRAMS_COLLECTION,
+  resolveServerRollingWindow, stripUndefinedDeepServer, USERS_COLLECTION,
 } from './weekly-program-server-helpers.js';
 import {
   DEFAULT_FALLBACK_VIDEO_MINUTES, distributeYoutubeVideosAcrossDays, extractValidatedYoutubePlaylistId,
@@ -251,7 +251,7 @@ export const aiDistributeWeeklyTasks = onCall(CALLABLE_OPTIONS, async (request: 
   const access = await resolveActorProgramAccess(db, request.auth, studentUid);
   if (!access.canManagePlan) throw new HttpsError('permission-denied', 'WEEKLY_PROGRAM_PLAN_WRITE_DENIED');
 
-  const week = resolveServerIstanbulWeek(data.weekStartIso);
+  const week = resolveServerRollingWindow(data.weekStartIso);
   const mode: YoutubeDistributionMode = data.mode === 'by_duration' || data.mode === 'by_video_count' || data.mode === 'balanced_ai' ? data.mode : 'by_duration';
   const playlistId = extractValidatedYoutubePlaylistId(data.playlistId) ?? null;
   const playlistTitle = cleanTextField(data.playlistTitle, 180) ?? 'YouTube Oynatma Listesi';
@@ -307,7 +307,7 @@ export const aiDistributeWeeklyTasks = onCall(CALLABLE_OPTIONS, async (request: 
     const auditRef = db.collection(AUDIT_LOGS_COLLECTION).doc();
     await auditRef.set(stripUndefinedDeepServer({
       id: auditRef.id, action: 'youtube_playlist_distributed', actorUid: access.actorUid, actorRoleId: access.actorRoleId,
-      targetCollection: WEEKLY_PROGRAMS_COLLECTION, targetId: `wp_${studentUid}_${week.weekStartIso}`,
+      targetCollection: 'daily_programs', targetId: `${studentUid}_${week.weekStartIso}`,
       details: {
         studentUid, weekStartIso: week.weekStartIso, mode, assignedVideoCount: baseResult.assignedVideoCount,
         overflowVideoCount: baseResult.overflowVideoCount, aiEnhanced: enriched.aiEnhanced,

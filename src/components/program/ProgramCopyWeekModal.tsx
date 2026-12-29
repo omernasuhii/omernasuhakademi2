@@ -3,7 +3,7 @@ import React, { useEffect, useId, useMemo, useState } from 'react';
 import { AlertTriangle, CalendarRange, Copy, Loader2, X } from 'lucide-react';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import {
-  resolveIstanbulWeekDescriptor, shiftIstanbulWeek, type IstanbulWeekDescriptor,
+  resolveRollingWindowDescriptor, shiftRollingWindow, type IstanbulWeekDescriptor,
 } from '@/lib/utils/weekly-program-calendar';
 import { formatWeekRangeLabel } from './WeeklyProgramHeader';
 
@@ -38,7 +38,7 @@ export const ProgramCopyWeekModal: React.FC<ProgramCopyWeekModalProps> = ({
   const dateInputId = useId();
 
   const defaultTargetIso = useMemo(
-    () => shiftIstanbulWeek(sourceWeekDescriptor.weekStartIso, 1).weekStartIso,
+    () => shiftRollingWindow(sourceWeekDescriptor.weekStartIso, 7).weekStartIso,
     [sourceWeekDescriptor.weekStartIso]
   );
   const [targetDateInput, setTargetDateInput] = useState<string>(defaultTargetIso);
@@ -62,7 +62,7 @@ export const ProgramCopyWeekModal: React.FC<ProgramCopyWeekModalProps> = ({
   }, [isOpen, defaultTargetIso, isCopying, onClose]);
 
   const targetWeek = useMemo(
-    () => resolveIstanbulWeekDescriptor(targetDateInput || defaultTargetIso),
+    () => resolveRollingWindowDescriptor(targetDateInput || defaultTargetIso),
     [targetDateInput, defaultTargetIso]
   );
 
@@ -121,7 +121,7 @@ export const ProgramCopyWeekModal: React.FC<ProgramCopyWeekModalProps> = ({
             </label>
             <div className="flex flex-wrap gap-1.5">
               {QUICK_DELTAS.map((delta) => {
-                const candidate = shiftIstanbulWeek(sourceWeekDescriptor.weekStartIso, delta).weekStartIso;
+                const candidate = shiftRollingWindow(sourceWeekDescriptor.weekStartIso, delta * 7).weekStartIso;
                 const active = targetWeek.weekStartIso === candidate;
                 return (
                   <button

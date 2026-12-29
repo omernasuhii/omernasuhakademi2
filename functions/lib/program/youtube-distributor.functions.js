@@ -235,7 +235,7 @@ exports.aiDistributeWeeklyTasks = (0, https_1.onCall)(CALLABLE_OPTIONS, async (r
     const access = await (0, weekly_program_server_helpers_js_1.resolveActorProgramAccess)(firebase_admin_js_1.db, request.auth, studentUid);
     if (!access.canManagePlan)
         throw new https_1.HttpsError('permission-denied', 'WEEKLY_PROGRAM_PLAN_WRITE_DENIED');
-    const week = (0, weekly_program_server_helpers_js_1.resolveServerIstanbulWeek)(data.weekStartIso);
+    const week = (0, weekly_program_server_helpers_js_1.resolveServerRollingWindow)(data.weekStartIso);
     const mode = data.mode === 'by_duration' || data.mode === 'by_video_count' || data.mode === 'balanced_ai' ? data.mode : 'by_duration';
     const playlistId = (0, youtube_distributor_engine_js_1.extractValidatedYoutubePlaylistId)(data.playlistId) ?? null;
     const playlistTitle = (0, weekly_program_server_helpers_js_1.cleanTextField)(data.playlistTitle, 180) ?? 'YouTube Oynatma Listesi';
@@ -289,7 +289,7 @@ exports.aiDistributeWeeklyTasks = (0, https_1.onCall)(CALLABLE_OPTIONS, async (r
         const auditRef = firebase_admin_js_1.db.collection(weekly_program_server_helpers_js_1.AUDIT_LOGS_COLLECTION).doc();
         await auditRef.set((0, weekly_program_server_helpers_js_1.stripUndefinedDeepServer)({
             id: auditRef.id, action: 'youtube_playlist_distributed', actorUid: access.actorUid, actorRoleId: access.actorRoleId,
-            targetCollection: weekly_program_server_helpers_js_1.WEEKLY_PROGRAMS_COLLECTION, targetId: `wp_${studentUid}_${week.weekStartIso}`,
+            targetCollection: 'daily_programs', targetId: `${studentUid}_${week.weekStartIso}`,
             details: {
                 studentUid, weekStartIso: week.weekStartIso, mode, assignedVideoCount: baseResult.assignedVideoCount,
                 overflowVideoCount: baseResult.overflowVideoCount, aiEnhanced: enriched.aiEnhanced,

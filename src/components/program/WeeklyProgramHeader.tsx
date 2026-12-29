@@ -29,9 +29,12 @@ export interface WeeklyProgramHeaderProps {
   weightedWeeklyPercent?: number;
   streakQualifiedDaysCount?: number;
   spacedRepetitionBlockCount?: number;
+  onPrevDay?: () => void;
+  onNextDay?: () => void;
   onPrevWeek: () => void;
   onNextWeek: () => void;
   onCurrentWeek: () => void;
+  onSelectStartDate?: (dateIso: string) => void;
   onCoachGoalNoteChange: (note: string | null) => void;
   onOpenAddBlock: () => void;
   onOpenTaskPool?: () => void;
@@ -79,7 +82,8 @@ export const WeeklyProgramHeader: React.FC<WeeklyProgramHeaderProps> = ({
   publishState = 'published', hasPendingDraftRevision = false, isSavingDraft = false,
   isPublishing = false, isCopyingWeek = false, weightedWeeklyPercent,
   streakQualifiedDaysCount, spacedRepetitionBlockCount = 0,
-  onPrevWeek, onNextWeek, onCurrentWeek, onCoachGoalNoteChange, onOpenAddBlock, onOpenTaskPool,
+  onPrevDay, onNextDay, onPrevWeek, onNextWeek, onCurrentWeek, onSelectStartDate,
+  onCoachGoalNoteChange, onOpenAddBlock, onOpenTaskPool,
   onOpenYoutubeDistributor, onOpenTemplates, onOpenCarryOver, onOpenCopyWeek, onPrint, onSaveDraft,
   onSaveCoachDraft, onPublishProgram, onDiscardDraft, onAcceptLatestServer,
   onForceSaveDraft, onClearError,
@@ -118,18 +122,51 @@ export const WeeklyProgramHeader: React.FC<WeeklyProgramHeaderProps> = ({
 
   return (
     <section className="min-w-0 flex flex-col gap-3 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-[var(--shadow-sm)]">
-      {/* Üst Satır: Hafta Gezinme, Yayın Durumu & Rol Bazlı Aksiyonlar */}
+      {/* Üst Satır: Kayan 7 Günlük Pencere Gezinme, Yayın Durumu & Rol Bazlı Aksiyonlar */}
       <div className="flex flex-wrap items-center justify-between gap-3 min-w-0">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
           <div className="inline-flex items-center rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-0.5">
             <button type="button" onClick={onPrevWeek} aria-label={t('weeklyProgram.header.prevWeek')} title={t('weeklyProgram.header.prevWeek')} className={ICON_NAV_BTN}>
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             </button>
+            {onPrevDay && (
+              <button
+                type="button"
+                onClick={onPrevDay}
+                aria-label={t('weeklyProgram.header.prevDay')}
+                title={t('weeklyProgram.header.prevDay')}
+                className={`inline-flex h-8 items-center justify-center rounded-[var(--radius-sm)] px-1.5 text-[11px] font-semibold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] tabular-nums ${FOCUS_RING}`}
+              >
+                -1g
+              </button>
+            )}
             <div className="flex items-center gap-2 px-2.5 min-w-0">
               <CalendarDays className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" aria-hidden="true" />
               <span className="text-sm font-semibold text-[var(--text-primary)] whitespace-nowrap tabular-nums">{rangeLabel}</span>
-              <span className="hidden sm:inline font-mono text-xs text-[var(--text-muted)] tabular-nums">{weekDescriptor.isoWeekKey}</span>
+              {onSelectStartDate && (
+                <input
+                  type="date"
+                  value={weekDescriptor.weekStartIso}
+                  onChange={(e) => {
+                    if (e.target.value) onSelectStartDate(e.target.value);
+                  }}
+                  aria-label={t('weeklyProgram.header.startDateAria')}
+                  title={t('weeklyProgram.header.startDateAria')}
+                  className="hidden sm:inline-block h-7 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 text-[11px] text-[var(--text-secondary)] tabular-nums focus:border-[var(--border-focus)] focus:outline-none"
+                />
+              )}
             </div>
+            {onNextDay && (
+              <button
+                type="button"
+                onClick={onNextDay}
+                aria-label={t('weeklyProgram.header.nextDay')}
+                title={t('weeklyProgram.header.nextDay')}
+                className={`inline-flex h-8 items-center justify-center rounded-[var(--radius-sm)] px-1.5 text-[11px] font-semibold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] tabular-nums ${FOCUS_RING}`}
+              >
+                +1g
+              </button>
+            )}
             <button type="button" onClick={onNextWeek} aria-label={t('weeklyProgram.header.nextWeek')} title={t('weeklyProgram.header.nextWeek')} className={ICON_NAV_BTN}>
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </button>

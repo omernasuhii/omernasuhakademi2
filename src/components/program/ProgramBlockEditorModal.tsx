@@ -17,7 +17,7 @@ import {
 } from '@/lib/utils/program-calculations';
 import { SPACED_REPETITION_OFFSETS_DAYS } from '@/lib/utils/program-spaced-repetition';
 import {
-  detectDayTimeConflicts, isValidIsoDateString, parseClockTimeToMinutes,
+  detectDayTimeConflicts, getDayOfWeekFromIsoDate, isValidIsoDateString, parseClockTimeToMinutes,
   PROGRAM_DAYS_OF_WEEK, type ProgramDayOfWeek,
 } from '@/lib/utils/weekly-program-calendar';
 import type {
@@ -294,7 +294,18 @@ export const ProgramBlockEditorModal: React.FC<ProgramBlockEditorModalProps> = (
             <div className="min-w-0">
               <label className={LABEL_CLS}>{t('weeklyProgram.editor.dayLabel')}</label>
               <select value={form.dayOfWeek} onChange={(e) => patchForm({ dayOfWeek: Number(e.target.value) as ProgramDayOfWeek })} className={INPUT_CLS}>
-                {PROGRAM_DAYS_OF_WEEK.map((d) => <option key={d} value={d}>{t(`weeklyProgram.days.${d}`)}</option>)}
+                {PROGRAM_DAYS_OF_WEEK.map((slot) => {
+                  const slotDateIso = weekStartIso && isValidIsoDateString(weekStartIso)
+                    ? addDaysToIsoDate(weekStartIso, slot - 1)
+                    : null;
+                  const realDow = slotDateIso ? getDayOfWeekFromIsoDate(slotDateIso) : slot;
+                  const dayLabel = t(`weeklyProgram.days.${realDow}`);
+                  return (
+                    <option key={slot} value={slot}>
+                      {slotDateIso ? `${dayLabel} (${slotDateIso.slice(5)})` : dayLabel}
+                    </option>
+                  );
+                })}
               </select>
             </div>
             <div className="min-w-0">

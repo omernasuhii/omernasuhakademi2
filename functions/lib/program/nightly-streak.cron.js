@@ -6,26 +6,26 @@ const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
 const nightly_streak_rules_js_1 = require("./nightly-streak-rules.js");
 const weekly_program_server_helpers_js_1 = require("./weekly-program-server-helpers.js");
+const daily_program_window_store_js_1 = require("./daily-program-window-store.js");
 const NOTIFICATIONS_COLLECTION = 'notifications';
 const PAGE_SIZE = 200;
 const MAX_PAGES = 25;
-function parsePublishedWeekContext(snap, programId, weekStartIso, studentUid) {
-    const data = snap.exists ? snap.data() : undefined;
-    if (!snap.exists || !data || data.isDeleted === true || data.publishState === 'draft') {
-        return { programId, weekStartIso, ref: snap.ref, isPublishedActive: false, blocks: [], authorizedCoachUids: [] };
-    }
-    const rawBlocks = Array.isArray(data.blocks) ? data.blocks : [];
-    const blocks = [];
-    for (let i = 0; i < rawBlocks.length; i += 1) {
-        try {
-            blocks.push((0, weekly_program_server_helpers_js_1.sanitizeServerProgramBlock)(rawBlocks[i], studentUid, i));
+function buildWeekContext(state) {
+    const coaches = new Set();
+    for (const day of state.days) {
+        const ids = day.data?.participantProviderIds;
+        if (!Array.isArray(ids))
+            continue;
+        for (const id of ids) {
+            const u = (0, weekly_program_server_helpers_js_1.cleanTextField)(id, 128);
+            if (u)
+                coaches.add(u);
         }
-        catch { /* skip malformed legacy row */ }
     }
-    const coaches = Array.isArray(data.authorizedCoachUids)
-        ? Array.from(new Set(data.authorizedCoachUids.map((u) => (0, weekly_program_server_helpers_js_1.cleanTextField)(u, 128)).filter((u) => u !== null))).sort()
-        : [];
-    return { programId, weekStartIso, ref: snap.ref, isPublishedActive: true, blocks, authorizedCoachUids: coaches };
+    return {
+        programId: `${state.studentUid}_${state.startIso}`, weekStartIso: state.startIso, state,
+        isPublishedActive: state.exists, blocks: state.mainBlocks, authorizedCoachUids: Array.from(coaches).sort(),
+    };
 }
 function toExamCandidates(ctx) {
     if (!ctx.isPublishedActive)
@@ -89,32 +89,30 @@ async function writeQuietHoursNotifications(params) {
 async function evaluateSingleStudentNightly(params) {
     const { studentUid, todayIso, todayDayOfWeek, currentWeekStartIso, previousWeekStartIso } = params;
     const userRef = firebase_admin_js_1.db.collection(weekly_program_server_helpers_js_1.USERS_COLLECTION).doc(studentUid);
-    const currentProgramId = (0, weekly_program_server_helpers_js_1.buildServerWeeklyProgramDocId)(studentUid, currentWeekStartIso);
-    const previousProgramId = (0, weekly_program_server_helpers_js_1.buildServerWeeklyProgramDocId)(studentUid, previousWeekStartIso);
-    const currentProgRef = firebase_admin_js_1.db.collection(weekly_program_server_helpers_js_1.WEEKLY_PROGRAMS_COLLECTION).doc(currentProgramId);
-    const previousProgRef = firebase_admin_js_1.db.collection(weekly_program_server_helpers_js_1.WEEKLY_PROGRAMS_COLLECTION).doc(previousProgramId);
     return firebase_admin_js_1.db.runTransaction(async (tx) => {
-        const [userSnap, currentProgSnap, previousProgSnap] = await Promise.all([
-            tx.get(userRef), tx.get(currentProgRef), tx.get(previousProgRef),
+        const userSnap = await tx.get(userRef);
+        const [currentState, previousState0] = await Promise.all([
+            (0, daily_program_window_store_js_1.txReadWindow)(tx, studentUid, currentWeekStartIso, studentUid),
+            (0, daily_program_window_store_js_1.txReadWindow)(tx, studentUid, previousWeekStartIso, studentUid),
         ]);
         const userData = userSnap.exists ? userSnap.data() : undefined;
         if (!userSnap.exists || !userData || userData.isDeleted === true) {
             return { evaluated: false, evaluation: null, authorizedCoachUids: [], studentDisplayName: 'Öğrenci' };
         }
         const studentDisplayName = resolveStudentDisplayName(userData);
-        const previousState = (0, nightly_streak_rules_js_1.normalizeStudentStreakState)(userData.streak);
-        if (previousState.lastEvaluatedDateIso === todayIso) {
+        const streakBefore = (0, nightly_streak_rules_js_1.normalizeStudentStreakState)(userData.streak);
+        if (streakBefore.lastEvaluatedDateIso === todayIso) {
             return { evaluated: false, evaluation: null, authorizedCoachUids: [], studentDisplayName };
         }
-        const currentCtx = parsePublishedWeekContext(currentProgSnap, currentProgramId, currentWeekStartIso, studentUid);
-        const previousCtx = parsePublishedWeekContext(previousProgSnap, previousProgramId, previousWeekStartIso, studentUid);
+        const currentCtx = buildWeekContext(currentState);
+        const previousCtx = buildWeekContext(previousState0);
         const todayMetrics = (0, weekly_program_server_helpers_js_1.computeServerSingleDayWeightedMetrics)({ dayOfWeek: todayDayOfWeek, blocks: currentCtx.blocks });
         const overdueExams = (0, nightly_streak_rules_js_1.findOverdueUnpenalizedExamBlocks)({
             candidates: [...toExamCandidates(currentCtx), ...toExamCandidates(previousCtx)],
             todayIstanbulIso: todayIso,
         });
         const evaluation = (0, nightly_streak_rules_js_1.evaluateStudentNightlyStreak)({
-            todayIstanbulIso: todayIso, previousState,
+            todayIstanbulIso: todayIso, previousState: streakBefore,
             hasActiveTasksToday: todayMetrics.hasActiveTasks,
             weightedCompletionPercentToday: todayMetrics.weightedCompletionPercent,
             overdueUnpenalizedExams: overdueExams,
@@ -141,13 +139,8 @@ async function evaluateSingleStudentNightly(params) {
                 const blockIds = penalizedByProgram.get(ctx.programId);
                 if (!ctx.isPublishedActive || !blockIds || blockIds.size === 0)
                     continue;
-                const stampedBlocks = (0, weekly_program_server_helpers_js_1.sortServerProgramBlocks)(ctx.blocks.map((blk) => (blockIds.has(blk.id) ? { ...blk, examPenaltyAppliedAtIso: todayIso } : blk)));
-                tx.update(ctx.ref, (0, weekly_program_server_helpers_js_1.stripUndefinedDeepServer)({
-                    blocks: stampedBlocks,
-                    summary: (0, weekly_program_server_helpers_js_1.computeServerWeeklySummary)(ctx.weekStartIso, stampedBlocks),
-                    contentHash: (0, weekly_program_server_helpers_js_1.computeServerProgramContentHash)(ctx.weekStartIso, stampedBlocks),
-                    updatedAt: firebase_admin_js_1.FieldValue.serverTimestamp(),
-                }));
+                const stampedBlocks = ctx.blocks.map((blk) => (blockIds.has(blk.id) ? { ...blk, examPenaltyAppliedAtIso: todayIso } : blk));
+                (0, daily_program_window_store_js_1.txWriteWindow)(tx, ctx.state, { target: 'main', blocks: stampedBlocks, actorUid: 'system_cron', participantProviderIds: [], participantOrgIds: [] });
             }
         }
         return { evaluated: true, evaluation, authorizedCoachUids: Array.from(coachUidSet).sort(), studentDisplayName };
@@ -160,9 +153,9 @@ exports.nightlyStreakSyncCron = (0, scheduler_1.onSchedule)({
 }, async () => {
     const startedMs = Date.now();
     const todayIso = (0, weekly_program_server_helpers_js_1.getServerIstanbulTodayIso)(new Date());
-    const todayDayOfWeek = (0, weekly_program_server_helpers_js_1.getServerDayOfWeekFromIsoDate)(todayIso);
-    const currentWeek = (0, weekly_program_server_helpers_js_1.resolveServerIstanbulWeek)(todayIso);
-    const previousWeek = (0, weekly_program_server_helpers_js_1.shiftServerIstanbulWeek)(currentWeek.weekStartIso, -1);
+    const todayDayOfWeek = 7;
+    const currentWeek = { weekStartIso: (0, weekly_program_server_helpers_js_1.addDaysIsoServer)(todayIso, -6) };
+    const previousWeek = { weekStartIso: (0, weekly_program_server_helpers_js_1.addDaysIsoServer)(todayIso, -13) };
     const summary = {
         todayIso, evaluatedStudents: 0, alreadyEvaluated: 0, restDays: 0, incremented: 0,
         freezesEarned: 0, freezesConsumed: 0, broken: 0, examPenaltiesApplied: 0, failedStudents: 0, durationMs: 0,

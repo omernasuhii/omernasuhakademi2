@@ -1,49 +1,30 @@
 // FILE: functions/src/program/weekly-program.functions.ts
-import type { DocumentData, DocumentReference, Transaction } from 'firebase-admin/firestore';
+import type { Transaction } from 'firebase-admin/firestore';
 import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https';
 import { isSuperAdminClaims } from '../auth/staff-permissions.js';
 import { db, FieldValue } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
 import {
-  AUDIT_LOGS_COLLECTION, buildDeterministicServerId, buildServerWeeklyProgramDocId, clampInt, cleanTextField,
-  collectAuthorizedViewerUidsAndOrgIds, computeServerProgramContentHash, computeServerWeeklySummary,
+  AUDIT_LOGS_COLLECTION, buildDeterministicServerId, clampInt, cleanTextField,
+  collectAuthorizedViewerUidsAndOrgIds, computeServerWeeklySummary, computeServerProgramContentHash,
   enforceBlockMutationGuard, formatMinutesToClockTime, isPlainRecord, MAX_BLOCKS_PER_WEEK, MAX_TEMPLATE_BLOCKS,
   MEMBERSHIPS_COLLECTION, nullableClampInt, parseClockTimeToMinutes, resolveActorProgramAccess,
-  resolveServerIstanbulWeek, sanitizeServerProgramBlock, shiftServerIstanbulWeek, sortServerProgramBlocks,
-  stripUndefinedDeepServer, USERS_COLLECTION, WEEKLY_PROGRAM_TEMPLATES_COLLECTION, WEEKLY_PROGRAMS_COLLECTION,
-  type ServerIstanbulWeekDescriptor, type ServerProgramAccessContext, type ServerProgramBlockStatus,
-  type ServerWeeklyProgramBlock, type ServerWeeklyProgramSummary,
+  resolveServerRollingWindow, sanitizeServerProgramBlock, sortServerProgramBlocks,
+  stripUndefinedDeepServer, USERS_COLLECTION, addDaysIsoServer,
+  type ServerProgramBlockStatus, type ServerWeeklyProgramBlock,
 } from './weekly-program-server-helpers.js';
+import {
+  buildDailyProgramDocId, DAILY_PROGRAMS_COLLECTION, txReadWindow, txWriteWindow,
+} from './daily-program-window-store.js';
+
+const PROGRAM_TEMPLATES_COLLECTION = 'program_templates' as const;
 
 const CALLABLE_OPTIONS = { region: 'europe-west1' as const, maxInstances: 20 } as const;
 const ALLOWED_EXECUTION_STATUSES = new Set<ServerProgramBlockStatus>(['planned', 'in_progress', 'completed', 'partial', 'missed']);
 const DEFAULT_CARRY_STATUSES = new Set<ServerProgramBlockStatus>(['planned', 'partial', 'missed']);
 const PROTECTED_TEMPLATE_STATUSES = new Set<ServerProgramBlockStatus>(['completed', 'partial', 'in_progress']);
 const TEMPLATE_MANAGER_ROLES = new Set(['coach', 'institution_admin', 'exam_coordinator', 'hq_admin', 'super_admin']);
-const EXAM_CATEGORIES = new Set(['YKS', 'LGS', 'KPSS', 'SCHOOL', 'OTHER']);
 const TEMPLATE_SCOPES = new Set(['personal', 'institution', 'system']);
-
-function parseExistingBlocks(docData: DocumentData | undefined, fallbackUid: string): ServerWeeklyProgramBlock[] {
-  if (!docData || !Array.isArray(docData.blocks)) return [];
-  const out: ServerWeeklyProgramBlock[] = [];
-  for (let i = 0; i < docData.blocks.length; i += 1) {
-    try { out.push(sanitizeServerProgramBlock(docData.blocks[i], fallbackUid, i)); } catch { /* skip malformed legacy row */ }
-  }
-  return out;
-}
-
-function writeProgramDoc(
-  tx: Transaction, docRef: DocumentReference, exists: boolean,
-  p: { docId: string; studentUid: string; week: ServerIstanbulWeekDescriptor; blocks: ServerWeeklyProgramBlock[]; summary: ServerWeeklyProgramSummary; contentHash: string; coachWeeklyGoalNote: string | null; authorizedViewerUids: string[]; orgIds: string[]; access: ServerProgramAccessContext }
-): void {
-  tx.set(docRef, stripUndefinedDeepServer({
-    id: p.docId, studentUid: p.studentUid, weekStartIso: p.week.weekStartIso, weekEndIso: p.week.weekEndIso, isoWeekKey: p.week.isoWeekKey,
-    blocks: p.blocks, summary: p.summary, contentHash: p.contentHash, coachWeeklyGoalNote: p.coachWeeklyGoalNote,
-    authorizedViewerUids: p.authorizedViewerUids, orgIds: p.orgIds, isDeleted: false,
-    lastUpdatedByUid: p.access.actorUid, lastUpdatedByRoleId: p.access.actorRoleId,
-    updatedAt: FieldValue.serverTimestamp(), ...(exists ? {} : { createdAt: FieldValue.serverTimestamp() }),
-  }), { merge: true });
-}
 
 function writeProgramAuditLog(
   tx: Transaction,
@@ -52,7 +33,7 @@ function writeProgramAuditLog(
   const ref = db.collection(AUDIT_LOGS_COLLECTION).doc();
   tx.set(ref, stripUndefinedDeepServer({
     id: ref.id, action: payload.action, actorUid: payload.actorUid, actorRoleId: payload.actorRoleId,
-    targetCollection: WEEKLY_PROGRAMS_COLLECTION, targetId: payload.targetId, details: payload.details,
+    targetCollection: DAILY_PROGRAMS_COLLECTION, targetId: payload.targetId, details: payload.details,
     createdAt: FieldValue.serverTimestamp(), expiresAt: buildTtlTimestamp(180),
   }));
 }
@@ -65,7 +46,7 @@ export const saveWeeklyProgram = onCall(CALLABLE_OPTIONS, async (request: Callab
   if (!studentUid) throw new HttpsError('invalid-argument', 'INVALID_STUDENT_UID');
   if (!Array.isArray(data.blocks)) throw new HttpsError('invalid-argument', 'INVALID_BLOCKS');
   if (data.blocks.length > MAX_BLOCKS_PER_WEEK) throw new HttpsError('invalid-argument', 'MAX_BLOCKS_PER_WEEK_EXCEEDED');
-  const week = resolveServerIstanbulWeek(data.weekStartIso);
+  const week = resolveServerRollingWindow(data.weekStartIso);
   const access = await resolveActorProgramAccess(db, request.auth, studentUid);
   if (!access.canManagePlan && !access.canManageOwnPrivateLessonsOnly) {
     throw new HttpsError('permission-denied', access.roleKind === 'parent' ? 'PARENT_READ_ONLY' : 'WEEKLY_PROGRAM_WRITE_DENIED');
@@ -74,21 +55,22 @@ export const saveWeeklyProgram = onCall(CALLABLE_OPTIONS, async (request: Callab
   const expectedContentHash = cleanTextField(data.expectedContentHash, 128);
   const hasGoalNoteField = Object.prototype.hasOwnProperty.call(data, 'coachWeeklyGoalNote');
   const incomingGoalNote = cleanTextField(data.coachWeeklyGoalNote, 600);
-  const { authorizedViewerUids, orgIds } = await collectAuthorizedViewerUidsAndOrgIds(db, studentUid);
-  const docId = buildServerWeeklyProgramDocId(studentUid, week.weekStartIso);
-  const docRef = db.collection(WEEKLY_PROGRAMS_COLLECTION).doc(docId);
+  const { authorizedCoachUids, orgIds } = await collectAuthorizedViewerUidsAndOrgIds(db, studentUid);
+  const docId = buildDailyProgramDocId(studentUid, week.weekStartIso);
 
   return db.runTransaction(async (tx) => {
-    const snap = await tx.get(docRef);
-    const existingData = snap.exists ? snap.data() : undefined;
-    if (expectedContentHash && existingData && typeof existingData.contentHash === 'string' && existingData.contentHash !== expectedContentHash) {
+    const state = await txReadWindow(tx, studentUid, week.weekStartIso, access.actorUid);
+    if (expectedContentHash && state.exists && state.mainContentHash !== expectedContentHash) {
       throw new HttpsError('aborted', 'WEEKLY_PROGRAM_CONCURRENT_MODIFICATION');
     }
-    const guardedBlocks = enforceBlockMutationGuard({ access, existingBlocks: parseExistingBlocks(existingData, access.actorUid), incomingBlocks, actorUid: access.actorUid });
+    const guardedBlocks = enforceBlockMutationGuard({ access, existingBlocks: state.mainBlocks, incomingBlocks, actorUid: access.actorUid });
     const summary = computeServerWeeklySummary(week.weekStartIso, guardedBlocks);
     const contentHash = computeServerProgramContentHash(week.weekStartIso, guardedBlocks);
-    const coachWeeklyGoalNote = access.canWriteCoachNotes && hasGoalNoteField ? incomingGoalNote : (cleanTextField(existingData?.coachWeeklyGoalNote, 600) ?? null);
-    writeProgramDoc(tx, docRef, snap.exists, { docId, studentUid, week, blocks: guardedBlocks, summary, contentHash, coachWeeklyGoalNote, authorizedViewerUids, orgIds, access });
+    txWriteWindow(tx, state, {
+      target: 'main', blocks: guardedBlocks, actorUid: access.actorUid,
+      goalNote: access.canWriteCoachNotes && hasGoalNoteField ? incomingGoalNote : undefined,
+      participantProviderIds: [...authorizedCoachUids, access.actorUid], participantOrgIds: orgIds,
+    });
     writeProgramAuditLog(tx, { action: 'weekly_program_saved', actorUid: access.actorUid, actorRoleId: access.actorRoleId, targetId: docId, details: { studentUid, weekStartIso: week.weekStartIso, blockCount: guardedBlocks.length, conflictCount: summary.conflictCount } });
     return { saved: true as const, programId: docId, weekStartIso: week.weekStartIso, isoWeekKey: week.isoWeekKey, contentHash, summary, blockCount: guardedBlocks.length };
   });
@@ -102,16 +84,15 @@ export const logProgramBlockExecution = onCall(CALLABLE_OPTIONS, async (request:
   if (!studentUid || !blockId) throw new HttpsError('invalid-argument', 'INVALID_EXECUTION_INPUT');
   const status = typeof data.status === 'string' && ALLOWED_EXECUTION_STATUSES.has(data.status as ServerProgramBlockStatus) ? (data.status as ServerProgramBlockStatus) : null;
   if (!status) throw new HttpsError('invalid-argument', 'INVALID_BLOCK_STATUS');
-  const week = resolveServerIstanbulWeek(data.weekStartIso);
+  const week = resolveServerRollingWindow(data.weekStartIso);
   const access = await resolveActorProgramAccess(db, request.auth, studentUid);
   if (!access.canLogExecution) throw new HttpsError('permission-denied', 'EXECUTION_LOG_FORBIDDEN');
-  const docId = buildServerWeeklyProgramDocId(studentUid, week.weekStartIso);
-  const docRef = db.collection(WEEKLY_PROGRAMS_COLLECTION).doc(docId);
+  const docId = buildDailyProgramDocId(studentUid, week.weekStartIso);
 
   return db.runTransaction(async (tx) => {
-    const snap = await tx.get(docRef);
-    if (!snap.exists || snap.data()?.isDeleted === true) throw new HttpsError('not-found', 'WEEKLY_PROGRAM_NOT_FOUND');
-    const blocks = parseExistingBlocks(snap.data(), access.actorUid);
+    const state = await txReadWindow(tx, studentUid, week.weekStartIso, access.actorUid);
+    if (!state.exists) throw new HttpsError('not-found', 'WEEKLY_PROGRAM_NOT_FOUND');
+    const blocks = state.mainBlocks;
     const targetIdx = blocks.findIndex((b) => b.id === blockId);
     if (targetIdx < 0) throw new HttpsError('not-found', 'PROGRAM_BLOCK_NOT_FOUND');
     const prev = blocks[targetIdx];
@@ -127,10 +108,7 @@ export const logProgramBlockExecution = onCall(CALLABLE_OPTIONS, async (request:
     const nextBlocks = sortServerProgramBlocks(blocks.map((b, i) => (i === targetIdx ? updatedBlock : b)));
     const summary = computeServerWeeklySummary(week.weekStartIso, nextBlocks);
     const contentHash = computeServerProgramContentHash(week.weekStartIso, nextBlocks);
-    tx.update(docRef, stripUndefinedDeepServer({
-      blocks: nextBlocks, summary, contentHash, lastUpdatedByUid: access.actorUid, lastUpdatedByRoleId: access.actorRoleId,
-      lastExecutionLoggedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
-    }));
+    txWriteWindow(tx, state, { target: 'main', blocks: nextBlocks, actorUid: access.actorUid, participantProviderIds: [access.actorUid], participantOrgIds: [] });
     return { updated: true as const, programId: docId, blockId, block: updatedBlock, contentHash, summary };
   });
 });
@@ -141,22 +119,23 @@ export const carryOverWeeklyProgramBlocks = onCall(CALLABLE_OPTIONS, async (requ
   if (!isPlainRecord(data)) throw new HttpsError('invalid-argument', 'INVALID_PAYLOAD');
   const studentUid = cleanTextField(data.studentUid, 128);
   if (!studentUid) throw new HttpsError('invalid-argument', 'INVALID_STUDENT_UID');
-  const sourceWeek = resolveServerIstanbulWeek(data.sourceWeekStartIso);
-  const targetWeek = shiftServerIstanbulWeek(sourceWeek.weekStartIso, 1);
+  const sourceWeek = resolveServerRollingWindow(data.sourceWeekStartIso);
+  const targetWeek = resolveServerRollingWindow(addDaysIsoServer(sourceWeek.weekStartIso, 7));
   const access = await resolveActorProgramAccess(db, request.auth, studentUid);
   if (!access.canManagePlan) throw new HttpsError('permission-denied', 'CARRY_OVER_FORBIDDEN');
   const requestedIds = Array.isArray(data.blockIds) ? new Set(data.blockIds.map((x) => cleanTextField(x, 120)).filter((x): x is string => x !== null)) : null;
   const targetDayStrategy = data.targetDayStrategy === 'start_of_week' ? 'start_of_week' : 'preserve_day';
   const markSource = data.markSourceAsCarriedOver !== false;
-  const { authorizedViewerUids, orgIds } = await collectAuthorizedViewerUidsAndOrgIds(db, studentUid);
-  const [sourceDocId, targetDocId] = [buildServerWeeklyProgramDocId(studentUid, sourceWeek.weekStartIso), buildServerWeeklyProgramDocId(studentUid, targetWeek.weekStartIso)];
-  const [sourceRef, targetRef] = [db.collection(WEEKLY_PROGRAMS_COLLECTION).doc(sourceDocId), db.collection(WEEKLY_PROGRAMS_COLLECTION).doc(targetDocId)];
+  const { authorizedCoachUids, orgIds } = await collectAuthorizedViewerUidsAndOrgIds(db, studentUid);
+  const targetDocId = buildDailyProgramDocId(studentUid, targetWeek.weekStartIso);
+  const participantProviderIds = [...authorizedCoachUids, access.actorUid];
 
   return db.runTransaction(async (tx) => {
-    const [sourceSnap, targetSnap] = await Promise.all([tx.get(sourceRef), tx.get(targetRef)]);
-    if (!sourceSnap.exists || sourceSnap.data()?.isDeleted === true) throw new HttpsError('not-found', 'SOURCE_WEEKLY_PROGRAM_NOT_FOUND');
-    const sourceBlocks = parseExistingBlocks(sourceSnap.data(), access.actorUid);
-    const targetExisting = parseExistingBlocks(targetSnap.exists ? targetSnap.data() : undefined, access.actorUid);
+    const sourceState = await txReadWindow(tx, studentUid, sourceWeek.weekStartIso, access.actorUid);
+    const targetState = await txReadWindow(tx, studentUid, targetWeek.weekStartIso, access.actorUid);
+    if (!sourceState.exists) throw new HttpsError('not-found', 'SOURCE_WEEKLY_PROGRAM_NOT_FOUND');
+    const sourceBlocks = sourceState.mainBlocks;
+    const targetExisting = targetState.mainBlocks;
     const alreadyCarriedIds = new Set(targetExisting.filter((b) => b.carriedFromWeekStartIso === sourceWeek.weekStartIso && b.carriedFromBlockId).map((b) => b.carriedFromBlockId!));
     const created: ServerWeeklyProgramBlock[] = [];
     const carriedSourceIds = new Set<string>();
@@ -189,18 +168,10 @@ export const carryOverWeeklyProgramBlocks = onCall(CALLABLE_OPTIONS, async (requ
     if (mergedTarget.length > MAX_BLOCKS_PER_WEEK) throw new HttpsError('invalid-argument', 'MAX_BLOCKS_PER_WEEK_EXCEEDED');
     const targetSummary = computeServerWeeklySummary(targetWeek.weekStartIso, mergedTarget);
     if (created.length > 0) {
-      writeProgramDoc(tx, targetRef, targetSnap.exists, {
-        docId: targetDocId, studentUid, week: targetWeek, blocks: mergedTarget, summary: targetSummary,
-        contentHash: computeServerProgramContentHash(targetWeek.weekStartIso, mergedTarget),
-        coachWeeklyGoalNote: cleanTextField(targetSnap.data()?.coachWeeklyGoalNote, 600) ?? null, authorizedViewerUids, orgIds, access,
-      });
+      txWriteWindow(tx, targetState, { target: 'main', blocks: mergedTarget, actorUid: access.actorUid, participantProviderIds, participantOrgIds: orgIds });
       if (markSource) {
         const nextSourceBlocks = sourceBlocks.map((b) => (carriedSourceIds.has(b.id) ? { ...b, status: 'carried_over' as const } : b));
-        tx.update(sourceRef, stripUndefinedDeepServer({
-          blocks: nextSourceBlocks, summary: computeServerWeeklySummary(sourceWeek.weekStartIso, nextSourceBlocks),
-          contentHash: computeServerProgramContentHash(sourceWeek.weekStartIso, nextSourceBlocks),
-          authorizedViewerUids, orgIds, lastUpdatedByUid: access.actorUid, lastUpdatedByRoleId: access.actorRoleId, updatedAt: FieldValue.serverTimestamp(),
-        }));
+        txWriteWindow(tx, sourceState, { target: 'main', blocks: nextSourceBlocks, actorUid: access.actorUid, participantProviderIds, participantOrgIds: orgIds });
       }
       writeProgramAuditLog(tx, { action: 'weekly_program_carried_over', actorUid: access.actorUid, actorRoleId: access.actorRoleId, targetId: targetDocId, details: { studentUid, sourceWeekStartIso: sourceWeek.weekStartIso, targetWeekStartIso: targetWeek.weekStartIso, carriedCount: created.length, skippedAlreadyCarriedCount } });
     }
@@ -245,19 +216,19 @@ export const saveWeeklyProgramTemplate = onCall(CALLABLE_OPTIONS, async (request
   const title = cleanTextField(data.title, 140);
   if (!archive && !title) throw new HttpsError('invalid-argument', 'INVALID_TEMPLATE_TITLE');
   const requestedId = cleanTextField(data.templateId, 120);
-  const templateRef = requestedId ? db.collection(WEEKLY_PROGRAM_TEMPLATES_COLLECTION).doc(requestedId) : db.collection(WEEKLY_PROGRAM_TEMPLATES_COLLECTION).doc();
+  const templateRef = requestedId ? db.collection(PROGRAM_TEMPLATES_COLLECTION).doc(requestedId) : db.collection(PROGRAM_TEMPLATES_COLLECTION).doc();
   const existingSnap = requestedId ? await templateRef.get() : null;
   if (existingSnap?.exists) {
     const prev = existingSnap.data()!;
     const prevOrg = cleanTextField(prev.orgId, 128);
-    if (!isSuper && prev.ownerUid !== actorUid && !(prev.scope === 'institution' && prevOrg !== null && ['institution_admin', 'exam_coordinator'].includes(activeOrgRoles.get(prevOrg) ?? ''))) {
+    if (!isSuper && prev.ownerUserId !== actorUid && !(prev.isSharedInOrg === true && prevOrg !== null && ['institution_admin', 'exam_coordinator'].includes(activeOrgRoles.get(prevOrg) ?? ''))) {
       throw new HttpsError('permission-denied', 'TEMPLATE_OWNER_REQUIRED');
     }
   } else if (archive) {
     throw new HttpsError('not-found', 'TEMPLATE_NOT_FOUND');
   }
   if (archive) {
-    await templateRef.update({ isDeleted: true, archivedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(), updatedByUid: actorUid });
+    await templateRef.update({ isDeleted: true, updatedAt: FieldValue.serverTimestamp() });
     return { saved: true as const, templateId: templateRef.id, archived: true, blockCount: 0 };
   }
   const blocks = sortServerProgramBlocks(rawBlocks.map((b, i) => sanitizeServerProgramBlock(b, actorUid, i))).map((b) => ({
@@ -267,16 +238,15 @@ export const saveWeeklyProgramTemplate = onCall(CALLABLE_OPTIONS, async (request
     startTime: b.startTime, endTime: b.endTime, plannedMinutes: b.plannedMinutes, targetQuestions: b.targetQuestions,
     lockedByCoach: b.lockedByCoach, coachNote: b.coachNote,
   }));
-  const nonBreak = blocks.filter((b) => b.blockType !== 'break');
-  const examCategory = typeof data.examCategory === 'string' && EXAM_CATEGORIES.has(data.examCategory) ? data.examCategory : 'YKS';
-  const tags = Array.isArray(data.tags) ? Array.from(new Set(data.tags.map((x) => cleanTextField(x, 40)).filter((x): x is string => x !== null))).slice(0, 15) : [];
+  const dayOffsetBlocks = Array.from({ length: 7 }, (_, dayOffset) => ({ dayOffset, tasks: blocks.filter((b) => b.dayOfWeek === dayOffset + 1) })).filter((d) => d.tasks.length > 0);
   await templateRef.set(stripUndefinedDeepServer({
-    id: templateRef.id, ownerUid: existingSnap?.exists ? (existingSnap.data()!.ownerUid as string) : actorUid,
-    orgId: scope === 'institution' ? claimOrgId : null, scope, title: title!, description: cleanTextField(data.description, 500),
-    examCategory, trackId: cleanTextField(data.trackId, 40), tags, blocks, blockCount: blocks.length,
-    totalPlannedMinutes: nonBreak.reduce((a, b) => a + b.plannedMinutes, 0),
-    totalTargetQuestions: nonBreak.reduce((a, b) => a + b.targetQuestions, 0),
-    isDeleted: false, updatedByUid: actorUid, updatedAt: FieldValue.serverTimestamp(),
+    id: templateRef.id,
+    ownerUserId: existingSnap?.exists ? (existingSnap.data()!.ownerUserId as string) : actorUid,
+    ownerRoleId: existingSnap?.exists ? (existingSnap.data()!.ownerRoleId as string) : effectiveRole,
+    orgId: scope === 'institution' ? claimOrgId : null, title: title!, description: cleanTextField(data.description, 500),
+    levelId: cleanTextField(data.levelId, 128), trackId: cleanTextField(data.trackId, 40), dayOffsetBlocks,
+    isSharedInOrg: scope === 'institution' || scope === 'system',
+    isDeleted: false, updatedAt: FieldValue.serverTimestamp(),
     ...(existingSnap?.exists ? {} : { createdAt: FieldValue.serverTimestamp() }),
   }), { merge: true });
   return { saved: true as const, templateId: templateRef.id, archived: false, blockCount: blocks.length };
@@ -289,26 +259,33 @@ export const applyWeeklyProgramTemplate = onCall(CALLABLE_OPTIONS, async (reques
   const [templateId, studentUid] = [cleanTextField(data.templateId, 120), cleanTextField(data.studentUid, 128)];
   const mode = data.mode === 'replace_planned' || data.mode === 'merge_append' ? data.mode : null;
   if (!templateId || !studentUid || !mode) throw new HttpsError('invalid-argument', 'INVALID_TEMPLATE_APPLY_INPUT');
-  const week = resolveServerIstanbulWeek(data.targetWeekStartIso);
+  const week = resolveServerRollingWindow(data.targetWeekStartIso);
   const access = await resolveActorProgramAccess(db, request.auth, studentUid);
   if (!access.canManagePlan || !access.canLockBlocks) throw new HttpsError('permission-denied', 'TEMPLATE_APPLY_COACH_ONLY');
 
-  const templateSnap = await db.collection(WEEKLY_PROGRAM_TEMPLATES_COLLECTION).doc(templateId).get();
+  const templateSnap = await db.collection(PROGRAM_TEMPLATES_COLLECTION).doc(templateId).get();
   if (!templateSnap.exists || templateSnap.data()?.isDeleted === true) throw new HttpsError('not-found', 'TEMPLATE_NOT_FOUND');
   const tpl = templateSnap.data()!;
   const tplOrg = cleanTextField(tpl.orgId, 128);
-  if (!access.isSuperAdmin && tpl.scope !== 'system' && tpl.ownerUid !== access.actorUid && !(tpl.scope === 'institution' && tplOrg !== null && access.actorOrgIds.includes(tplOrg))) {
+  const isSystemTpl = tplOrg === null && tpl.isSharedInOrg === true;
+  if (!access.isSuperAdmin && !isSystemTpl && tpl.ownerUserId !== access.actorUid && !(tpl.isSharedInOrg === true && tplOrg !== null && access.actorOrgIds.includes(tplOrg))) {
     throw new HttpsError('permission-denied', 'TEMPLATE_ACCESS_DENIED');
   }
-  const tplRawBlocks = Array.isArray(tpl.blocks) ? tpl.blocks : [];
+  const tplRawBlocks: unknown[] = [];
+  if (Array.isArray(tpl.dayOffsetBlocks)) {
+    for (const day of tpl.dayOffsetBlocks) {
+      if (!isPlainRecord(day) || !Array.isArray(day.tasks)) continue;
+      const offset = clampInt(day.dayOffset, 0, 6, 0);
+      for (const task of day.tasks) if (isPlainRecord(task)) tplRawBlocks.push({ ...task, dayOfWeek: offset + 1 });
+    }
+  }
   const lockOverride = typeof data.lockAppliedBlocks === 'boolean' ? data.lockAppliedBlocks : undefined;
-  const { authorizedViewerUids, orgIds } = await collectAuthorizedViewerUidsAndOrgIds(db, studentUid);
-  const docId = buildServerWeeklyProgramDocId(studentUid, week.weekStartIso);
-  const docRef = db.collection(WEEKLY_PROGRAMS_COLLECTION).doc(docId);
+  const { authorizedCoachUids, orgIds } = await collectAuthorizedViewerUidsAndOrgIds(db, studentUid);
+  const docId = buildDailyProgramDocId(studentUid, week.weekStartIso);
 
   return db.runTransaction(async (tx) => {
-    const snap = await tx.get(docRef);
-    const existing = parseExistingBlocks(snap.exists ? snap.data() : undefined, access.actorUid);
+    const state = await txReadWindow(tx, studentUid, week.weekStartIso, access.actorUid);
+    const existing = state.mainBlocks;
     const protectedBlocks = existing.filter((b) => PROTECTED_TEMPLATE_STATUSES.has(b.status));
     const kept = mode === 'replace_planned' ? protectedBlocks : existing;
     const replacedCount = mode === 'replace_planned' ? existing.length - kept.length : 0;
@@ -326,10 +303,7 @@ export const applyWeeklyProgramTemplate = onCall(CALLABLE_OPTIONS, async (reques
     if (merged.length > MAX_BLOCKS_PER_WEEK) throw new HttpsError('invalid-argument', 'MAX_BLOCKS_PER_WEEK_EXCEEDED');
     const summary = computeServerWeeklySummary(week.weekStartIso, merged);
     const contentHash = computeServerProgramContentHash(week.weekStartIso, merged);
-    writeProgramDoc(tx, docRef, snap.exists, {
-      docId, studentUid, week, blocks: merged, summary, contentHash,
-      coachWeeklyGoalNote: cleanTextField(snap.data()?.coachWeeklyGoalNote, 600) ?? null, authorizedViewerUids, orgIds, access,
-    });
+    txWriteWindow(tx, state, { target: 'main', blocks: merged, actorUid: access.actorUid, participantProviderIds: [...authorizedCoachUids, access.actorUid], participantOrgIds: orgIds });
     writeProgramAuditLog(tx, { action: 'weekly_program_template_applied', actorUid: access.actorUid, actorRoleId: access.actorRoleId, targetId: docId, details: { studentUid, templateId, weekStartIso: week.weekStartIso, mode, addedCount: added.length, replacedCount, preservedCompletedCount: protectedBlocks.length } });
     return { applied: true as const, programId: docId, weekStartIso: week.weekStartIso, addedCount: added.length, replacedCount, preservedCompletedCount: protectedBlocks.length, contentHash, summary };
   });

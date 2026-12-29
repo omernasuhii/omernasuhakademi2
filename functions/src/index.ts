@@ -235,3 +235,5 @@ export {
   fetchYoutubePlaylist,
   aiDistributeWeeklyTasks,
 } from './program/youtube-distributor.functions.js';
+
+export { onExamResultCreatedAutoCloseTask } from './program/exam-program-autoclose.trigger.js';
