@@ -6,11 +6,21 @@ import { stripUndefinedDeep, toFiniteNumber } from './firestore-safe';
 
 export interface CatalogRowIssue { rowNumber: number; code: string; message: string; rawPreview?: string; }
 
+export interface NormalizedYoutubeEpisodeItem {
+  id: string;
+  title: string;
+  videoUrl: string;
+  topicId?: string | null;
+  durationSeconds: number;
+  sortOrder: number;
+}
+
 export interface NormalizedCuratedYoutubeResource {
   id: string; resourceType: 'youtube_channel' | 'youtube_playlist'; title: string; channelName: string;
   channelHandle: string | null; channelId: string | null; playlistId: string | null; url: string;
   subjectId: string | null; subjectTitle: string | null; levelIds: string[]; levelCodes: string[];
   videoCount: number | null; totalDurationMinutes: number | null; tags: string[]; description: string | null;
+  videos?: NormalizedYoutubeEpisodeItem[];
   searchTokens: string[]; orderIndex: number; isActive: boolean; isDeleted: false; contentHash: string;
 }
 
@@ -206,6 +216,25 @@ export function normalizeYoutubeResourcesPayload(input: {
     const tags = Array.from(new Set(parseStringList(pick(obj, ['etiketler', 'tags'])).map((t) => slugifyTurkishKey(t)).filter(Boolean))).sort();
     const id = resourceType === 'youtube_playlist' && playlistId ? `yt_pl_${playlistId}` : buildDeterministicCatalogId('yt_ch', [chIdentity.channelId ?? chIdentity.channelHandle ?? safeUrl ?? channelName]);
     const description = cleanStr(pick(obj, ['aciklama', 'description'])) || null;
+    const rawVideos = Array.isArray(obj['videos']) ? obj['videos'].slice(0, 300) : [];
+    const videos: NormalizedYoutubeEpisodeItem[] = [];
+    rawVideos.forEach((v, vIdx) => {
+      if (!isRecord(v)) return;
+      const vTitle = cleanStr(pick(v, ['title', 'baslik', 'name']));
+      if (!vTitle) return;
+      const vUrl = sanitizeSafeHttpUrl(pick(v, ['videoUrl', 'url', 'link'])) ?? safeUrl;
+      const durMin = nonNegInt(pick(v, ['durationMinutes', 'sure_dk']));
+      const durSec = nonNegInt(pick(v, ['durationSeconds', 'sure_sn'])) ?? (durMin !== null ? durMin * 60 : 0);
+      const topicId = cleanStr(pick(v, ['topicId', 'topic_id'])) || null;
+      videos.push({
+        id: cleanStr(pick(v, ['id'])) || `vid_${vIdx + 1}`,
+        title: vTitle,
+        videoUrl: vUrl,
+        ...(topicId ? { topicId } : {}),
+        durationSeconds: durSec,
+        sortOrder: nonNegInt(pick(v, ['sortOrder', 'order', 'sira'])) ?? vIdx + 1,
+      });
+    });
     const prev = byId.get(id);
     if (prev) {
       mergedDuplicates += 1;
@@ -213,6 +242,7 @@ export function normalizeYoutubeResourcesPayload(input: {
       prev.levelCodes = Array.from(new Set([...prev.levelCodes, ...levelCodes])).sort();
       prev.levelIds = Array.from(new Set([...prev.levelIds, ...levelIds])).sort();
       prev.tags = Array.from(new Set([...prev.tags, ...tags])).sort();
+      if (videos.length > 0 && (!prev.videos || prev.videos.length === 0)) prev.videos = videos;
       prev.searchTokens = buildTurkishSearchTokens([prev.title, prev.channelName, prev.subjectTitle, ...prev.levelCodes, ...prev.tags], 40);
       continue;
     }
@@ -220,9 +250,10 @@ export function normalizeYoutubeResourcesPayload(input: {
       id, resourceType, title, channelName: channelName || title, channelHandle: chIdentity.channelHandle,
       channelId: chIdentity.channelId, playlistId: resourceType === 'youtube_playlist' ? playlistId : null,
       url: safeUrl, subjectId, subjectTitle, levelIds, levelCodes: [...levelCodes].sort(),
-      videoCount: nonNegInt(pick(obj, ['video_sayisi', 'videoCount', 'video_count'])),
+      videoCount: nonNegInt(pick(obj, ['video_sayisi', 'videoCount', 'video_count', 'totalVideos'])) ?? (videos.length > 0 ? videos.length : null),
       totalDurationMinutes: nonNegInt(pick(obj, ['sure_dk', 'totalDurationMinutes', 'total_duration_minutes'])),
       tags, description,
+      ...(videos.length > 0 ? { videos } : {}),
       searchTokens: buildTurkishSearchTokens([title, channelName, subjectTitle, ...levelCodes, ...tags], 40),
       orderIndex: nonNegInt(pick(obj, ['sira', 'orderIndex', 'order_index'])) ?? byId.size + 1,
       isActive: pick(obj, ['isActive', 'aktif']) !== false, isDeleted: false, contentHash: '',

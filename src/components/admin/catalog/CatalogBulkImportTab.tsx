@@ -55,9 +55,10 @@ export function CatalogBulkImportTab({ allowedDomains, onImportCommitted }: Cata
   const [isDigestMismatchError, setIsDigestMismatchError] = useState(false);
   const [partialFailure, setPartialFailure] = useState<CatalogImportPartialFailure | null>(null);
   const [staleNotice, setStaleNotice] = useState(false);
+  const [isLoadingMaster, setIsLoadingMaster] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const isBusy = isPreviewing || isCommitting;
+  const isBusy = isPreviewing || isCommitting || isLoadingMaster;
 
   useEffect(() => {
     if (effectiveDomains.length > 0 && !effectiveDomains.includes(domain)) setDomain(effectiveDomains[0]);
@@ -78,6 +79,27 @@ export function CatalogBulkImportTab({ allowedDomains, onImportCommitted }: Cata
   const handlePayloadChange = (val: string) => { setPayloadText(val); if (loadedFileMeta) setLoadedFileMeta(null); resetPreviewState(true); };
   const handleLoadSample = () => { setPayloadText(getCatalogImportTemplate(domain, format).content); setLoadedFileMeta(null); resetPreviewState(false); };
   const handleClearAll = () => { setPayloadText(''); setLoadedFileMeta(null); if (fileInputRef.current) fileInputRef.current.value = ''; resetPreviewState(false); };
+
+  const handleLoadFocusonMaster = useCallback(async () => {
+    if (isBusy) return;
+    setIsLoadingMaster(true);
+    setErrorMessage(null);
+    try {
+      const { loadFocusonMasterCatalogPreset } = await import('@/lib/data/master-catalog/load-focuson-master-bundle');
+      const preset = await loadFocusonMasterCatalogPreset(domain);
+      setFormat('json');
+      setPayloadText(preset.payloadText);
+      setLoadedFileMeta({ name: preset.filename, sizeBytes: new Blob([preset.payloadText]).size });
+      resetPreviewState(false);
+      toast.success(t('catalogImport.actions.focusonMasterLoaded', { name: preset.filename }));
+    } catch (err) {
+      const details = extractErrorDetails(err, t('catalogImport.dropzone.readError'));
+      setErrorMessage(details.message);
+      toast.error(details.message);
+    } finally {
+      setIsLoadingMaster(false);
+    }
+  }, [domain, isBusy, resetPreviewState, t]);
 
   const processSelectedFile = useCallback(async (file: File) => {
     const lower = file.name.toLowerCase();
@@ -218,6 +240,9 @@ export function CatalogBulkImportTab({ allowedDomains, onImportCommitted }: Cata
             <div className="flex flex-wrap items-center gap-2">
               <Button variant="outline" size="sm" leftIcon={<Download className="h-3.5 w-3.5" aria-hidden="true" />} onClick={() => triggerCatalogTemplateDownload(domain, 'csv')}>{t('catalogImport.actions.downloadCsv')}</Button>
               <Button variant="outline" size="sm" leftIcon={<Download className="h-3.5 w-3.5" aria-hidden="true" />} onClick={() => triggerCatalogTemplateDownload(domain, 'json')}>{t('catalogImport.actions.downloadJson')}</Button>
+              <Button variant="secondary" size="sm" disabled={isBusy} isSubmitting={isLoadingMaster} leftIcon={<Sparkles className="h-3.5 w-3.5" aria-hidden="true" />} onClick={() => void handleLoadFocusonMaster()}>
+                {t(isLoadingMaster ? 'catalogImport.actions.loadingFocusonMaster' : 'catalogImport.actions.loadFocusonMaster')}
+              </Button>
               <Button variant="ghost" size="sm" disabled={isBusy} onClick={handleLoadSample}>{t('catalogImport.actions.loadSample')}</Button>
             </div>
           </div>

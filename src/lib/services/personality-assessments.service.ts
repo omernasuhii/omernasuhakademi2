@@ -4,6 +4,7 @@ import {
   type QueryDocumentSnapshot,
   Timestamp,
 } from 'firebase/firestore';
+import { getFocusonAssessmentMeta } from '@/lib/data/assessments/focuson-assessment-meta';
 import { auditService } from '@/lib/services/audit.service';
 import { AppError, errorService } from '@/lib/services/error.service';
 import {
@@ -86,7 +87,7 @@ export const personalityAssessmentsService = {
           { field: 'isActive', op: '==', value: true },
           { field: 'orgId', op: '==', value: null },
         ],
-        limit: 50,
+        limit: 100,
       }),
       activeOrgId
         ? firestoreService
@@ -111,8 +112,16 @@ export const personalityAssessmentsService = {
     }
 
     const items = Array.from(mergedMap.values()).sort(
-      (a, b) =>
-        getTimestampMillis(b.updatedAt) - getTimestampMillis(a.updatedAt)
+      (a, b) => {
+        const orderA = getFocusonAssessmentMeta(a.code)?.sequenceOrder ?? 999;
+        const orderB = getFocusonAssessmentMeta(b.code)?.sequenceOrder ?? 999;
+        if (orderA !== orderB) {
+          return orderA - orderB;
+        }
+        return (
+          getTimestampMillis(b.updatedAt) - getTimestampMillis(a.updatedAt)
+        );
+      }
     );
 
     if (category && category !== 'all') {

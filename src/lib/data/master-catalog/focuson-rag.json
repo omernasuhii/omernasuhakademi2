@@ -1,0 +1,452 @@
+{
+  "documents": [
+    {
+      "sourceKey": "kb_caba_testi",
+      "title": "ÇABA Bursluluk & Potansiyel Testi",
+      "category": "analizler_ve_psikoloji",
+      "audienceRoles": [
+        "parent",
+        "student"
+      ],
+      "content": "Öğrencinin ezberini değil, azmini, zihinsel dayanıklılığını ve akademik potansiyelini ölçen çok boyutlu değerlendirme.\n\nTemel Faydalar:\n- Ezbere dayalı değil, çaba ve analitik yeteneğe göre %100'e varan burs imkanı\n- 15 dakikalık test sonrası anında detaylı potansiyel gelişim karnesi\n- Eksik yönleri net tespit edip koçlukla telafi etme planı\n\nÇözülen Sorunlar:\n- Sadece test netlerine bakılarak öğrencinin zekasının ve çabasının yok sayılması\n- Öğrencinin potansiyelinin farkında olmaması ve özgüven kaybı\n- Maddi kaygılarla kaliteli koçluk ve eğitime erişememe korkusu\n\nErişim ve Aksiyonlar: Rota: /ogrenci/kisilik-analizleri | Butonlar: \"Teste Başla\", \"Potansiyelini Keşfet\", \"Burs Başvurusu Yap\", \"Detaylı Raporu İndir\"\n\nSistem İşleyişi: 35 soru, Likert ölçekli davranış ve odaklanma analizi, anlık PDF karne üretimi.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "kb_derin_analiz_35",
+      "title": "35+ Bilimsel Psikolojik & Akademik Teşhis Envanteri",
+      "category": "analizler_ve_psikoloji",
+      "audienceRoles": [
+        "coach",
+        "parent",
+        "private_tutor",
+        "student"
+      ],
+      "content": "MERCEK, DOPA, VAK, GTS-36, ÇİKOLATA, AMİD gibi 35+ özgün analiz ile öğrenme stili, dikkat süresi ve erteleme teşhisi.\n\nTemel Faydalar:\n- Öğrencinin görsel mi, işitsel mi, kinestetik mi olduğunu saptayan profil\n- Dopamin ve odaklanma haritası çıkaran bilimsel teşhis bataryası\n- Koça ve veliye özel kişiselleştirilmiş reçete ve çalışma takvimi çıktısı\n\nÇözülen Sorunlar:\n- Öğrencinin neden ders çalışamadığını veya neden odaklanamadığını kimsenin tam bilememesi\n- Standart ders programlarının her öğrenciye uymaması ve başarısızlık hissi\n- Dopamin bağımlılığı, telefon dikkat dağınıklığı ve sınav kaygısı\n\nErişim ve Aksiyonlar: Rota: /ogrenci/kisilik-analizleri & /ogrenci/panel/analiz-detay | Butonlar: \"Analiz Bataryasını Aç\", \"Raporu İncele\", \"Kişisel Gelişim Reçetem\", \"Koça Raporu Gönder\"\n\nSistem İşleyişi: 35 ayrı psikometrik envanter, radar grafikleri, güçlü ve zayıf yönler matrisi, PDF raporlayıcı.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "kb_kisilik_analizi",
+      "title": "Kişilik & Mizaç Odaklı Çalışma Analizi",
+      "category": "analizler_ve_psikoloji",
+      "audienceRoles": [
+        "coach",
+        "parent",
+        "private_tutor",
+        "student"
+      ],
+      "content": "Öğrencinin mizaç tipine (içedönük/dışadönük, analitik/duygusal) göre çalışma ortamı, saatleri ve mola stratejisi belirleme.\n\nTemel Faydalar:\n- Mizaca özel ders çalışma ritmi ve motivasyon kaynakları\n- Sınav stresini azaltan kişiselleştirilmiş rehberlik reçetesi\n\nÇözülen Sorunlar:\n- Başkasına yarayan çalışma metodunun öğrencide işe yaramaması ve hayal kırıklığı\n- Koçun öğrenciyi tanımadan ezbere yönlendirme yapması\n\nErişim ve Aksiyonlar: Rota: /ogrenci/panel/kisilik-analizi | Butonlar: \"Kişilik Testini Başlat\", \"Mizaç Raporum\", \"Kişisel Tavsiyeler\"\n\nSistem İşleyişi: Enneagram ve MBTI tabanlı hibrit mizaç algoritması, koç panelinde öğrenci profilleme entegrasyonu.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "kb_sinav_metronomu",
+      "title": "Sınav Süre Metronomu (Exam Metronome)",
+      "category": "sinav_ve_zaman_yonetimi",
+      "audienceRoles": [
+        "coach",
+        "private_tutor",
+        "student"
+      ],
+      "content": "Sınav anında süre paniğini, turlama taktiğini ve soru başına harcanan saniyeleri optimize eden ritmik prova aracı.\n\nTemel Faydalar:\n- Sorulara harcanan süreyi milisaniyelik ritimle takip etme alışkanlığı\n- Turlama stratejisini refleks haline getiren canlı sınav simülatörü\n- Hangi ders ve branşta süre kaybedildiğini gösteren sıcaklık haritası\n\nÇözülen Sorunlar:\n- TYT'de sürenin asla yetmemesi ve son 20 soruyu yetiştiremeyip boş bırakmak\n- Bir zor matematik sorusunda 7 dakika takılıp moral bozukluğu yaşamak\n- Sınav heyecanıyla ritmi kaybedip telaşla hata yapmak\n\nErişim ve Aksiyonlar: Rota: /ogrenci/panel/sinav-metronomu | Butonlar: \"Metronomu Başlat\", \"Tur Taktiğini Seç\", \"Soru Başı Süre (Sn)\", \"Canlı Ritim Modu\"\n\nSistem İşleyişi: Web Audio API ve hassas zamanlayıcı ile sesli/titreşimli ritim kılavuzu, dinamik TYT/AYT/LGS süre modülleri.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "kb_deneme_takip_ve_analiz",
+      "title": "Deneme Süreç Takibi & Soru/Kazanım Analiz Radarı",
+      "category": "sinav_ve_zaman_yonetimi",
+      "audienceRoles": [
+        "coach",
+        "parent",
+        "private_tutor",
+        "student"
+      ],
+      "content": "Çözülen tüm denemelerin net değişimlerini, ders bazlı eksik konuları ve kazanım açıklarını saptayan analitik gösterge.\n\nTemel Faydalar:\n- Hangi derste hangi kazanımın eksik olduğunu kırmızı alarm ile gösteren radar\n- TYT & AYT net trendi grafik çizelgesi ve hedef net simülatörü\n- Koçun anında eksik konuya yönelik ödev ataması\n\nÇözülen Sorunlar:\n- Deneme çözüp netlerin neden artmadığını anlayamamak\n- Sürekli aynı konulardan soru kaçırdığını fark edememek\n- Haftalık net takibinin kağıtlarda kaybolması\n\nErişim ve Aksiyonlar: Rota: /ogrenci/panel/deneme-takibi & /ogrenci/panel/soru-analizi | Butonlar: \"Deneme Sonucu Ekle\", \"Net Trendini Gör\", \"Kazanım Analizi Yap\", \"Eksik Konu Raporu\"\n\nSistem İşleyişi: D3/Recharts interaktif net eğrileri, kazanım bazlı etiketleme, PDF karne indirme.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "kb_kitap_ve_soru_takibi",
+      "title": "Kaynak Kitap Bitirme & Soru Çözüm Takibi",
+      "category": "sinav_ve_zaman_yonetimi",
+      "audienceRoles": [
+        "coach",
+        "private_tutor",
+        "student"
+      ],
+      "content": "Öğrencinin çözdüğü soru bankalarını, test tamamlama yüzdelerini ve günlük soru hedeflerini yöneten modül.\n\nTemel Faydalar:\n- Kitap bitirme yüzdesi ve ilerleme barları\n- Günlük hedeflenen ve çözülen soru sayılarının koçla anlık senkronizasyonu\n\nÇözülen Sorunlar:\n- Başlanan soru bankalarının yarım kalması ve kütüphanede tozlanması\n- Hangi kaynaktan kaç soru çözüldüğünün takip edilememesi\n\nErişim ve Aksiyonlar: Rota: /ogrenci/panel/kitap-takip | Butonlar: \"Kitap Ekle\", \"Testi Tamamla\", \"Günlük Soru Sayısı Gir\", \"İlerleme Durumu\"\n\nSistem İşleyişi: Firestore real-time sync, kitap ve ünite bazlı hiyerarşik ilerleme barları.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "kb_sinav_sayaci_ve_akademik_takvim",
+      "title": "Sınav Geri Sayımı & Akademik Süreç Takvimi",
+      "category": "sinav_ve_zaman_yonetimi",
+      "audienceRoles": [
+        "parent",
+        "student"
+      ],
+      "content": "YKS, LGS, MSÜ sınavlarına kalan gün/saat/saniye sayacı ve kritik MEB/ÖSYM başvuru tarihlerini hatırlatan takvim.\n\nTemel Faydalar:\n- Canlı saniyelik sınav sayacı ve günlük motivasyon kartı\n- Resmi ÖSYM/MEB sınav takvimi ile tam entegre bildirimler\n\nÇözülen Sorunlar:\n- Sınav başvuru, geç başvuru ve sonuç tarihlerini kaçırma riski\n- Zamanın nasıl akıp gittiğini fark edemeyip rehavete kapılmak\n\nErişim ve Aksiyonlar: Rota: /sinav-sayaci & /ogrenci/panel/akademik-takvim | Butonlar: \"Geri Sayımı Başlat\", \"Takvime Ekle\", \"Bildirimleri Aç\"\n\nSistem İşleyişi: Client-side hassas countdown motoru, iCal / Google Calendar senkronizasyonu.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "kb_ai_soru_cozucu_asistan",
+      "title": "Yapay Zeka Sesli Soru Çözücü & Takip Öğretmeni",
+      "category": "ai_teknoloji",
+      "audienceRoles": [
+        "student"
+      ],
+      "content": "Fotoğrafı çekilen soruyu anında adım adım çözen ve öğrencinin \"burayı anlamadım\" dediği her adımı sesli anlatan AI asistan.\n\nTemel Faydalar:\n- 7/24 fotoğraf yükle 3 saniyede adım adım çözümü al\n- Anlamadığın satıra tıkla, yapay zeka özel ders hocası gibi sesli anlatsın\n- Soru hakkından düşmeyen tamamen ücretsiz takip ve pekiştirme sohbeti\n\nÇözülen Sorunlar:\n- Gece 23:00'te soru çözerken takılmak ve soracak hoca bulamamak\n- Video çözümlerde hocanın hızlı geçip mantığını açıklamadığı adımlarda tıkanmak\n- Özel ders hocasına sürekli soru sormaktan çekinmek veya yüksek ders ücretleri\n\nErişim ve Aksiyonlar: Rota: /ogrenci/panel/ai-asistan & /ogrenci/panel/ai-soru-cozucu | Butonlar: \"Soru Fotoğrafı Yükle\", \"Sesli Çözümü Dinle\", \"Hocaya Sor (Takip)\", \"Benzer Soru Üret\"\n\nSistem İşleyişi: Gemini 2.5 Flash Vision & Text-to-Speech (TTS) pipeline, PCM-to-WAV dönüştürücü, bağlamsal takip mimarisi.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "kb_ogrenci_hedef_ai_radari",
+      "title": "Yapay Zeka Hedef Radarı & Net Tahmin Motoru",
+      "category": "ai_teknoloji",
+      "audienceRoles": [
+        "coach",
+        "parent",
+        "private_tutor",
+        "student"
+      ],
+      "content": "Öğrencinin çözdüğü sorular ve deneme netlerine göre hedef üniversite ve bölüme yerleşme olasılığını hesaplayan yapay zeka motoru.\n\nTemel Faydalar:\n- Kazanma ihtimali yüzdesi ve hedef net simülasyonu\n- En hızlı net artışı sağlayacak ders ve konu önerileri\n\nÇözülen Sorunlar:\n- Şu anki netlerle nereyi kazanabileceğini kestirememek\n- Eksik kalan netleri hangi dersten kapatması gerektiğini bilememek\n\nErişim ve Aksiyonlar: Rota: /ogrenci/panel/hedefler | Butonlar: \"Hedef Üniversite Seç\", \"Net Tahminini Gör\", \"Eksik Net Reçetesi\"\n\nSistem İşleyişi: Geçmiş 5 yıllık ÖSYM yerleştirme verileriyle eğitilmiş makine öğrenimi modeli.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "kb_veli_whatsapp_karnesi",
+      "title": "Veli Şeffaf Takip Portalı & Otomatik WhatsApp Karnesi",
+      "category": "veli_sistemi",
+      "audienceRoles": [
+        "parent"
+      ],
+      "content": "Veliyi sürekli soru sormaktan kurtaran, her pazartesi 10:00'da çocuğun tüm haftalık gelişimini WhatsApp'tan ileten sistem.\n\nTemel Faydalar:\n- Her Pazartesi 10:00'da velinin telefonuna gelen özet grafikli WhatsApp gelişim raporu\n- Koçun haftalık değerlendirme notları ve öğrencinin soru çözüm hedefleri\n- Aile içi sınav stresini ve çatışmaları sıfıra indiren şeffaf iletişim\n\nÇözülen Sorunlar:\n- Velinin \"Bugün ders çalıştın mı?\", \"Deneme netin kaç?\" diye sorup çocukla çatışması\n- Dershanelerin ve okulların veliye zamanında ve net geri bildirim vermemesi\n- Öğrencinin deneme netlerini veya çalışma eksiklerini veliden gizlemesi\n\nErişim ve Aksiyonlar: Rota: /veli/panel/raporlar & /veli/panel/dashboard | Butonlar: \"Haftalık Karnemi İncele\", \"Koç Notunu Oku\", \"WhatsApp Bildirim Ayarları\", \"Canlı Gelişim Grafiği\"\n\nSistem İşleyişi: Twilio WhatsApp API & Cron job otomatik gönderim altyapısı, interaktif veli portalı, koç onaylı raporlar.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "kb_veli_randevu_ve_koc_gorusmesi",
+      "title": "Veli - Derece Koçu Canlı Randevu & Değerlendirme",
+      "category": "veli_sistemi",
+      "audienceRoles": [
+        "parent"
+      ],
+      "content": "Velinin dilediği zaman sistem üzerinden çocuğun özel derece koçuyla görüntülü/sesli randevu alıp süreci değerlendirmesi.\n\nTemel Faydalar:\n- Tek tıkla müsait zaman diliminde koç randevusu oluşturma\n- Görüşme öncesi ve sonrası detaylı toplantı notlarının veli paneline işlenmesi\n\nÇözülen Sorunlar:\n- Dershanelerde rehberlik hocasına ulaşılamaması veya 5 dakikalık geçiştirici konuşmalar\n- Çocuğun psikolojik durumunu uzman biriyle istişare edememek\n\nErişim ve Aksiyonlar: Rota: /veli/panel/randevular | Butonlar: \"Koçtan Randevu Al\", \"Görüşme Notları\", \"Görüntülü Odaya Katıl\"\n\nSistem İşleyişi: Google Meet / Jitsi entegrasyonu, takvim çakışma önleyici slot motoru.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "kb_koc_birebir_mentorluk",
+      "title": "Derece Koçlarıyla Birebir Canlı Takip & Haftalık Strateji",
+      "category": "koc_ekosistemi",
+      "audienceRoles": [
+        "parent",
+        "student"
+      ],
+      "content": "Türkiye derecesi yapmış uzman koçlarla haftalık görüntülü görüşme, kişiye özel çalışma programı ve hedef takibi.\n\nTemel Faydalar:\n- Haftalık birebir strateji ve analiz randevusu\n- Öğrencinin netlerine göre dinamik güncellenen hedef tamamlama radarı\n- Sınav stresini yöneten bireysel rehberlik desteği\n\nÇözülen Sorunlar:\n- Plansız çalışıp hangi konuyu ne zaman bitireceğini kestirememek\n- Motivasyon kaybında yalnız kalmak ve pes etmek\n- Hangi kaynakları çözeceğini bilmeyip yanlış kitaplarda vakit kaybetmek\n\nErişim ve Aksiyonlar: Rota: /ogrenci/panel/randevular & /ogrenci/program | Butonlar: \"Koçumla Görüş\", \"Haftalık Programım\", \"Hedef Belirle\", \"Canlı Randevu Al\"\n\nSistem İşleyişi: WebRTC & Google Meet entegrasyonu, Firestore takvim motoru, anlık randevu slot yönetimi.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "kb_koc_profesyonel_yonetim_paneli",
+      "title": "Koçlar İçin 360° Öğrenci Yönetim & AI Asistan Masası",
+      "category": "koc_ekosistemi",
+      "audienceRoles": [
+        "coach",
+        "private_tutor"
+      ],
+      "content": "Eğitim koçlarının onlarca öğrenciyi tek ekranda yönetmesini, yapay zeka ile otomatik program hazırlamasını sağlayan B2B panel.\n\nTemel Faydalar:\n- Yapay zeka destekli tek tıkla haftalık ders programı oluşturma\n- Öğrencinin çözdüğü soruları ve analiz sonuçlarını tek bakışta görme\n\nÇözülen Sorunlar:\n- Excel veya kağıt üzerinde öğrenci takip etmenin getirdiği büyük zaman kaybı\n- Her öğrenciye sıfırdan program yazarken saatler harcamak\n\nErişim ve Aksiyonlar: Rota: /koc/panel/ogrenciler & /koc/panel/program | Butonlar: \"Öğrenci Özeti\", \"AI Program Oluştur\", \"Toplu Mesaj Gönder\", \"Cüzdan & Kazanç\"\n\nSistem İşleyişi: Coach-Student RBAC yetkilendirmesi, otomatik bildirim kuyruğu, kazanç ve cüzdan yönetimi.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "kb_yok_atlas_tercih_robotu",
+      "title": "Akıllı Tercih Robotu & YÖK Atlas Entegrasyonu",
+      "category": "tercih_ve_kariyer",
+      "audienceRoles": [
+        "parent",
+        "student"
+      ],
+      "content": "YÖK Atlas verileriyle entegre, taban sıralamaları, burs oranları, üniversite imkanları ve kariyer simülasyonu sunan tercih motoru.\n\nTemel Faydalar:\n- Son 5 yılın tüm taban sıralama, net ortalamaları ve kontenjan değişimleri\n- Öğrencinin ilgi alanına göre riskli, ideal ve garanti tercih listesi oluşturan AI\n- Kariyer rehberi ve mezun istihdam oranları simülatörü\n\nÇözülen Sorunlar:\n- Tercih döneminde yanlış kılavuz inceleyip sıralamasının çok altında yerlere yerleşmek\n- Üniversitelerin gizli ücret, akreditasyon veya burs kesilme şartlarını bilmemek\n- Geleceğin meslekleri hakkında güncel bilgi sahibi olamamak\n\nErişim ve Aksiyonlar: Rota: /ogrenci/rehberlik & /ogrenci/panel/yok-atlas | Butonlar: \"Tercih Listemi Oluştur\", \"Sıralama Filtrele\", \"Risk Analizi Yap\", \"PDF Tercih Listesi İndir\"\n\nSistem İşleyişi: Supabase PostgreSQL veritabanı, 10.000+ program, anlık net-sıralama korelasyon motoru.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "kb_meslek_ve_kariyer_rehberi",
+      "title": "Geleceğin Meslekleri & Kariyer Rehberi",
+      "category": "tercih_ve_kariyer",
+      "audienceRoles": [
+        "parent",
+        "student"
+      ],
+      "content": "Yapay zeka çağında öne çıkan meslekler, maaş skalaları, yurt dışı imkanları ve mezun başarı profillerini içeren rehber.\n\nTemel Faydalar:\n- 500+ mesleğin detaylı yetkinlik analizi ve geleceğin becerileri\n- Öğrencinin mizaç testine göre en uygun kariyer eşleştirmesi\n\nÇözülen Sorunlar:\n- Hangi mesleği seçeceğini bilememek ve kararsızlık yaşamak\n- Seçtiği bölümün işsizlik oranını ve gelecek potansiyelini öngörememek\n\nErişim ve Aksiyonlar: Rota: /ogrenci/rehberlik | Butonlar: \"Meslekleri Filtrele\", \"Maaş Skalası\", \"Kariyer Haritası\"\n\nSistem İşleyişi: İşgücü piyasası veritabanı, maaş ve istihdam indeksleri.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "kb_kyk_yurt_ve_kampus_rehberi",
+      "title": "KYK Yurtları & Şehir/Kampüs Yaşam Rehberi",
+      "category": "tercih_ve_kariyer",
+      "audienceRoles": [
+        "parent",
+        "student"
+      ],
+      "content": "Üniversite tercihi yaparken şehirdeki KYK yurt kapasiteleri, kira fiyatları ve kampüs yaşamını inceleme imkanı.\n\nTemel Faydalar:\n- 81 ildeki devlet ve özel yurt bilgileri, ulaşım hatları ve maliyet hesaplayıcı\n- Velinin güvenle tercih yapmasını sağlayan şehir güvenlik indeksleri\n\nÇözülen Sorunlar:\n- Farklı bir şehir yazarken barınma ve yurt kaygısı yaşamak\n- Şehrin öğrenci bütçesine uygun olup olmadığını bilememek\n\nErişim ve Aksiyonlar: Rota: /ogrenci/panel/kyk-yurtlari | Butonlar: \"Yurtları İncele\", \"Maliyet Hesapla\", \"Şehir Rehberi\"\n\nSistem İşleyişi: Coğrafi bilgi sistemi ve il bazlı barınma veri tabanı.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "kb_meb_mufredat_ve_mebi_entegrasyon",
+      "title": "MEB Resmi Müfredat, MEBİ & EBA Akademik Destek",
+      "category": "meb_yok_entegrasyon",
+      "audienceRoles": [
+        "coach",
+        "private_tutor",
+        "student"
+      ],
+      "content": "MEB'in güncel kazanımları, OGM Materyal soruları ve MEBİ platformuyla %100 uyumlu konu çalışma planı.\n\nTemel Faydalar:\n- ÖSYM'nin baz aldığı güncel MEB kazanım listesi\n- OGM ve MEBİ testleriyle doğrudan bağlantılı konu tamamlama\n\nÇözülen Sorunlar:\n- Müfredat dışı gereksiz konulara çalışarak zaman kaybetmek\n- MEB'in yeni nesil soru tarzından haberdar olmamak\n\nErişim ve Aksiyonlar: Rota: /ogrenci/panel/meb-mufredat & /ogrenci/panel/mebi | Butonlar: \"Kazanımları İncele\", \"OGM Soruları\", \"MEBİ Girişi\"\n\nSistem İşleyişi: MEB Talim Terbiye Kurulu güncel müfredat senkronizasyonu.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "kb_youtube_ve_kanal_onerileri",
+      "title": "Ders Bazlı En İyi YouTube Hoca & Kanal Tavsiyeleri",
+      "category": "meb_yok_entegrasyon",
+      "audienceRoles": [
+        "student"
+      ],
+      "content": "Öğrencinin seviyesine ve öğrenme stiline göre (sıfırdan başlayan / derece hedefleyen) en iyi hoca video eşleştirmesi.\n\nTemel Faydalar:\n- Temel, orta ve ileri seviyeye göre filtrelenmiş ders anlatım listeleri\n- Konuyu en iyi anlatan kanallarla organize oynatma listeleri\n\nÇözülen Sorunlar:\n- YouTube'da onlarca video arasında kaybolup yanlış hocayla vakit kaybetmek\n- Seviyesine ağır gelen veya çok basit kalan anlatımlarla sıkılmak\n\nErişim ve Aksiyonlar: Rota: /ogrenci/panel/kanal-onerileri | Butonlar: \"Ders Seç\", \"Seviyeme Göre Hoca Bul\", \"Listeyi Aç\"\n\nSistem İşleyişi: Küratörlü YouTube API oynatma listeleri ve seviye etiketleri.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "kb_focuson_ogrenci_toplulugu",
+      "title": "FocusON Öğrenci Topluluğu & Akran Dayanışması",
+      "category": "topluluk_ve_sosyal",
+      "audienceRoles": [
+        "student"
+      ],
+      "content": "YKS/LGS maratonundaki binlerce öğrencinin soru paylaştığı, deneme netlerini tartıştığı ve birbirini motive ettiği güvenli sosyal alan.\n\nTemel Faydalar:\n- Sadece sınav odaklı, toksik olmayan, moderatör denetimli akran topluluğu\n- Yapamadığın soruyu anında binlerce arkadaşınla paylaşma\n\nÇözülen Sorunlar:\n- Sınava hazırlanırken eve kapanıp yalnızlaşmak ve motivasyonunu kaybetmek\n- Sosyal medyada (Instagram/TikTok) ders çalışmak yerine dikkatini dağıtmak\n\nErişim ve Aksiyonlar: Rota: /topluluk & /ogrenci/panel/topluluk-profili | Butonlar: \"Topluluğa Katıl\", \"Gönderi Paylaş\", \"Soru Sor\", \"Günün Motivasyonu\"\n\nSistem İşleyişi: Firestore real-time feed, beğeni, yorum ve rozetleme altyapısı.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "kb_ogrenci_ve_veli_cuzdani",
+      "title": "Akıllı Öğrenci & Veli Cüzdanı (Burs ve Bakiye Takibi)",
+      "category": "finans_ve_burs",
+      "audienceRoles": [
+        "parent",
+        "student"
+      ],
+      "content": "Öğrencinin kazandığı başarı burslarını, koçluk paketlerini ve harcamalarını şeffaf yönettiği dijital cüzdan.\n\nTemel Faydalar:\n- Kazanılan ÇABA burs bakiyesini anında görüntüleme\n- Veli onaylı güvenli paket yükleme ve şeffaf faturalandırma\n\nÇözülen Sorunlar:\n- Ödemelerin ve ders saatlerinin takibinde karışıklık yaşanması\n- Kazanılan burs ve indirimlerin net takip edilememesi\n\nErişim ve Aksiyonlar: Rota: /ogrenci/cuzdan & /veli/panel/cuzdan | Butonlar: \"Bakiye Yükle\", \"Burs Durumum\", \"Harcama Geçmişi\"\n\nSistem İşleyişi: İyzico / PayTR altyapısı, sanal cüzdan ve burs bakiye motoru.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "kb_magaza_ve_online_programlar",
+      "title": "FocusON Akademi Mağazası & Online Gelişim Kampları",
+      "category": "kaynak_ve_etkinlik",
+      "audienceRoles": [
+        "parent",
+        "student"
+      ],
+      "content": "Derece koçluğu paketleri, 21 günlük odaklanma kampları, deneme setleri ve canlı seminer biletleri.\n\nTemel Faydalar:\n- İhtiyaca özel modüler koçluk ve analiz paketleri\n- Uzman psikolog ve derece öğrencileriyle canlı online kamplar\n\nÇözülen Sorunlar:\n- Pahalı ve verimsiz özel ders paketlerine mahkum olmak\n- Hangi eğitim paketinin çocuğa uygun olduğunu kestirememek\n\nErişim ve Aksiyonlar: Rota: /ogrenci/panel/magaza & /ogrenci/panel/online-programlar | Butonlar: \"Paketleri İncele\", \"Sepete Ekle\", \"Kampa Katıl\"\n\nSistem İşleyişi: Kupon, otomatik indirim ve sepet sistemi entegrasyonu.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "kb_genel_focuson_ekosistemi",
+      "title": "FocusON Akademi: Türkiye'nin 1 Numaralı Hibrit Sınav Ekosistemi",
+      "category": "genel_platform",
+      "audienceRoles": [
+        "coach",
+        "hq_admin",
+        "institution_admin",
+        "parent",
+        "private_tutor",
+        "student",
+        "super_admin"
+      ],
+      "content": "Yapay zeka teknolojisi, bilimsel teşhis testleri ve Türkiye derecesi yapmış koçları tek bir çatı altında birleştiren yeni nesil sınav hazırlık platformu.\n\nTemel Faydalar:\n- Öğrenci, veli ve koçu tek bir canlı platformda buluşturan şeffaf mimari\n- Yapay zeka sesli soru çözümü + 35 teşhis testi + Sınav metronomu + Haftalık WhatsApp karnesi\n- Sıfır kayıp, maksimum net artışı ve derece garantili rehberlik\n\nÇözülen Sorunlar:\n- Geleneksel dershanelerin tek tip ve yetersiz kalması\n- Öğrencinin sınav maratonunda tek başına ne yapacağını bilememesi\n- Velinin hem zaman hem para harcayıp karşılığını görememesi\n\nErişim ve Aksiyonlar: Rota: / (Ana Sayfa) & /kayit-ol | Butonlar: \"Ücretsiz Başla\", \"Potansiyelini Keşfet\", \"Sistemi İncele\"\n\nSistem İşleyişi: React + Node.js + Firebase + Gemini AI + Twilio + Supabase tam entegre mimari.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "site_public_exam_metronome",
+      "title": "Sınav Metronomu & Süre Yönetimi (Landing & Canlı Demo)",
+      "category": "akademik_ve_sinav",
+      "audienceRoles": [
+        "student"
+      ],
+      "content": "Modül Rotası: /zaman-yonetimi\n\nModül İşlevleri:\n- TYT/AYT/LGS denemeleri çözerken soru başına ideal saniye ritmi (metronom) belirleme\n- Turlama taktiğini sesli ve görsel vuruşlarla refleks haline getirme\n- Bir soruya takılıp 5 dakika kaybetme krizini ortadan kaldıran canlı süre simulasyonu\n\nÖne Çıkan Avantajlar:\n- Öğrencinin son 20 soruyu yetiştirememesi korkusunu yok eder.\n- Soruya takılıp kalma huyunu sesli ritimle kırar (TYT'de ortalama +15 net kazandırır).\n- Sınav anındaki zaman stresini sıfıra indirir.\n\nEntegre Modüller:\n- Öğrenci Sınav Metronomu Paneli (/ogrenci/panel/zaman-yonetimi): Kullanıcının antrenman verilerini öğrenci profiline kaydeder.\n- Derin Deneme Analizi (/derin-deneme-analizi): Hangi branşta süre kaybedildiğini analiz sayfasına raporlar.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "site_public_tercih_robotu",
+      "title": "YÖK Atlas Akıllı Tercih Robotu & Taban Puanları Simülatörü",
+      "category": "akademik_ve_sinav",
+      "audienceRoles": [
+        "parent",
+        "student"
+      ],
+      "content": "Modül Rotası: /ogrenci/rehberlik\n\nModül İşlevleri:\n- Güncel YÖK Atlas taban puanları, başarı sıralamaları ve kontenjanları filtreleme\n- Öğrencinin TYT/AYT netlerine göre gelebilecek üniversite ve bölümleri simüle etme\n- Kişisel tercih listesi oluşturma ve risk analizini (güvenli/ideal/sürpriz) çıkarma\n\nÖne Çıkan Avantajlar:\n- Gözü kapalı tercih yapma veya açıkta kalma riskini tamamen yok eder.\n- Netlerin hangi üniversiteyi getireceğini saniyesinde göstererek çalışma motivasyonunu artırır.\n- Velinin çocukla gerçekçi ve veriye dayalı gelecek planı yapmasını sağlar.\n\nEntegre Modüller:\n- YÖK Atlas Detay Sayfası (/yok-atlas): Üniversite ve bölümün 5 yıllık geçmiş istatistiklerini getirir.\n- Öğrenci Hedefler Paneli (/ogrenci/panel/hedefler): Seçilen bölümleri öğrencinin yıllık hedefi olarak kaydeder.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "site_public_for_coaches",
+      "title": "Koçlar İçin Başvuru & Ekosistem Katılım Sayfası",
+      "category": "koc_paneli",
+      "audienceRoles": [
+        "coach",
+        "private_tutor"
+      ],
+      "content": "Modül Rotası: /koclar-icin\n\nModül İşlevleri:\n- Koçluk yapmak isteyen öğretmen ve derece öğrencilerinin başvuru formunu doldurması\n- FocusON Akademi'nin koçlara sunduğu 50+ öğrenci yönetim panelleri, 35+ analiz araçları ve gelir modelinin incelenmesi\n- Ön değerlendirme ve onay süreçlerinin aktarılması\n\nÖne Çıkan Avantajlar:\n- Koçlara excel ve kağıtla uğraşmadan 50+ öğrenciyi profesyonelce yönetme imkanı verir.\n- Otomatik veli raporlaması sayesinde koçun veliyle olan haftalık iletişim yükünü %80 azaltır.\n- Yüksek ek gelir ve Türkiye çapında öğrenci portföyü sunar.\n\nEntegre Modüller:\n- Koç Başvuru & Kayıt (/koc-basvuru): Koçun sisteme evrak ve profil yüklemesini sağlar.\n- Admin Koç Onayları (/yonetici/koc/panel-onaylari): Başvuruyu admin onay havuzuna iletir.\n- Koç Yönetim Paneli (/koc/panel): Onaylanan koçun çalışma alanına yönlendirir.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "site_academic_yks_topics_and_distribution",
+      "title": "YKS Konuları & Son 10 Yılın Çıkmış Soru Dağılımı Haritası",
+      "category": "akademik_ve_sinav",
+      "audienceRoles": [
+        "coach",
+        "private_tutor",
+        "student"
+      ],
+      "content": "Modül Rotası: /soru-dagilimi\n\nModül İşlevleri:\n- ÖSYM'nin son 10 yılda TYT ve AYT'de hangi konudan kaç soru sorduğunun interaktif ısı haritası\n- Yüksek getiri sağlayan (Garanti Net) konuların filtrelenmesi\n- Öğrencinin az vakti kaldığında en çok soru çıkan konulara öncelik vermesini sağlama\n\nÖne Çıkan Avantajlar:\n- Öğrencinin hiç soru çıkmayan gereksiz konularla haftalarca vakit kaybetmesini engeller.\n- Sınava az süre kaldığında en hızlı net getiren konuları nokta atışı gösterir.\n- Stratejik çalışma planı oluşturarak net artışını garantiye alır.\n\nEntegre Modüller:\n- YKS Konuları Müfredat Listesi (/yks-konulari): Her konunun alt kazanımlarını detaylandırır.\n- Öğrenci Hedef Paneli (/ogrenci/panel/hedefler): Garanti konuları öğrencinin öncelikli hedef listesine ekler.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "site_academic_channel_and_material",
+      "title": "YKS En İyi YouTube Kanal Önerileri & MEBİ / OGM Materyal Havuzu",
+      "category": "akademik_ve_sinav",
+      "audienceRoles": [
+        "student"
+      ],
+      "content": "Modül Rotası: /kanal-onerileri\n\nModül İşlevleri:\n- Matematik, Fizik, Kimya, Türkçe vb. tüm branşlarda Türkiye'nin en verimli YouTube hocalarının seviye bazlı listesi (Başlangıç, Orta, Derece)\n- MEBİ, OGM Materyal ve EBA Akademik Destek kaynaklarına tek tıkla doğrudan erişim\n\nÖne Çıkan Avantajlar:\n- Öğrencinin saatlerce YouTube'da hoca arayarak vakit kaybetmesini önler.\n- Kendi seviyesine (0-10 net vs 30+ net) en uygun anlatan hocayı hemen bulmasını sağlar.\n\nEntegre Modüller:\n- EBA & MEBİ Destek (/mebi): Resmi MEB platformlarına geçiş sağlar.\n- Öğrenci Programı (/ogrenci/panel/program): Seçilen kanal videolarını haftalık ders programına video ödevi olarak ekler.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "site_public_score_calculator",
+      "title": "YKS Puan ve Sıralama Hesaplama Motoru",
+      "category": "akademik_ve_sinav",
+      "audienceRoles": [
+        "student"
+      ],
+      "content": "Modül Rotası: /yks-puan-hesaplama\n\nModül İşlevleri:\n- TYT, AYT ve YDT netlerini ve OBP okul puanını girerek güncel ÖSYM katsayılarıyla ham ve yerleştirme puanlarını anında hesaplama\n- Geçmiş yılların sıralama karşılıklarını görme\n\nÖne Çıkan Avantajlar:\n- Katsayı yanılmalarını önler, öğrenciye anlık hedef netliği verir.\n\nEntegre Modüller:\n- YÖK Atlas Tercih Robotu (/ogrenci/rehberlik): Hesaplanan puanı tercih robotuna aktarır.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "site_student_caba_test",
+      "title": "Öğrenci ÇABA Bursluluk & Potansiyel Testi Sayfası",
+      "category": "ogrenci_paneli",
+      "audienceRoles": [
+        "hq_admin",
+        "institution_admin",
+        "student",
+        "super_admin"
+      ],
+      "content": "Modül Rotası: /ogrenci/kisilik-analizleri\n\nModül İşlevleri:\n- Öğrencinin 35 soruluk çok boyutlu ÇABA (Çalışma, Azim, Bilişsel Direnç, Analitik Güç) testini çözmesi\n- Test sonucunda öğrencinin gerçek potansiyel puanının ve eksik yönlerinin hesaplanması\n- %100'e varan burs hakkı kazanması ve karne PDF'inin üretilmesi\n\nÖne Çıkan Avantajlar:\n- Öğrenci sadece sınav netine bakılıp \"başarısız\" damgası yemekten kurtulur.\n- Kendi potansiyelini görüp özgüvenini tazeler.\n- Koçluk ve platform özelliklerine burslu/ücretsiz erişim hakkı kazanır.\n\nEntegre Modüller:\n- Öğrenci Özet Paneli (/ogrenci/panel): ÇABA puanını öğrenci dashboard'una yerleştirir.\n- Koç Öğrenci Detayı (/koc/ogrenci/panel): Koçun öğrencinin zihinsel dayanıklılığını görmesini sağlar.\n- Veli Raporları (/veli/panel/raporlar): Veliye çocuğunun potansiyel karnesini iletir.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "site_student_deep_analyses",
+      "title": "35+ Bilimsel Psikolojik & Akademik Teşhis Merkezi (DOPA, MERCEK, VAK-S, GTS-36...)",
+      "category": "analiz_ve_psikoloji",
+      "audienceRoles": [
+        "hq_admin",
+        "institution_admin",
+        "student",
+        "super_admin"
+      ],
+      "content": "Modül Rotası: /ogrenci/kisilik-analizleri\n\nModül İşlevleri:\n- MERCEK (Odak), DOPA (Dopamin), VAK (Görsel/İşitsel/Kinestetik), GTS-36 (Sınav Kaygısı), ÇİKOLATA, AMİD gibi 35+ testin çözülmesi\n- Öğrencinin dikkat süresi, erteleme alışkanlığı ve öğrenme kanalının bilimsel olarak teşhis edilmesi\n- Her test için kişiselleştirilmiş rehberlik reçetesinin üretilmesi\n\nÖne Çıkan Avantajlar:\n- Öğrenciye \"Neden ders çalışamıyorum?\" sorusunun bilimsel cevabını verir (tembellik değil dikkat/öğrenme stili).\n- Koça ezbere program yaptırmaz, kişiye özel ders reçetesi çıkarır.\n- Sınav kaygısını ve telefon ertelemesini kökten çözer.\n\nEntegre Modüller:\n- Öğrenci Çalışma Programı (/ogrenci/panel/program): Ders programını öğrencinin odak süresine göre (örn: 25dk pomodoro vs 50dk blok) ayarlar.\n- Koç Derin Analiz Masası (/koc/ogrenci/panel/derin-analiz): Koçun öğrenciye ezbere değil teşhise göre reçete yazmasını sağlar.\n- Veli Kişilik & Gelişim Analizi (/veli/panel/kisilik-analizi): Veliye çocuğunun dikkat ve öğrenme özelliklerini açıklar.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "site_student_ai_assistant",
+      "title": "Öğrenci 7/24 Sesli & Görsel AI Soru Çözüm Asistanı",
+      "category": "ogrenci_paneli",
+      "audienceRoles": [
+        "hq_admin",
+        "institution_admin",
+        "student",
+        "super_admin"
+      ],
+      "content": "Modül Rotası: /ogrenci/panel/ai-asistan\n\nModül İşlevleri:\n- Öğrencinin çözemediği sorunun fotoğrafını yüklemesi veya sesli olarak soru sorması\n- Yapay zekanın soruyu sadece çözmekle kalmayıp hangi konudan olduğunu, püf noktasını ve mantığını sesli anlatması\n- Eksik olan konu kazanımını anında öğrencinin çalışma listesine eklemesi\n\nÖne Çıkan Avantajlar:\n- Gece saat 02:00'de bile takıldığı sorunun cevabını bekletmeden, sesli ve adım adım öğrenir.\n- Sadece şıkkı vermez; sorunun arkasındaki mantığı öğreterek benzer sorularda hata yapılmasını önler.\n- Özel ders hocasına soru sorma çekingenliğini veya soru biriktirme sorununu bitirir.\n\nEntegre Modüller:\n- Deneme Takibi & Eksik Konular (/ogrenci/denemeler): Yapılamayan soruları branş ve konu eksik havuzuna atar.\n- Koç AI Sohbetleri Takibi (/koc/ogrenci/panel/ai-sohbetleri): Koçun öğrencinin gece hangi konularda takıldığını görmesini sağlar.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "site_student_exams_and_analysis",
+      "title": "Öğrenci Deneme Takibi & Derin Hata Karnesi",
+      "category": "akademik_ve_sinav",
+      "audienceRoles": [
+        "hq_admin",
+        "institution_admin",
+        "student",
+        "super_admin"
+      ],
+      "content": "Modül Rotası: /ogrenci/denemeler\n\nModül İşlevleri:\n- Çözülen tüm TYT, AYT ve branş denemelerinin net, süre ve konu bazlı girilmesi\n- Hataların türlerine göre ayrıştırılması (Bilgi Eksikliği, Dikkat Hatası, Süre Yetişmeme, Yanlış Okuma)\n- Grafiklerle net artış trendi ve tahmini YKS sıralamasının takip edilmesi\n\nÖne Çıkan Avantajlar:\n- Öğrenci \"Çalışıyorum ama netlerim artmıyor\" çıkmazından kurtulur, hangi hatanın net çaldığını görür.\n- Sınav provası refleksini ve net disiplinini sağlar.\n- Koç ile yapılan görüşmelerin 10 kat daha verimli geçmesini sağlar.\n\nEntegre Modüller:\n- Koçluk Deneme Sonuçları (/koc/ogrenci/panel/sonuclar): Koçun deneme analizini masaya yatırmasını sağlar.\n- Veli Deneme Sonuçları (/veli/panel/deneme-sonuclari): Veliye her deneme sonrası anlık karne sunar.\n- Haftalık WhatsApp Karnesi (/v): Deneme sonuçlarını velinin WhatsApp'ına otomatik PDF olarak gönderir.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "site_parent_whatsapp_weekly_report",
+      "title": "Haftalık Otomatik Veli WhatsApp Gelişim Karnesi (Pazar Raporu)",
+      "category": "veli_paneli",
+      "audienceRoles": [
+        "parent"
+      ],
+      "content": "Modül Rotası: /v\n\nModül İşlevleri:\n- Her pazar akşamı velinin WhatsApp hattına otomatik gelen güvenli tek tık linki\n- Öğrencinin son 7 günlük çalışma süresi, soru hedefi başarısı, koç yorumu ve deneme netlerinin mobil karnesi\n- Veliye özel rehberlik tavsiyesi (Örn: \"Bu hafta çocuğunuz çok yoruldu, ona destek olun\")\n\nÖne Çıkan Avantajlar:\n- Velinin hiçbir şifre veya uygulama açmadan doğrudan WhatsApp'tan 10 saniyede çocuğunu takip etmesini sağlar.\n- Eğitim kurumunun profesyonelliğini ve veliye verdiği değeri en üst düzeye çıkarır.\n- Evdeki \"Ders çalıştın mı?\" kavgalarını tamamen bitirir.\n\nEntegre Modüller:\n- Veli Paneli (/veli/panel): Detaylı geçmiş raporlara yönlendirir.\n- Koç Değerlendirme Masası (/koc/panel/degerlendirme): Koçun yazdığı haftalık veli notunu otomatik mesaja ekler.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "site_parent_dashboard_and_reports",
+      "title": "Veli Kontrol Paneli & Şeffaf Gelişim Masası",
+      "category": "veli_paneli",
+      "audienceRoles": [
+        "hq_admin",
+        "institution_admin",
+        "parent",
+        "super_admin"
+      ],
+      "content": "Modül Rotası: /veli/panel\n\nModül İşlevleri:\n- Öğrencinin haftalık kaç saat çalıştığını, kaç soru çözdüğünü ve deneme netlerini tek bakışta görme\n- Koç ile yapılan görüşme notlarını ve öğrencinin psikolojik durumunu takip etme\n- Gelişim karnelerini ve randevu durumlarını inceleme\n\nÖne Çıkan Avantajlar:\n- Evdeki gerginliği ve belirsizliği tamamen bitirir.\n- Veliye kuruşu kuruşuna, dakikası dakikasına şeffaf bir takip ve huzur sağlar.\n- Öğrencinin gizli saklı kalmadan koç gözetiminde disiplinle çalıştığını kanıtlar.\n\nEntegre Modüller:\n- Veli WhatsApp Karnesi (/v): Her pazartesi velinin telefonuna gelen özet karne bağlantısı.\n- Veli Deneme Sonuçları (/veli/panel/deneme-sonuclari): Tüm denemelerin detaylı karnesini gösterir.\n- Veli Randevu Talebi (/veli/panel/randevular): Koç ile veli görüşmesi planlamayı sağlar.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "site_coach_student_management",
+      "title": "Koç Öğrenci Masası, 50+ Öğrenci Takip Paneli & Birebir Program",
+      "category": "koc_paneli",
+      "audienceRoles": [
+        "coach",
+        "hq_admin",
+        "institution_admin",
+        "private_tutor",
+        "super_admin"
+      ],
+      "content": "Modül Rotası: /koc/ogrenci/panel\n\nModül İşlevleri:\n- Koçun sorumlu olduğu öğrencinin tüm analizlerini, hedeflerini ve haftalık ders programını yönetmesi\n- Öğrencinin çözemediği soruları ve AI sohbet geçmişini inceleyip eksiklerine göre müfredat planlaması\n- Haftalık görüşme notlarını girip veli raporunu tek tıkla onaylaması\n\nÖne Çıkan Avantajlar:\n- Koça 10 kat daha hızlı ve bilimsel çalışma programı hazırlama gücü verir.\n- Öğrencinin motivasyon düşüşünü grafiklerden anında fark edip erken müdahale etmesini sağlar.\n- Öğrencinin gerçek bir mentörle hedefe kilitlenmesini sağlar.\n\nEntegre Modüller:\n- Koç Asistanı & AI (/koc/panel/asistan): Yapay zeka koça öğrenci için en ideal çalışma programı taslağını önerir.\n- Öğrenci Çalışma Programı (/ogrenci/panel/program): Koçun onayladığı programı anında öğrencinin ekranına yansıtır.\n- Veli Raporları (/veli/panel/raporlar): Koçun notlarını otomatik veli bültenine dönüştürür.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "site_coach_ai_assistant_panel",
+      "title": "Koçun Yapay Zeka Süpervizör & Program Taslak Asistanı",
+      "category": "koc_paneli",
+      "audienceRoles": [
+        "coach",
+        "hq_admin",
+        "institution_admin",
+        "private_tutor",
+        "super_admin"
+      ],
+      "content": "Modül Rotası: /koc/panel/asistan\n\nModül İşlevleri:\n- Koçun öğrencinin deneme netlerini ve eksik konularını yapay zekaya analiz ettirmesi\n- AI Asistanın koça özel strateji, konu dağılımı ve haftalık soru hedefi reçetesi önermesi\n- Zorlu veli görüşmeleri veya motivasyonu düşen öğrenciler için rehberlik tavsiyeleri alması\n\nÖne Çıkan Avantajlar:\n- Koçun program hazırlama süresini 1 saatten 2 dakikaya indirir.\n- Hatasız ve MEB müfredatına %100 uyumlu soru/konu dengesi kurar.\n- Koçun profesyonel kalitesini ve öğrenci başarı oranını katlar.\n\nEntegre Modüller:\n- Koç Öğrenci Programı (/koc/ogrenci/panel/program): Önerilen programı tek tıkla öğrencinin takvimine aktarır.\n- Öğrenci Derin Analizi (/koc/ogrenci/panel/derin-analiz): Psikolojik test verilerini yapay zekanın süpervizyonuna sokar.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "site_community_feed_and_champions",
+      "title": "FocusON Öğrenci Topluluğu, Şampiyonlar Ligi & Pomodoro Odaları",
+      "category": "topluluk_ve_sosyal",
+      "audienceRoles": [
+        "coach",
+        "hq_admin",
+        "institution_admin",
+        "private_tutor",
+        "student",
+        "super_admin"
+      ],
+      "content": "Modül Rotası: /topluluk\n\nModül İşlevleri:\n- YKS/LGS öğrencilerinin ders çalışma sürelerini, pomodoro sayaçlarını ve soru hedeflerini paylaşması\n- Şampiyonlar Liginde haftalık ve aylık çalışma liderlik tablosunda yarışma\n- Birlikte çalışma odaları (Study with me) ve motivasyon paylaşımları\n\nÖne Çıkan Avantajlar:\n- Öğrencinin evde tek başına çalışırken yaşadığı yalnızlık ve motivasyon kaybını yok eder.\n- Akran öğrenmesi ve tatlı bir rekabetle günlük çalışma süresini ortalama 2.5 saat artırır.\n- Sosyal medyada vakit kaybetmek yerine odaklanan bir toplulukta motive olmasını sağlar.\n\nEntegre Modüller:\n- Öğrenci Profil & Rozetler (/profil): Kazanılan rozetleri ve çalışma seviyesini gösterir.\n- Öğrenci Cüzdan & Ödüller (/ogrenci/cuzdan): Toplulukta dereceye girenlere puan ve indirim kuponu kazandırır.",
+      "isPublicMarketing": false
+    },
+    {
+      "sourceKey": "site_finance_wallet_and_store",
+      "title": "Öğrenci Cüzdan, Burs Bakiyesi & Mağaza",
+      "category": "cuzdan_ve_abonelik",
+      "audienceRoles": [
+        "hq_admin",
+        "institution_admin",
+        "student",
+        "super_admin"
+      ],
+      "content": "Modül Rotası: /ogrenci/panel/magaza\n\nModül İşlevleri:\n- ÇABA testi burslarının, kazanılan rozet puanlarının cüzdanda nakit veya indirim kuponuna dönüşmesi\n- Birebir koçluk paketleri, basılı deneme setleri ve analiz raporlarının satın alınması\n\nÖne Çıkan Avantajlar:\n- Çalışan ve çaba gösteren her öğrenciye kendi eğitim bütçesini kazanma fırsatı verir.\n- Güvenli ve şeffaf ödeme altyapısı sunar.\n\nEntegre Modüller:\n- ÇABA Bursluluk Testi (/ogrenci/kisilik-analizleri): Kazanılan burs indirimini cüzdana tanımlar.\n- Öğrenci Cüzdanı (/ogrenci/cuzdan): Bakiye ve işlem geçmişini yönetir.",
+      "isPublicMarketing": false
+    }
+  ]
+}

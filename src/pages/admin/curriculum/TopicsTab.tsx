@@ -329,12 +329,12 @@ export function TopicsTab({
         <div className="flex flex-wrap gap-1.5">
           <Badge tone="neutral" size="sm">
             {t('adminCurriculum.subtopicsCountBadge', {
-              count: row.subtopics.length,
+              count: Array.isArray(row.subtopics) ? row.subtopics.length : 0,
             })}
           </Badge>
           <Badge tone="info" size="sm">
             {t('adminCurriculum.outcomesCountBadge', {
-              count: row.outcomes.length,
+              count: Array.isArray(row.outcomes) ? row.outcomes.length : 0,
             })}
           </Badge>
         </div>

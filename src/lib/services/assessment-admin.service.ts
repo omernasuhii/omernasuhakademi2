@@ -20,6 +20,7 @@ import {
   type AssessmentScoringMode,
   validateAssessmentTemplate,
 } from '@/lib/utils/assessment-scoring';
+import { loadFocusonAssessmentTemplates } from '@/lib/data/assessments/load-focuson-assessments';
 import { AppError } from './error.service';
 import {
   firestoreService,
@@ -124,7 +125,56 @@ function hasStructuralChange(
   return prevR !== currR;
 }
 
+export interface FocusonSyncSummary {
+  created: number;
+  skipped: number;
+  total: number;
+}
+
 export const assessmentAdminService = {
+  /**
+   * 45 FocusON envanter şablonunu deterministik ID (`tpl_<code>`) ile
+   * idempotent biçimde yükler; mevcut olanları tekrar yazmaz.
+   */
+  async syncFocusonMasterTemplates(): Promise<FocusonSyncSummary> {
+    const actor = getActiveActorContext();
+    if (!actor?.uid) {
+      throw new AppError(
+        'UNAUTHENTICATED',
+        'Envanter senkronizasyonu için oturum açmanız gerekir.'
+      );
+    }
+    const templates = await loadFocusonAssessmentTemplates();
+    let created = 0;
+    let skipped = 0;
+    for (const tpl of templates) {
+      const existing = await firestoreService.getById(
+        'assessment_templates',
+        tpl.id
+      );
+      if (existing) {
+        skipped += 1;
+        continue;
+      }
+      await firestoreService.setWithId('assessment_templates', tpl.id, {
+        orgId: null,
+        code: tpl.code,
+        title: tpl.title,
+        description: tpl.description,
+        category: tpl.category,
+        version: tpl.version,
+        scoringMode: tpl.scoringMode,
+        questions: tpl.questions,
+        resultRules: tpl.resultRules,
+        aiPromptTemplate: tpl.aiPromptTemplate,
+        isActive: tpl.isActive,
+        createdBy: actor.uid,
+      });
+      created += 1;
+    }
+    return { created, skipped, total: templates.length };
+  },
+
   async listTemplatesPaginated(
     filters: ListAssessmentTemplatesFilters = {}
   ): Promise<

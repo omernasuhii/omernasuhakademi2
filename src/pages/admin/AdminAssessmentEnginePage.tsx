@@ -85,6 +85,7 @@ export default function AdminAssessmentEnginePage({
   const [deleteTarget, setDeleteTarget] =
     useState<AssessmentTemplateDoc | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
 
   const fetchTemplates = useCallback(
     async (
@@ -142,6 +143,29 @@ export default function AdminAssessmentEnginePage({
       setLoading(false);
     }
   }, [accessDecision.allowed, fetchTemplates]);
+
+  const handleSyncFocuson = async () => {
+    if (isSyncing) {
+      return;
+    }
+    setIsSyncing(true);
+    try {
+      const summary = await assessmentAdminService.syncFocusonMasterTemplates();
+      toast.success(
+        t('adminAssessments.syncFocusonDone', {
+          created: summary.created,
+          skipped: summary.skipped,
+        })
+      );
+      await handleRefresh();
+    } catch (err) {
+      toast.error(
+        err instanceof AppError ? err.message : t('errors.unknown_error')
+      );
+    } finally {
+      setIsSyncing(false);
+    }
+  };
 
   const handleRefresh = async () => {
     if (refreshing) return;
@@ -258,6 +282,16 @@ export default function AdminAssessmentEnginePage({
           >
             {t('common.refresh')}
           </Button>
+          {canManage && (
+            <Button
+              variant="outline"
+              size="sm"
+              isSubmitting={isSyncing}
+              onClick={() => void handleSyncFocuson()}
+            >
+              {t('adminAssessments.syncFocusonCta')}
+            </Button>
+          )}
           {canManage && (
             <Button
               variant="primary"

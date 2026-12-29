@@ -77,11 +77,22 @@ export function TopicFormModal({
       setCurriculumVersion(topic.curriculumVersion ?? '2018_classic');
       setSortOrder(String(topic.sortOrder));
       setIsActive(topic.isActive);
-      setSubtopics([...topic.subtopics]);
-      setOutcomes([...topic.outcomes]);
+      setSubtopics(
+        (Array.isArray(topic.subtopics) ? topic.subtopics : [])
+          .map((item) =>
+            typeof item === 'string'
+              ? item
+              : item && typeof item === 'object' && 'title' in item
+                ? String((item as { title?: unknown }).title ?? '')
+                : ''
+          )
+          .filter((item) => item.trim().length > 0)
+      );
+      setOutcomes(Array.isArray(topic.outcomes) ? [...topic.outcomes] : []);
       const dist: Record<string, string> = {};
+      const rawDist = topic.yearlyQuestionDistribution ?? {};
       for (const year of TOPIC_DISTRIBUTION_YEARS) {
-        const val = topic.yearlyQuestionDistribution[year];
+        const val = rawDist[year];
         dist[year] = typeof val === 'number' ? String(val) : '';
       }
       setYearlyDist(dist);

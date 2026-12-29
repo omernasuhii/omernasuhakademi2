@@ -1,0 +1,2338 @@
+{
+  "channels": [
+    {
+      "resourceType": "youtube_channel",
+      "title": "Rehber Matematik (Matematik)",
+      "channelName": "Rehber Matematik",
+      "channelHandle": "@RehberMatematik",
+      "url": "https://www.youtube.com/@RehberMatematik",
+      "subjectTitle": "Matematik",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_matematik",
+        "11_sinif_matematik",
+        "9_sinif_matematik",
+        "ayt_matematik",
+        "geometri",
+        "matematik",
+        "problem"
+      ],
+      "description": "Rehber Matematik — matematik, ayt matematik, geometri, problem, 10. sınıf matematik, 9. sınıf matematik dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 1
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Mert Hoca (Matematik)",
+      "channelName": "Mert Hoca",
+      "channelHandle": "@merthoca",
+      "url": "https://www.youtube.com/@merthoca",
+      "subjectTitle": "Matematik",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_matematik",
+        "11_sinif_matematik",
+        "9_sinif_matematik",
+        "ayt_matematik",
+        "matematik",
+        "problem"
+      ],
+      "description": "Mert Hoca — matematik, ayt matematik, problem, 10. sınıf matematik, 9. sınıf matematik, 11. sınıf matematik dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 2
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Eyüp B. Matematik (Matematik)",
+      "channelName": "Eyüp B. Matematik",
+      "channelHandle": "@EyupBMatematikGeometri",
+      "url": "https://www.youtube.com/@EyupBMatematikGeometri",
+      "subjectTitle": "Matematik",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_matematik",
+        "11_sinif_matematik",
+        "9_sinif_matematik",
+        "ayt_matematik",
+        "matematik",
+        "problem"
+      ],
+      "description": "Eyüp B. Matematik — matematik, ayt matematik, problem, 10. sınıf matematik, 9. sınıf matematik, 11. sınıf matematik dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 3
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Bıyıklı Matematik (Matematik)",
+      "channelName": "Bıyıklı Matematik",
+      "channelHandle": "@BiyikliMatematik",
+      "url": "https://www.youtube.com/@BiyikliMatematik",
+      "subjectTitle": "Matematik",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_matematik",
+        "11_sinif_matematik",
+        "9_sinif_matematik",
+        "ayt_matematik",
+        "geometri",
+        "matematik",
+        "problem"
+      ],
+      "description": "Bıyıklı Matematik — matematik, ayt matematik, geometri, problem, 10. sınıf matematik, 9. sınıf matematik dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 4
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Benim Hocam (İlyas Güneş) (Matematik)",
+      "channelName": "Benim Hocam (İlyas Güneş)",
+      "channelHandle": "@BenimHocam_benimhocamilyasgunes",
+      "url": "https://www.youtube.com/@BenimHocam_benimhocamilyasgunes",
+      "subjectTitle": "Matematik",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_matematik",
+        "11_sinif_matematik",
+        "9_sinif_matematik",
+        "ayt_matematik",
+        "matematik",
+        "problem"
+      ],
+      "description": "Benim Hocam (İlyas Güneş) — matematik, ayt matematik, problem, 10. sınıf matematik, 9. sınıf matematik, 11. sınıf matematik dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 5
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Şenol Hoca (Matematik)",
+      "channelName": "Şenol Hoca",
+      "channelHandle": "@SenolHoca",
+      "url": "https://www.youtube.com/@SenolHoca",
+      "subjectTitle": "Matematik",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_matematik",
+        "11_sinif_matematik",
+        "9_sinif_matematik",
+        "ayt_matematik",
+        "matematik",
+        "problem"
+      ],
+      "description": "Şenol Hoca — matematik, ayt matematik, problem, 10. sınıf matematik, 9. sınıf matematik, 11. sınıf matematik dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 6
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Matematiğin Güler Yüzü (Matematik)",
+      "channelName": "Matematiğin Güler Yüzü",
+      "channelHandle": "@MatematiginGulerYuzu",
+      "url": "https://www.youtube.com/@MatematiginGulerYuzu",
+      "subjectTitle": "Matematik",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_matematik",
+        "11_sinif_matematik",
+        "9_sinif_matematik",
+        "ayt_matematik",
+        "matematik",
+        "problem"
+      ],
+      "description": "Matematiğin Güler Yüzü — matematik, ayt matematik, problem, 10. sınıf matematik, 9. sınıf matematik, 11. sınıf matematik dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 7
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Tunç Kurt (Matematik)",
+      "channelName": "Tunç Kurt",
+      "channelHandle": "@TuncKurtMatematik",
+      "url": "https://www.youtube.com/@TuncKurtMatematik",
+      "subjectTitle": "Matematik",
+      "levelCodes": [
+        "AYT",
+        "TYT"
+      ],
+      "tags": [
+        "ayt_matematik",
+        "matematik"
+      ],
+      "description": "Tunç Kurt — matematik, ayt matematik dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 8
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Kenan Kara ile Geometri (Geometri)",
+      "channelName": "Kenan Kara ile Geometri",
+      "channelHandle": "@KenanKaraileGeometri",
+      "url": "https://www.youtube.com/@KenanKaraileGeometri",
+      "subjectTitle": "Geometri",
+      "levelCodes": [
+        "TYT"
+      ],
+      "tags": [
+        "geometri"
+      ],
+      "description": "Kenan Kara ile Geometri — geometri dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 9
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Mert Hoca Geometri (Geometri)",
+      "channelName": "Mert Hoca Geometri",
+      "channelHandle": "@merthocageometri",
+      "url": "https://www.youtube.com/@merthocageometri",
+      "subjectTitle": "Geometri",
+      "levelCodes": [
+        "TYT"
+      ],
+      "tags": [
+        "geometri"
+      ],
+      "description": "Mert Hoca Geometri — geometri dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 10
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Eyüp B. Geometri (Geometri)",
+      "channelName": "Eyüp B. Geometri",
+      "channelHandle": "@eyupbgeometri",
+      "url": "https://www.youtube.com/@eyupbgeometri",
+      "subjectTitle": "Geometri",
+      "levelCodes": [
+        "TYT"
+      ],
+      "tags": [
+        "geometri"
+      ],
+      "description": "Eyüp B. Geometri — geometri dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 11
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "VIP Fizik (Fizik)",
+      "channelName": "VIP Fizik",
+      "channelHandle": "@VIPFIZIK",
+      "url": "https://www.youtube.com/@VIPFIZIK",
+      "subjectTitle": "Fizik",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_fizik",
+        "11_sinif_fizik",
+        "9_sinif_fizik",
+        "ayt_fizik",
+        "fizik"
+      ],
+      "description": "VIP Fizik — fizik, ayt fizik, 10. sınıf fizik, 9. sınıf fizik, 11. sınıf fizik dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 12
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Fizikle Barış (Fizik)",
+      "channelName": "Fizikle Barış",
+      "channelHandle": "@FizikleBaris",
+      "url": "https://www.youtube.com/@FizikleBaris",
+      "subjectTitle": "Fizik",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_fizik",
+        "11_sinif_fizik",
+        "9_sinif_fizik",
+        "ayt_fizik",
+        "fizik"
+      ],
+      "description": "Fizikle Barış — fizik, ayt fizik, 10. sınıf fizik, 9. sınıf fizik, 11. sınıf fizik dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 13
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Özcan Aykın (Fizik)",
+      "channelName": "Özcan Aykın",
+      "channelHandle": "@OzcanAykin",
+      "url": "https://www.youtube.com/@OzcanAykin",
+      "subjectTitle": "Fizik",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_fizik",
+        "11_sinif_fizik",
+        "9_sinif_fizik",
+        "ayt_fizik",
+        "fizik"
+      ],
+      "description": "Özcan Aykın — fizik, ayt fizik, 10. sınıf fizik, 9. sınıf fizik, 11. sınıf fizik dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 14
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Altuğ Güneş (Fizik)",
+      "channelName": "Altuğ Güneş",
+      "channelHandle": "@AltugGunesFizik",
+      "url": "https://www.youtube.com/@AltugGunesFizik",
+      "subjectTitle": "Fizik",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_fizik",
+        "11_sinif_fizik",
+        "9_sinif_fizik",
+        "ayt_fizik",
+        "fizik"
+      ],
+      "description": "Altuğ Güneş — fizik, ayt fizik, 10. sınıf fizik, 9. sınıf fizik, 11. sınıf fizik dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 15
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Fizik Evreni (Fizik)",
+      "channelName": "Fizik Evreni",
+      "channelHandle": "@FizikEvreni",
+      "url": "https://www.youtube.com/@FizikEvreni",
+      "subjectTitle": "Fizik",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_fizik",
+        "11_sinif_fizik",
+        "9_sinif_fizik",
+        "ayt_fizik",
+        "fizik"
+      ],
+      "description": "Fizik Evreni — fizik, ayt fizik, 10. sınıf fizik, 9. sınıf fizik, 11. sınıf fizik dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 16
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Tolga Bilgin (Fizik)",
+      "channelName": "Tolga Bilgin",
+      "channelHandle": "@TolgaBilginFizik",
+      "url": "https://www.youtube.com/@TolgaBilginFizik",
+      "subjectTitle": "Fizik",
+      "levelCodes": [
+        "AYT",
+        "TYT"
+      ],
+      "tags": [
+        "ayt_fizik",
+        "fizik"
+      ],
+      "description": "Tolga Bilgin — fizik, ayt fizik dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 17
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Görkem Şahin (Benim Hocam) (Kimya)",
+      "channelName": "Görkem Şahin (Benim Hocam)",
+      "channelHandle": "@BenimHocam_gorkemsahinbenimhoca",
+      "url": "https://www.youtube.com/@BenimHocam_gorkemsahinbenimhoca",
+      "subjectTitle": "Kimya",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_kimya",
+        "11_sinif_kimya",
+        "9_sinif_kimya",
+        "ayt_kimya",
+        "kimya"
+      ],
+      "description": "Görkem Şahin (Benim Hocam) — kimya, ayt kimya, 10. sınıf kimya, 9. sınıf kimya, 11. sınıf kimya dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 18
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Kimya Adası (Kimya)",
+      "channelName": "Kimya Adası",
+      "channelHandle": "@KimyaAdasi",
+      "url": "https://www.youtube.com/@KimyaAdasi",
+      "subjectTitle": "Kimya",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_kimya",
+        "11_sinif_kimya",
+        "9_sinif_kimya",
+        "ayt_kimya",
+        "kimya"
+      ],
+      "description": "Kimya Adası — kimya, ayt kimya, 10. sınıf kimya, 9. sınıf kimya, 11. sınıf kimya dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 19
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Ferrum Kimya (Kimya)",
+      "channelName": "Ferrum Kimya",
+      "channelHandle": "@FerrumKimya",
+      "url": "https://www.youtube.com/@FerrumKimya",
+      "subjectTitle": "Kimya",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_kimya",
+        "11_sinif_kimya",
+        "9_sinif_kimya",
+        "ayt_kimya",
+        "kimya"
+      ],
+      "description": "Ferrum Kimya — kimya, ayt kimya, 10. sınıf kimya, 9. sınıf kimya, 11. sınıf kimya dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 20
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Paraksilen Kimya (Kimya)",
+      "channelName": "Paraksilen Kimya",
+      "channelHandle": "@ParaksilenKimya",
+      "url": "https://www.youtube.com/@ParaksilenKimya",
+      "subjectTitle": "Kimya",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_kimya",
+        "11_sinif_kimya",
+        "9_sinif_kimya",
+        "ayt_kimya",
+        "kimya"
+      ],
+      "description": "Paraksilen Kimya — kimya, ayt kimya, 10. sınıf kimya, 9. sınıf kimya, 11. sınıf kimya dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 21
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Kimya Özel (Kimya)",
+      "channelName": "Kimya Özel",
+      "channelHandle": "@KimyaOzel",
+      "url": "https://www.youtube.com/@KimyaOzel",
+      "subjectTitle": "Kimya",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_kimya",
+        "11_sinif_kimya",
+        "9_sinif_kimya",
+        "ayt_kimya",
+        "kimya"
+      ],
+      "description": "Kimya Özel — kimya, ayt kimya, 10. sınıf kimya, 9. sınıf kimya, 11. sınıf kimya dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 22
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Levent Özdede (Kimya)",
+      "channelName": "Levent Özdede",
+      "channelHandle": "@LeventOzdede",
+      "url": "https://www.youtube.com/@LeventOzdede",
+      "subjectTitle": "Kimya",
+      "levelCodes": [
+        "AYT",
+        "TYT"
+      ],
+      "tags": [
+        "ayt_kimya",
+        "kimya"
+      ],
+      "description": "Levent Özdede — kimya, ayt kimya dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 23
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Selin Hoca (Biyoloji)",
+      "channelName": "Selin Hoca",
+      "channelHandle": "@SelinHoca",
+      "url": "https://www.youtube.com/@SelinHoca",
+      "subjectTitle": "Biyoloji",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_biyoloji",
+        "11_sinif_biyoloji",
+        "9_sinif_biyoloji",
+        "ayt_biyoloji",
+        "biyoloji"
+      ],
+      "description": "Selin Hoca — biyoloji, ayt biyoloji, 10. sınıf biyoloji, 9. sınıf biyoloji, 11. sınıf biyoloji dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 24
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Fundamentals Biyoloji (Biyoloji)",
+      "channelName": "Fundamentals Biyoloji",
+      "channelHandle": "@FUNDAmentalsBiyoloji",
+      "url": "https://www.youtube.com/@FUNDAmentalsBiyoloji",
+      "subjectTitle": "Biyoloji",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_biyoloji",
+        "11_sinif_biyoloji",
+        "9_sinif_biyoloji",
+        "ayt_biyoloji",
+        "biyoloji"
+      ],
+      "description": "Fundamentals Biyoloji — biyoloji, ayt biyoloji, 10. sınıf biyoloji, 9. sınıf biyoloji, 11. sınıf biyoloji dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 25
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Dr. Biyoloji (Biyoloji)",
+      "channelName": "Dr. Biyoloji",
+      "channelHandle": "@DrBiyoloji",
+      "url": "https://www.youtube.com/@DrBiyoloji",
+      "subjectTitle": "Biyoloji",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_biyoloji",
+        "11_sinif_biyoloji",
+        "9_sinif_biyoloji",
+        "ayt_biyoloji",
+        "biyoloji"
+      ],
+      "description": "Dr. Biyoloji — biyoloji, ayt biyoloji, 10. sınıf biyoloji, 9. sınıf biyoloji, 11. sınıf biyoloji dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 26
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Biyosem (Biyoloji)",
+      "channelName": "Biyosem",
+      "channelHandle": "@Biyosem",
+      "url": "https://www.youtube.com/@Biyosem",
+      "subjectTitle": "Biyoloji",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_biyoloji",
+        "11_sinif_biyoloji",
+        "9_sinif_biyoloji",
+        "ayt_biyoloji",
+        "biyoloji"
+      ],
+      "description": "Biyosem — biyoloji, ayt biyoloji, 10. sınıf biyoloji, 9. sınıf biyoloji, 11. sınıf biyoloji dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 27
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Senel Hoca (Biyoloji)",
+      "channelName": "Senel Hoca",
+      "channelHandle": "@SenelHoca",
+      "url": "https://www.youtube.com/@SenelHoca",
+      "subjectTitle": "Biyoloji",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_biyoloji",
+        "11_sinif_biyoloji",
+        "9_sinif_biyoloji",
+        "ayt_biyoloji",
+        "biyoloji"
+      ],
+      "description": "Senel Hoca — biyoloji, ayt biyoloji, 10. sınıf biyoloji, 9. sınıf biyoloji, 11. sınıf biyoloji dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 28
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Betül Biyoloji (Biyoloji)",
+      "channelName": "Betül Biyoloji",
+      "channelHandle": "@BetulBiyoloji",
+      "url": "https://www.youtube.com/@BetulBiyoloji",
+      "subjectTitle": "Biyoloji",
+      "levelCodes": [
+        "AYT",
+        "TYT"
+      ],
+      "tags": [
+        "ayt_biyoloji",
+        "biyoloji"
+      ],
+      "description": "Betül Biyoloji — biyoloji, ayt biyoloji dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 29
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Rüştü Hoca (Rüştü Bayındır) (Türkçe)",
+      "channelName": "Rüştü Hoca (Rüştü Bayındır)",
+      "channelHandle": "@RustuHocaileTurkce",
+      "url": "https://www.youtube.com/@RustuHocaileTurkce",
+      "subjectTitle": "Türkçe",
+      "levelCodes": [
+        "TYT"
+      ],
+      "tags": [
+        "paragraf",
+        "turkce"
+      ],
+      "description": "Rüştü Hoca (Rüştü Bayındır) — türkçe, paragraf dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 30
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Kadir Gümüş (Benim Hocam) (Türkçe)",
+      "channelName": "Kadir Gümüş (Benim Hocam)",
+      "channelHandle": "@BenimHocam_kadirgumusbenimhocam",
+      "url": "https://www.youtube.com/@BenimHocam_kadirgumusbenimhocam",
+      "subjectTitle": "Türkçe",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_edebiyat",
+        "11_sinif_edebiyat",
+        "9_sinif_edebiyat",
+        "edebiyat",
+        "paragraf",
+        "turkce"
+      ],
+      "description": "Kadir Gümüş (Benim Hocam) — türkçe, paragraf, edebiyat, 10. sınıf edebiyat, 9. sınıf edebiyat, 11. sınıf edebiyat dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 31
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Aker Kartal (Türkçe)",
+      "channelName": "Aker Kartal",
+      "channelHandle": "@AkerKartal",
+      "url": "https://www.youtube.com/@AkerKartal",
+      "subjectTitle": "Türkçe",
+      "levelCodes": [
+        "TYT"
+      ],
+      "tags": [
+        "paragraf",
+        "turkce"
+      ],
+      "description": "Aker Kartal — türkçe, paragraf dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 32
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Türkçenin Matematiği (Türkçe)",
+      "channelName": "Türkçenin Matematiği",
+      "channelHandle": "@TurkceninMatematigi",
+      "url": "https://www.youtube.com/@TurkceninMatematigi",
+      "subjectTitle": "Türkçe",
+      "levelCodes": [
+        "TYT"
+      ],
+      "tags": [
+        "paragraf",
+        "turkce"
+      ],
+      "description": "Türkçenin Matematiği — türkçe, paragraf dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 33
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Önder Hoca (Türkçe)",
+      "channelName": "Önder Hoca",
+      "channelHandle": "@OnderHoca",
+      "url": "https://www.youtube.com/@OnderHoca",
+      "subjectTitle": "Türkçe",
+      "levelCodes": [
+        "TYT"
+      ],
+      "tags": [
+        "turkce"
+      ],
+      "description": "Önder Hoca — türkçe dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 34
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Rüştü Hoca (Edebiyat)",
+      "channelName": "Rüştü Hoca",
+      "channelHandle": "@RustuHocaileTurkce",
+      "url": "https://www.youtube.com/@RustuHocaileTurkce",
+      "subjectTitle": "Edebiyat",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9"
+      ],
+      "tags": [
+        "10_sinif_edebiyat",
+        "11_sinif_edebiyat",
+        "9_sinif_edebiyat",
+        "edebiyat"
+      ],
+      "description": "Rüştü Hoca — edebiyat, 10. sınıf edebiyat, 9. sınıf edebiyat, 11. sınıf edebiyat dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 35
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Edebiyat Semineri (Edebiyat)",
+      "channelName": "Edebiyat Semineri",
+      "channelHandle": "@EdebiyatSemineri",
+      "url": "https://www.youtube.com/@EdebiyatSemineri",
+      "subjectTitle": "Edebiyat",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9"
+      ],
+      "tags": [
+        "10_sinif_edebiyat",
+        "11_sinif_edebiyat",
+        "9_sinif_edebiyat",
+        "edebiyat"
+      ],
+      "description": "Edebiyat Semineri — edebiyat, 10. sınıf edebiyat, 9. sınıf edebiyat, 11. sınıf edebiyat dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 36
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Mehmet Celal Özyıldız (Edebiyat)",
+      "channelName": "Mehmet Celal Özyıldız",
+      "channelHandle": "@BenimHocam_mehmetcelalozyildiz",
+      "url": "https://www.youtube.com/@BenimHocam_mehmetcelalozyildiz",
+      "subjectTitle": "Edebiyat",
+      "levelCodes": [
+        "AYT",
+        "TYT"
+      ],
+      "tags": [
+        "ayt_tarih",
+        "edebiyat",
+        "tarih"
+      ],
+      "description": "Mehmet Celal Özyıldız — edebiyat, tarih, ayt tarih dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 37
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Ramazan Yetgin (Benim Hocam) (Tarih)",
+      "channelName": "Ramazan Yetgin (Benim Hocam)",
+      "channelHandle": "@BenimHocam_ramazanyetginbenimho",
+      "url": "https://www.youtube.com/@BenimHocam_ramazanyetginbenimho",
+      "subjectTitle": "Tarih",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_tarih",
+        "11_sinif_tarih",
+        "9_sinif_tarih",
+        "ayt_tarih",
+        "tarih"
+      ],
+      "description": "Ramazan Yetgin (Benim Hocam) — tarih, ayt tarih, 10. sınıf tarih, 9. sınıf tarih, 11. sınıf tarih dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 38
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Sosyal Kale (Tarih)",
+      "channelName": "Sosyal Kale",
+      "channelHandle": "@SosyalKale",
+      "url": "https://www.youtube.com/@SosyalKale",
+      "subjectTitle": "Tarih",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_tarih",
+        "11_sinif_tarih",
+        "9_sinif_tarih",
+        "ayt_tarih",
+        "tarih"
+      ],
+      "description": "Sosyal Kale — tarih, ayt tarih, 10. sınıf tarih, 9. sınıf tarih, 11. sınıf tarih dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 39
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Sadettin Akyay (Tarih)",
+      "channelName": "Sadettin Akyay",
+      "channelHandle": "@SadettinAkyay",
+      "url": "https://www.youtube.com/@SadettinAkyay",
+      "subjectTitle": "Tarih",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_tarih",
+        "11_sinif_tarih",
+        "9_sinif_tarih",
+        "ayt_tarih",
+        "tarih"
+      ],
+      "description": "Sadettin Akyay — tarih, ayt tarih, 10. sınıf tarih, 9. sınıf tarih, 11. sınıf tarih dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 40
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Tarih Portalı (Tarih)",
+      "channelName": "Tarih Portalı",
+      "channelHandle": "@TarihPortali",
+      "url": "https://www.youtube.com/@TarihPortali",
+      "subjectTitle": "Tarih",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_tarih",
+        "11_sinif_tarih",
+        "9_sinif_tarih",
+        "ayt_tarih",
+        "tarih"
+      ],
+      "description": "Tarih Portalı — tarih, ayt tarih, 10. sınıf tarih, 9. sınıf tarih, 11. sınıf tarih dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 41
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Bayram Meral (Benim Hocam) (Coğrafya)",
+      "channelName": "Bayram Meral (Benim Hocam)",
+      "channelHandle": "@BenimHocam_bayrammeralbenimhoca",
+      "url": "https://www.youtube.com/@BenimHocam_bayrammeralbenimhoca",
+      "subjectTitle": "Coğrafya",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_cografya",
+        "11_sinif_cografya",
+        "9_sinif_cografya",
+        "ayt_cografya",
+        "cografya"
+      ],
+      "description": "Bayram Meral (Benim Hocam) — coğrafya, ayt coğrafya, 10. sınıf coğrafya, 9. sınıf coğrafya, 11. sınıf coğrafya dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 42
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Yavuz Tuna (Coğrafya)",
+      "channelName": "Yavuz Tuna",
+      "channelHandle": "@YavuzTunaCografya",
+      "url": "https://www.youtube.com/@YavuzTunaCografya",
+      "subjectTitle": "Coğrafya",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_cografya",
+        "11_sinif_cografya",
+        "9_sinif_cografya",
+        "ayt_cografya",
+        "cografya"
+      ],
+      "description": "Yavuz Tuna — coğrafya, ayt coğrafya, 10. sınıf coğrafya, 9. sınıf coğrafya, 11. sınıf coğrafya dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 43
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Coğrafyanın Kodları (Coğrafya)",
+      "channelName": "Coğrafyanın Kodları",
+      "channelHandle": "@CografyaninKodlari",
+      "url": "https://www.youtube.com/@CografyaninKodlari",
+      "subjectTitle": "Coğrafya",
+      "levelCodes": [
+        "AYT",
+        "SINIF_10",
+        "SINIF_11",
+        "SINIF_9",
+        "TYT"
+      ],
+      "tags": [
+        "10_sinif_cografya",
+        "11_sinif_cografya",
+        "9_sinif_cografya",
+        "ayt_cografya",
+        "cografya"
+      ],
+      "description": "Coğrafyanın Kodları — coğrafya, ayt coğrafya, 10. sınıf coğrafya, 9. sınıf coğrafya, 11. sınıf coğrafya dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 44
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Rıza Akar (Coğrafya)",
+      "channelName": "Rıza Akar",
+      "channelHandle": "@RizaAkar",
+      "url": "https://www.youtube.com/@RizaAkar",
+      "subjectTitle": "Coğrafya",
+      "levelCodes": [
+        "TYT"
+      ],
+      "tags": [
+        "cografya"
+      ],
+      "description": "Rıza Akar — coğrafya dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 45
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Felsefe Atölyesi (Felsefe)",
+      "channelName": "Felsefe Atölyesi",
+      "channelHandle": "@FelsefeAtolyesi",
+      "url": "https://www.youtube.com/@FelsefeAtolyesi",
+      "subjectTitle": "Felsefe",
+      "levelCodes": [
+        "AYT",
+        "TYT"
+      ],
+      "tags": [
+        "ayt_felsefe",
+        "felsefe"
+      ],
+      "description": "Felsefe Atölyesi — felsefe, ayt felsefe dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 46
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Benim Hocam Felsefe (Felsefe)",
+      "channelName": "Benim Hocam Felsefe",
+      "channelHandle": "@BenimHocam_benimhocamfelsefe",
+      "url": "https://www.youtube.com/@BenimHocam_benimhocamfelsefe",
+      "subjectTitle": "Felsefe",
+      "levelCodes": [
+        "AYT",
+        "TYT"
+      ],
+      "tags": [
+        "ayt_felsefe",
+        "felsefe"
+      ],
+      "description": "Benim Hocam Felsefe — felsefe, ayt felsefe dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 47
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Felsefe Portalı (Felsefe)",
+      "channelName": "Felsefe Portalı",
+      "channelHandle": "@FelsefePortali",
+      "url": "https://www.youtube.com/@FelsefePortali",
+      "subjectTitle": "Felsefe",
+      "levelCodes": [
+        "AYT",
+        "TYT"
+      ],
+      "tags": [
+        "ayt_felsefe",
+        "felsefe"
+      ],
+      "description": "Felsefe Portalı — felsefe, ayt felsefe dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 48
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Benim Hocam Din Kültürü (Din Kültürü)",
+      "channelName": "Benim Hocam Din Kültürü",
+      "channelHandle": "@BenimHocam_benimhocamdinkulturu",
+      "url": "https://www.youtube.com/@BenimHocam_benimhocamdinkulturu",
+      "subjectTitle": "Din Kültürü",
+      "levelCodes": [
+        "AYT",
+        "TYT"
+      ],
+      "tags": [
+        "ayt_din",
+        "din_kulturu"
+      ],
+      "description": "Benim Hocam Din Kültürü — din kültürü, ayt din dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 49
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Din Kültürü Portalı (Din Kültürü)",
+      "channelName": "Din Kültürü Portalı",
+      "channelHandle": "@DinKulturuPortali",
+      "url": "https://www.youtube.com/@DinKulturuPortali",
+      "subjectTitle": "Din Kültürü",
+      "levelCodes": [
+        "AYT",
+        "TYT"
+      ],
+      "tags": [
+        "ayt_din",
+        "din_kulturu"
+      ],
+      "description": "Din Kültürü Portalı — din kültürü, ayt din dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 50
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Sosyal Kale Din (Din Kültürü)",
+      "channelName": "Sosyal Kale Din",
+      "channelHandle": "@sosyalkaledin",
+      "url": "https://www.youtube.com/@sosyalkaledin",
+      "subjectTitle": "Din Kültürü",
+      "levelCodes": [
+        "AYT",
+        "TYT"
+      ],
+      "tags": [
+        "ayt_din",
+        "din_kulturu"
+      ],
+      "description": "Sosyal Kale Din — din kültürü, ayt din dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 51
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Özer Kiraz (İngilizce)",
+      "channelName": "Özer Kiraz",
+      "channelHandle": "@OzerKiraz",
+      "url": "https://www.youtube.com/@OzerKiraz",
+      "subjectTitle": "İngilizce",
+      "levelCodes": [
+        "YDT"
+      ],
+      "tags": [
+        "ingilizce",
+        "yabanci_dil"
+      ],
+      "description": "Özer Kiraz — ingilizce, yabancı dil dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 52
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Haluk Tatar (İngilizce)",
+      "channelName": "Haluk Tatar",
+      "channelHandle": "@HalukTatar",
+      "url": "https://www.youtube.com/@HalukTatar",
+      "subjectTitle": "İngilizce",
+      "levelCodes": [
+        "YDT"
+      ],
+      "tags": [
+        "ingilizce",
+        "yabanci_dil"
+      ],
+      "description": "Haluk Tatar — ingilizce, yabancı dil dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 53
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "Hafıza Merkezi İngilizce (İngilizce)",
+      "channelName": "Hafıza Merkezi İngilizce",
+      "channelHandle": "@HafizaMerkezi",
+      "url": "https://www.youtube.com/@HafizaMerkezi",
+      "subjectTitle": "İngilizce",
+      "levelCodes": [
+        "YDT"
+      ],
+      "tags": [
+        "ingilizce",
+        "yabanci_dil"
+      ],
+      "description": "Hafıza Merkezi İngilizce — ingilizce, yabancı dil dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 54
+    },
+    {
+      "resourceType": "youtube_channel",
+      "title": "İngilizce Konu Anlatımı (İngilizce)",
+      "channelName": "İngilizce Konu Anlatımı",
+      "channelHandle": "@IngilizceKonuAnlatimi",
+      "url": "https://www.youtube.com/@IngilizceKonuAnlatimi",
+      "subjectTitle": "İngilizce",
+      "levelCodes": [
+        "YDT"
+      ],
+      "tags": [
+        "ingilizce",
+        "yabanci_dil"
+      ],
+      "description": "İngilizce Konu Anlatımı — ingilizce, yabancı dil dersleri için önerilen YouTube eğitim kanalı.",
+      "orderIndex": 55
+    }
+  ],
+  "playlists": [
+    {
+      "resourceType": "youtube_playlist",
+      "title": "Mert Hoca - 70 Günde TYT Matematik Kampı",
+      "channelName": "Mert Hoca",
+      "channelHandle": "@merthoca",
+      "playlistId": "PLfocuson_curated_yt_mert_hoca_tyt_mat",
+      "url": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_mert_hoca_tyt_mat",
+      "subjectTitle": "Matematik",
+      "levelCodes": [
+        "TYT"
+      ],
+      "videoCount": 25,
+      "totalDurationMinutes": 1125,
+      "tags": [
+        "kamp",
+        "konu-anlatimi",
+        "matematik",
+        "tyt"
+      ],
+      "description": "Mert Hoca tarafından hazırlanan 25 videoluk (18 sa 45 dk) yapılandırılmış Matematik video kampı.",
+      "orderIndex": 1,
+      "videos": [
+        {
+          "id": "curated_yt_mert_hoca_tyt_mat_v01",
+          "title": "01 - Temel Kavramlar & Sayı Kümeleri",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_mert_hoca_tyt_mat",
+          "durationMinutes": 45,
+          "durationSeconds": 2700,
+          "sortOrder": 1
+        },
+        {
+          "id": "curated_yt_mert_hoca_tyt_mat_v02",
+          "title": "02 - Tek ve Çift Sayılar & Pozitif-Negatif Sayılar",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_mert_hoca_tyt_mat",
+          "durationMinutes": 40,
+          "durationSeconds": 2400,
+          "sortOrder": 2
+        },
+        {
+          "id": "curated_yt_mert_hoca_tyt_mat_v03",
+          "title": "03 - Ardışık Sayılar & Terim Sayısı",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_mert_hoca_tyt_mat",
+          "durationMinutes": 50,
+          "durationSeconds": 3000,
+          "sortOrder": 3
+        },
+        {
+          "id": "curated_yt_mert_hoca_tyt_mat_v04",
+          "title": "04 - Asal Sayılar & Aralarında Asallık",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_mert_hoca_tyt_mat",
+          "durationMinutes": 38,
+          "durationSeconds": 2280,
+          "sortOrder": 4
+        },
+        {
+          "id": "curated_yt_mert_hoca_tyt_mat_v05",
+          "title": "05 - Faktöriyel Kavramı ve Özellikleri",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_mert_hoca_tyt_mat",
+          "durationMinutes": 42,
+          "durationSeconds": 2520,
+          "sortOrder": 5
+        },
+        {
+          "id": "curated_yt_mert_hoca_tyt_mat_v06",
+          "title": "06 - Basamak Kavramı ve Çözümleme",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_mert_hoca_tyt_mat",
+          "durationMinutes": 48,
+          "durationSeconds": 2880,
+          "sortOrder": 6
+        },
+        {
+          "id": "curated_yt_mert_hoca_tyt_mat_v07",
+          "title": "07 - Bölme ve Bölünebilme Kuralları",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_mert_hoca_tyt_mat",
+          "durationMinutes": 52,
+          "durationSeconds": 3120,
+          "sortOrder": 7
+        },
+        {
+          "id": "curated_yt_mert_hoca_tyt_mat_v08",
+          "title": "08 - Asal Çarpanlara Ayırma & Bölen Sayısı",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_mert_hoca_tyt_mat",
+          "durationMinutes": 44,
+          "durationSeconds": 2640,
+          "sortOrder": 8
+        },
+        {
+          "id": "curated_yt_mert_hoca_tyt_mat_v09",
+          "title": "09 - EBOB - EKOK Kuralları ve Taktikleri",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_mert_hoca_tyt_mat",
+          "durationMinutes": 55,
+          "durationSeconds": 3300,
+          "sortOrder": 9
+        },
+        {
+          "id": "curated_yt_mert_hoca_tyt_mat_v10",
+          "title": "10 - EBOB - EKOK Problemleri",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_mert_hoca_tyt_mat",
+          "durationMinutes": 50,
+          "durationSeconds": 3000,
+          "sortOrder": 10
+        },
+        {
+          "id": "curated_yt_mert_hoca_tyt_mat_v11",
+          "title": "11 - Rasyonel Sayılar ve Ondalık Gösterim",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_mert_hoca_tyt_mat",
+          "durationMinutes": 42,
+          "durationSeconds": 2520,
+          "sortOrder": 11
+        },
+        {
+          "id": "curated_yt_mert_hoca_tyt_mat_v12",
+          "title": "12 - Basit Eşitsizlikler ve Aralık Kavramı",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_mert_hoca_tyt_mat",
+          "durationMinutes": 46,
+          "durationSeconds": 2760,
+          "sortOrder": 12
+        },
+        {
+          "id": "curated_yt_mert_hoca_tyt_mat_v13",
+          "title": "13 - Mutlak Değer Tanımı ve Özellikleri",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_mert_hoca_tyt_mat",
+          "durationMinutes": 48,
+          "durationSeconds": 2880,
+          "sortOrder": 13
+        },
+        {
+          "id": "curated_yt_mert_hoca_tyt_mat_v14",
+          "title": "14 - Mutlak Değerli Denklemler ve Eşitsizlikler",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_mert_hoca_tyt_mat",
+          "durationMinutes": 52,
+          "durationSeconds": 3120,
+          "sortOrder": 14
+        },
+        {
+          "id": "curated_yt_mert_hoca_tyt_mat_v15",
+          "title": "15 - Üslü Sayılar ve Üslü İfadeler",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_mert_hoca_tyt_mat",
+          "durationMinutes": 50,
+          "durationSeconds": 3000,
+          "sortOrder": 15
+        },
+        {
+          "id": "curated_yt_mert_hoca_tyt_mat_v16",
+          "title": "16 - Köklü Sayılar ve Eşlenik Durumlar",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_mert_hoca_tyt_mat",
+          "durationMinutes": 54,
+          "durationSeconds": 3240,
+          "sortOrder": 16
+        },
+        {
+          "id": "curated_yt_mert_hoca_tyt_mat_v17",
+          "title": "17 - Çarpanlara Ayırma & Özdeşlikler",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_mert_hoca_tyt_mat",
+          "durationMinutes": 52,
+          "durationSeconds": 3120,
+          "sortOrder": 17
+        },
+        {
+          "id": "curated_yt_mert_hoca_tyt_mat_v18",
+          "title": "18 - Oran ve Orantı Özellikleri",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_mert_hoca_tyt_mat",
+          "durationMinutes": 40,
+          "durationSeconds": 2400,
+          "sortOrder": 18
+        },
+        {
+          "id": "curated_yt_mert_hoca_tyt_mat_v19",
+          "title": "19 - Sayı ve Kesir Problemleri 1",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_mert_hoca_tyt_mat",
+          "durationMinutes": 55,
+          "durationSeconds": 3300,
+          "sortOrder": 19
+        },
+        {
+          "id": "curated_yt_mert_hoca_tyt_mat_v20",
+          "title": "20 - Sayı ve Kesir Problemleri 2",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_mert_hoca_tyt_mat",
+          "durationMinutes": 50,
+          "durationSeconds": 3000,
+          "sortOrder": 20
+        },
+        {
+          "id": "curated_yt_mert_hoca_tyt_mat_v21",
+          "title": "21 - Yaş Problemleri ve Çözüm Yolları",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_mert_hoca_tyt_mat",
+          "durationMinutes": 42,
+          "durationSeconds": 2520,
+          "sortOrder": 21
+        },
+        {
+          "id": "curated_yt_mert_hoca_tyt_mat_v22",
+          "title": "22 - Yüzde, Kâr ve Zarar Problemleri",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_mert_hoca_tyt_mat",
+          "durationMinutes": 55,
+          "durationSeconds": 3300,
+          "sortOrder": 22
+        },
+        {
+          "id": "curated_yt_mert_hoca_tyt_mat_v23",
+          "title": "23 - Karışım Problemleri",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_mert_hoca_tyt_mat",
+          "durationMinutes": 38,
+          "durationSeconds": 2280,
+          "sortOrder": 23
+        },
+        {
+          "id": "curated_yt_mert_hoca_tyt_mat_v24",
+          "title": "24 - Hareket ve Hız Problemleri",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_mert_hoca_tyt_mat",
+          "durationMinutes": 48,
+          "durationSeconds": 2880,
+          "sortOrder": 24
+        },
+        {
+          "id": "curated_yt_mert_hoca_tyt_mat_v25",
+          "title": "25 - Kümeler & Kartezyen Çarpım",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_mert_hoca_tyt_mat",
+          "durationMinutes": 40,
+          "durationSeconds": 2400,
+          "sortOrder": 25
+        }
+      ]
+    },
+    {
+      "resourceType": "youtube_playlist",
+      "title": "Eyüp B. - AYT Matematik Konu Anlatım Kampı",
+      "channelName": "Eyüp B. Matematik",
+      "channelHandle": "@EyupBMatematikGeometri",
+      "playlistId": "PLfocuson_curated_yt_eyup_b_ayt_mat",
+      "url": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_eyup_b_ayt_mat",
+      "subjectTitle": "AYT Matematik",
+      "levelCodes": [
+        "AYT"
+      ],
+      "videoCount": 20,
+      "totalDurationMinutes": 990,
+      "tags": [
+        "kamp",
+        "konu-anlatimi",
+        "ayt_matematik",
+        "ayt"
+      ],
+      "description": "Eyüp B. Matematik tarafından hazırlanan 20 videoluk (16 sa 30 dk) yapılandırılmış AYT Matematik video kampı.",
+      "orderIndex": 2,
+      "videos": [
+        {
+          "id": "curated_yt_eyup_b_ayt_mat_v01",
+          "title": "01 - Fonksiyon Grafikleri ve Dönüşümler",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_eyup_b_ayt_mat",
+          "durationMinutes": 55,
+          "durationSeconds": 3300,
+          "sortOrder": 1
+        },
+        {
+          "id": "curated_yt_eyup_b_ayt_mat_v02",
+          "title": "02 - Polinomlar ve Kök İlişkileri",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_eyup_b_ayt_mat",
+          "durationMinutes": 50,
+          "durationSeconds": 3000,
+          "sortOrder": 2
+        },
+        {
+          "id": "curated_yt_eyup_b_ayt_mat_v03",
+          "title": "03 - 2. Dereceden Denklemler & Kök-Katsayı",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_eyup_b_ayt_mat",
+          "durationMinutes": 45,
+          "durationSeconds": 2700,
+          "sortOrder": 3
+        },
+        {
+          "id": "curated_yt_eyup_b_ayt_mat_v04",
+          "title": "04 - Parabol Grafiği ve Tepe Noktası",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_eyup_b_ayt_mat",
+          "durationMinutes": 52,
+          "durationSeconds": 3120,
+          "sortOrder": 4
+        },
+        {
+          "id": "curated_yt_eyup_b_ayt_mat_v05",
+          "title": "05 - 2. Dereceden Eşitsizlikler ve Tablo Yöntemi",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_eyup_b_ayt_mat",
+          "durationMinutes": 48,
+          "durationSeconds": 2880,
+          "sortOrder": 5
+        },
+        {
+          "id": "curated_yt_eyup_b_ayt_mat_v06",
+          "title": "06 - Trigonometri 1: Birim Çember ve Esas Ölçü",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_eyup_b_ayt_mat",
+          "durationMinutes": 45,
+          "durationSeconds": 2700,
+          "sortOrder": 6
+        },
+        {
+          "id": "curated_yt_eyup_b_ayt_mat_v07",
+          "title": "07 - Trigonometri 2: Toplam-Fark ve Yarım Açı",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_eyup_b_ayt_mat",
+          "durationMinutes": 58,
+          "durationSeconds": 3480,
+          "sortOrder": 7
+        },
+        {
+          "id": "curated_yt_eyup_b_ayt_mat_v08",
+          "title": "08 - Trigonometrik Denklemler",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_eyup_b_ayt_mat",
+          "durationMinutes": 45,
+          "durationSeconds": 2700,
+          "sortOrder": 8
+        },
+        {
+          "id": "curated_yt_eyup_b_ayt_mat_v09",
+          "title": "09 - Logaritma Tanımı ve Kuralları",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_eyup_b_ayt_mat",
+          "durationMinutes": 50,
+          "durationSeconds": 3000,
+          "sortOrder": 9
+        },
+        {
+          "id": "curated_yt_eyup_b_ayt_mat_v10",
+          "title": "10 - Logaritmik Denklemler ve Eşitsizlikler",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_eyup_b_ayt_mat",
+          "durationMinutes": 44,
+          "durationSeconds": 2640,
+          "sortOrder": 10
+        },
+        {
+          "id": "curated_yt_eyup_b_ayt_mat_v11",
+          "title": "11 - Diziler: Aritmetik ve Geometrik Dizi",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_eyup_b_ayt_mat",
+          "durationMinutes": 52,
+          "durationSeconds": 3120,
+          "sortOrder": 11
+        },
+        {
+          "id": "curated_yt_eyup_b_ayt_mat_v12",
+          "title": "12 - Limit Kavramı ve Sağdan-Soldan Limit",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_eyup_b_ayt_mat",
+          "durationMinutes": 46,
+          "durationSeconds": 2760,
+          "sortOrder": 12
+        },
+        {
+          "id": "curated_yt_eyup_b_ayt_mat_v13",
+          "title": "13 - Belirsizlikler (0/0) ve Süreklilik",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_eyup_b_ayt_mat",
+          "durationMinutes": 54,
+          "durationSeconds": 3240,
+          "sortOrder": 13
+        },
+        {
+          "id": "curated_yt_eyup_b_ayt_mat_v14",
+          "title": "14 - Türev Tanımı ve Türev Alma Kuralları",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_eyup_b_ayt_mat",
+          "durationMinutes": 56,
+          "durationSeconds": 3360,
+          "sortOrder": 14
+        },
+        {
+          "id": "curated_yt_eyup_b_ayt_mat_v15",
+          "title": "15 - Zincir Kuralı ve Bileşke Fonksiyonun Türevi",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_eyup_b_ayt_mat",
+          "durationMinutes": 48,
+          "durationSeconds": 2880,
+          "sortOrder": 15
+        },
+        {
+          "id": "curated_yt_eyup_b_ayt_mat_v16",
+          "title": "16 - Türevin Geometrik Yorumu ve Teğet Denklemi",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_eyup_b_ayt_mat",
+          "durationMinutes": 55,
+          "durationSeconds": 3300,
+          "sortOrder": 16
+        },
+        {
+          "id": "curated_yt_eyup_b_ayt_mat_v17",
+          "title": "17 - Artan-Azalan Fonksiyonlar & Ekstremum Noktalar",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_eyup_b_ayt_mat",
+          "durationMinutes": 52,
+          "durationSeconds": 3120,
+          "sortOrder": 17
+        },
+        {
+          "id": "curated_yt_eyup_b_ayt_mat_v18",
+          "title": "18 - Maksimum-Minimum Problemleri",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_eyup_b_ayt_mat",
+          "durationMinutes": 50,
+          "durationSeconds": 3000,
+          "sortOrder": 18
+        },
+        {
+          "id": "curated_yt_eyup_b_ayt_mat_v19",
+          "title": "19 - Belirsiz İntegral & Değişken Değiştirme",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_eyup_b_ayt_mat",
+          "durationMinutes": 58,
+          "durationSeconds": 3480,
+          "sortOrder": 19
+        },
+        {
+          "id": "curated_yt_eyup_b_ayt_mat_v20",
+          "title": "20 - Belirli İntegral ve Alan Hesabı",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_eyup_b_ayt_mat",
+          "durationMinutes": 62,
+          "durationSeconds": 3720,
+          "sortOrder": 20
+        }
+      ]
+    },
+    {
+      "resourceType": "youtube_playlist",
+      "title": "VIP Fizik - TYT Fizik Check-Up Kampı",
+      "channelName": "VIP Fizik",
+      "channelHandle": "@VIPFIZIK",
+      "playlistId": "PLfocuson_curated_yt_vip_fizik_tyt",
+      "url": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_vip_fizik_tyt",
+      "subjectTitle": "Fizik",
+      "levelCodes": [
+        "TYT"
+      ],
+      "videoCount": 18,
+      "totalDurationMinutes": 800,
+      "tags": [
+        "kamp",
+        "konu-anlatimi",
+        "fizik",
+        "tyt"
+      ],
+      "description": "VIP Fizik tarafından hazırlanan 18 videoluk (13 sa 20 dk) yapılandırılmış Fizik video kampı.",
+      "orderIndex": 3,
+      "videos": [
+        {
+          "id": "curated_yt_vip_fizik_tyt_v01",
+          "title": "01 - Fizik Bilimine Giriş & Büyüklükler",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_vip_fizik_tyt",
+          "durationMinutes": 40,
+          "durationSeconds": 2400,
+          "sortOrder": 1
+        },
+        {
+          "id": "curated_yt_vip_fizik_tyt_v02",
+          "title": "02 - Madde ve Özellikleri (Kütle, Hacim, Özkütle)",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_vip_fizik_tyt",
+          "durationMinutes": 45,
+          "durationSeconds": 2700,
+          "sortOrder": 2
+        },
+        {
+          "id": "curated_yt_vip_fizik_tyt_v03",
+          "title": "03 - Dayanıklılık, Adezyon, Kohezyon & Yüzey Gerilimi",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_vip_fizik_tyt",
+          "durationMinutes": 38,
+          "durationSeconds": 2280,
+          "sortOrder": 3
+        },
+        {
+          "id": "curated_yt_vip_fizik_tyt_v04",
+          "title": "04 - Sıvıların Kaldırma Kuvveti",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_vip_fizik_tyt",
+          "durationMinutes": 50,
+          "durationSeconds": 3000,
+          "sortOrder": 4
+        },
+        {
+          "id": "curated_yt_vip_fizik_tyt_v05",
+          "title": "05 - Katı, Sıvı ve Gaz Basıncı",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_vip_fizik_tyt",
+          "durationMinutes": 52,
+          "durationSeconds": 3120,
+          "sortOrder": 5
+        },
+        {
+          "id": "curated_yt_vip_fizik_tyt_v06",
+          "title": "06 - Isı, Sıcaklık ve İç Enerji Kavramları",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_vip_fizik_tyt",
+          "durationMinutes": 46,
+          "durationSeconds": 2760,
+          "sortOrder": 6
+        },
+        {
+          "id": "curated_yt_vip_fizik_tyt_v07",
+          "title": "07 - Isı Alışverişi & Hal Değişimi",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_vip_fizik_tyt",
+          "durationMinutes": 48,
+          "durationSeconds": 2880,
+          "sortOrder": 7
+        },
+        {
+          "id": "curated_yt_vip_fizik_tyt_v08",
+          "title": "08 - Katı ve Sıvılarda Genleşme",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_vip_fizik_tyt",
+          "durationMinutes": 36,
+          "durationSeconds": 2160,
+          "sortOrder": 8
+        },
+        {
+          "id": "curated_yt_vip_fizik_tyt_v09",
+          "title": "09 - Düzgün Doğrusal Hareket & Hız Grafikleri",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_vip_fizik_tyt",
+          "durationMinutes": 50,
+          "durationSeconds": 3000,
+          "sortOrder": 9
+        },
+        {
+          "id": "curated_yt_vip_fizik_tyt_v10",
+          "title": "10 - Newton'ın Hareket Yasaları",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_vip_fizik_tyt",
+          "durationMinutes": 45,
+          "durationSeconds": 2700,
+          "sortOrder": 10
+        },
+        {
+          "id": "curated_yt_vip_fizik_tyt_v11",
+          "title": "11 - Sürtünme Kuvveti ve Uygulamaları",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_vip_fizik_tyt",
+          "durationMinutes": 40,
+          "durationSeconds": 2400,
+          "sortOrder": 11
+        },
+        {
+          "id": "curated_yt_vip_fizik_tyt_v12",
+          "title": "12 - İş, Güç ve Mekanik Enerji",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_vip_fizik_tyt",
+          "durationMinutes": 45,
+          "durationSeconds": 2700,
+          "sortOrder": 12
+        },
+        {
+          "id": "curated_yt_vip_fizik_tyt_v13",
+          "title": "13 - Elektrostatik: Yükler ve Elektriklenme",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_vip_fizik_tyt",
+          "durationMinutes": 42,
+          "durationSeconds": 2520,
+          "sortOrder": 13
+        },
+        {
+          "id": "curated_yt_vip_fizik_tyt_v14",
+          "title": "14 - Elektrik Akımı, Potansiyel Fark & Direnç",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_vip_fizik_tyt",
+          "durationMinutes": 48,
+          "durationSeconds": 2880,
+          "sortOrder": 14
+        },
+        {
+          "id": "curated_yt_vip_fizik_tyt_v15",
+          "title": "15 - Seri-Paralel Bağlama ve Devre Analizi",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_vip_fizik_tyt",
+          "durationMinutes": 50,
+          "durationSeconds": 3000,
+          "sortOrder": 15
+        },
+        {
+          "id": "curated_yt_vip_fizik_tyt_v16",
+          "title": "16 - Mıknatıslar ve Manyetik Alan",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_vip_fizik_tyt",
+          "durationMinutes": 38,
+          "durationSeconds": 2280,
+          "sortOrder": 16
+        },
+        {
+          "id": "curated_yt_vip_fizik_tyt_v17",
+          "title": "17 - Dalgalar: Yay, Su ve Ses Dalgaları",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_vip_fizik_tyt",
+          "durationMinutes": 47,
+          "durationSeconds": 2820,
+          "sortOrder": 17
+        },
+        {
+          "id": "curated_yt_vip_fizik_tyt_v18",
+          "title": "18 - Optik: Yansıma, Aynalar ve Kırılma",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_vip_fizik_tyt",
+          "durationMinutes": 55,
+          "durationSeconds": 3300,
+          "sortOrder": 18
+        }
+      ]
+    },
+    {
+      "resourceType": "youtube_playlist",
+      "title": "Görkem Şahin - TYT Kimya Video Kampı",
+      "channelName": "Görkem Şahin",
+      "channelHandle": "@BenimHocam",
+      "playlistId": "PLfocuson_curated_yt_gorkem_sahin_tyt_kimya",
+      "url": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_gorkem_sahin_tyt_kimya",
+      "subjectTitle": "Kimya",
+      "levelCodes": [
+        "TYT"
+      ],
+      "videoCount": 16,
+      "totalDurationMinutes": 700,
+      "tags": [
+        "kamp",
+        "konu-anlatimi",
+        "kimya",
+        "tyt"
+      ],
+      "description": "Görkem Şahin tarafından hazırlanan 16 videoluk (11 sa 40 dk) yapılandırılmış Kimya video kampı.",
+      "orderIndex": 4,
+      "videos": [
+        {
+          "id": "curated_yt_gorkem_sahin_tyt_kimya_v01",
+          "title": "01 - Kimya Disiplinleri ve Güvenlik Uyarıları",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_gorkem_sahin_tyt_kimya",
+          "durationMinutes": 35,
+          "durationSeconds": 2100,
+          "sortOrder": 1
+        },
+        {
+          "id": "curated_yt_gorkem_sahin_tyt_kimya_v02",
+          "title": "02 - Atom Modelleri & Atomun Yapısı",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_gorkem_sahin_tyt_kimya",
+          "durationMinutes": 45,
+          "durationSeconds": 2700,
+          "sortOrder": 2
+        },
+        {
+          "id": "curated_yt_gorkem_sahin_tyt_kimya_v03",
+          "title": "03 - Periyodik Sistem ve Periyodik Özellikler",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_gorkem_sahin_tyt_kimya",
+          "durationMinutes": 50,
+          "durationSeconds": 3000,
+          "sortOrder": 3
+        },
+        {
+          "id": "curated_yt_gorkem_sahin_tyt_kimya_v04",
+          "title": "04 - Güçlü Etkileşimler: İyonik & Kovalent Bağ",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_gorkem_sahin_tyt_kimya",
+          "durationMinutes": 48,
+          "durationSeconds": 2880,
+          "sortOrder": 4
+        },
+        {
+          "id": "curated_yt_gorkem_sahin_tyt_kimya_v05",
+          "title": "05 - Zayıf Etkileşimler: Van der Waals & Hidrojen Bağı",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_gorkem_sahin_tyt_kimya",
+          "durationMinutes": 42,
+          "durationSeconds": 2520,
+          "sortOrder": 5
+        },
+        {
+          "id": "curated_yt_gorkem_sahin_tyt_kimya_v06",
+          "title": "06 - Maddenin Halleri: Katılar ve Sıvılar",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_gorkem_sahin_tyt_kimya",
+          "durationMinutes": 44,
+          "durationSeconds": 2640,
+          "sortOrder": 6
+        },
+        {
+          "id": "curated_yt_gorkem_sahin_tyt_kimya_v07",
+          "title": "07 - Maddenin Halleri: Gazlar ve Plazma",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_gorkem_sahin_tyt_kimya",
+          "durationMinutes": 40,
+          "durationSeconds": 2400,
+          "sortOrder": 7
+        },
+        {
+          "id": "curated_yt_gorkem_sahin_tyt_kimya_v08",
+          "title": "08 - Kimyanın Temel Kanunları",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_gorkem_sahin_tyt_kimya",
+          "durationMinutes": 46,
+          "durationSeconds": 2760,
+          "sortOrder": 8
+        },
+        {
+          "id": "curated_yt_gorkem_sahin_tyt_kimya_v09",
+          "title": "09 - Mol Kavramı ve Hesaplamalar",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_gorkem_sahin_tyt_kimya",
+          "durationMinutes": 55,
+          "durationSeconds": 3300,
+          "sortOrder": 9
+        },
+        {
+          "id": "curated_yt_gorkem_sahin_tyt_kimya_v10",
+          "title": "10 - Kimyasal Tepkime Türleri & Denkleştirme",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_gorkem_sahin_tyt_kimya",
+          "durationMinutes": 42,
+          "durationSeconds": 2520,
+          "sortOrder": 10
+        },
+        {
+          "id": "curated_yt_gorkem_sahin_tyt_kimya_v11",
+          "title": "11 - Kimyasal Hesaplamalar ve Sınırlayıcı Bileşen",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_gorkem_sahin_tyt_kimya",
+          "durationMinutes": 48,
+          "durationSeconds": 2880,
+          "sortOrder": 11
+        },
+        {
+          "id": "curated_yt_gorkem_sahin_tyt_kimya_v12",
+          "title": "12 - Karışım Türleri & Çözünme Olayı",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_gorkem_sahin_tyt_kimya",
+          "durationMinutes": 40,
+          "durationSeconds": 2400,
+          "sortOrder": 12
+        },
+        {
+          "id": "curated_yt_gorkem_sahin_tyt_kimya_v13",
+          "title": "13 - Kütlece ve Hacimce Yüzde Derişim",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_gorkem_sahin_tyt_kimya",
+          "durationMinutes": 45,
+          "durationSeconds": 2700,
+          "sortOrder": 13
+        },
+        {
+          "id": "curated_yt_gorkem_sahin_tyt_kimya_v14",
+          "title": "14 - Karışımları Ayırma Yöntemleri",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_gorkem_sahin_tyt_kimya",
+          "durationMinutes": 38,
+          "durationSeconds": 2280,
+          "sortOrder": 14
+        },
+        {
+          "id": "curated_yt_gorkem_sahin_tyt_kimya_v15",
+          "title": "15 - Asitler, Bazlar ve Özellikleri",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_gorkem_sahin_tyt_kimya",
+          "durationMinutes": 45,
+          "durationSeconds": 2700,
+          "sortOrder": 15
+        },
+        {
+          "id": "curated_yt_gorkem_sahin_tyt_kimya_v16",
+          "title": "16 - Tuzlar ve Kimya Her Yerde",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_gorkem_sahin_tyt_kimya",
+          "durationMinutes": 37,
+          "durationSeconds": 2220,
+          "sortOrder": 16
+        }
+      ]
+    },
+    {
+      "resourceType": "youtube_playlist",
+      "title": "Dr. Biyoloji - TYT Biyoloji Kampı",
+      "channelName": "Dr. Biyoloji",
+      "channelHandle": "@DrBiyoloji",
+      "playlistId": "PLfocuson_curated_yt_dr_biyoloji_tyt",
+      "url": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_dr_biyoloji_tyt",
+      "subjectTitle": "Biyoloji",
+      "levelCodes": [
+        "TYT"
+      ],
+      "videoCount": 15,
+      "totalDurationMinutes": 615,
+      "tags": [
+        "kamp",
+        "konu-anlatimi",
+        "biyoloji",
+        "tyt"
+      ],
+      "description": "Dr. Biyoloji tarafından hazırlanan 15 videoluk (10 sa 15 dk) yapılandırılmış Biyoloji video kampı.",
+      "orderIndex": 5,
+      "videos": [
+        {
+          "id": "curated_yt_dr_biyoloji_tyt_v01",
+          "title": "01 - Canlıların Ortak Özellikleri",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_dr_biyoloji_tyt",
+          "durationMinutes": 40,
+          "durationSeconds": 2400,
+          "sortOrder": 1
+        },
+        {
+          "id": "curated_yt_dr_biyoloji_tyt_v02",
+          "title": "02 - İnorganik Bileşikler (Su, Asit-Baz, Tuz, Mineraller)",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_dr_biyoloji_tyt",
+          "durationMinutes": 38,
+          "durationSeconds": 2280,
+          "sortOrder": 2
+        },
+        {
+          "id": "curated_yt_dr_biyoloji_tyt_v03",
+          "title": "03 - Karbonhidratlar ve Lipitler",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_dr_biyoloji_tyt",
+          "durationMinutes": 42,
+          "durationSeconds": 2520,
+          "sortOrder": 3
+        },
+        {
+          "id": "curated_yt_dr_biyoloji_tyt_v04",
+          "title": "04 - Proteinler ve Enzimler",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_dr_biyoloji_tyt",
+          "durationMinutes": 48,
+          "durationSeconds": 2880,
+          "sortOrder": 4
+        },
+        {
+          "id": "curated_yt_dr_biyoloji_tyt_v05",
+          "title": "05 - Nükleik Asitler, ATP ve Vitaminler",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_dr_biyoloji_tyt",
+          "durationMinutes": 44,
+          "durationSeconds": 2640,
+          "sortOrder": 5
+        },
+        {
+          "id": "curated_yt_dr_biyoloji_tyt_v06",
+          "title": "06 - Hücre Teorisi ve Hücre Zarı Yapısı",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_dr_biyoloji_tyt",
+          "durationMinutes": 42,
+          "durationSeconds": 2520,
+          "sortOrder": 6
+        },
+        {
+          "id": "curated_yt_dr_biyoloji_tyt_v07",
+          "title": "07 - Hücre Zarı Madde Geçişleri (Difüzyon, Osmoz, Aktif Taşıma)",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_dr_biyoloji_tyt",
+          "durationMinutes": 46,
+          "durationSeconds": 2760,
+          "sortOrder": 7
+        },
+        {
+          "id": "curated_yt_dr_biyoloji_tyt_v08",
+          "title": "08 - Sitoplazma ve Hücre Organelleri",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_dr_biyoloji_tyt",
+          "durationMinutes": 45,
+          "durationSeconds": 2700,
+          "sortOrder": 8
+        },
+        {
+          "id": "curated_yt_dr_biyoloji_tyt_v09",
+          "title": "09 - Canlıların Çeşitliliği ve Sınıflandırma Kuralları",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_dr_biyoloji_tyt",
+          "durationMinutes": 40,
+          "durationSeconds": 2400,
+          "sortOrder": 9
+        },
+        {
+          "id": "curated_yt_dr_biyoloji_tyt_v10",
+          "title": "10 - Bakteriler, Arkeler ve Protistalar",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_dr_biyoloji_tyt",
+          "durationMinutes": 38,
+          "durationSeconds": 2280,
+          "sortOrder": 10
+        },
+        {
+          "id": "curated_yt_dr_biyoloji_tyt_v11",
+          "title": "11 - Bitkiler, Mantarlar ve Hayvanlar Âlemi",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_dr_biyoloji_tyt",
+          "durationMinutes": 45,
+          "durationSeconds": 2700,
+          "sortOrder": 11
+        },
+        {
+          "id": "curated_yt_dr_biyoloji_tyt_v12",
+          "title": "12 - Mitoz Bölünme ve Eşeysiz Üreme",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_dr_biyoloji_tyt",
+          "durationMinutes": 42,
+          "durationSeconds": 2520,
+          "sortOrder": 12
+        },
+        {
+          "id": "curated_yt_dr_biyoloji_tyt_v13",
+          "title": "13 - Mayoz Bölünme ve Eşeyli Üreme",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_dr_biyoloji_tyt",
+          "durationMinutes": 45,
+          "durationSeconds": 2700,
+          "sortOrder": 13
+        },
+        {
+          "id": "curated_yt_dr_biyoloji_tyt_v14",
+          "title": "14 - Kalıtımın Genel İlkeleri ve Çaprazlamalar",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_dr_biyoloji_tyt",
+          "durationMinutes": 50,
+          "durationSeconds": 3000,
+          "sortOrder": 14
+        },
+        {
+          "id": "curated_yt_dr_biyoloji_tyt_v15",
+          "title": "15 - Ekosistem Ekolojisi & Madde Döngüleri",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_dr_biyoloji_tyt",
+          "durationMinutes": 40,
+          "durationSeconds": 2400,
+          "sortOrder": 15
+        }
+      ]
+    },
+    {
+      "resourceType": "youtube_playlist",
+      "title": "Rüştü Hoca - TYT Türkçe & Paragraf Taktikleri Kampı",
+      "channelName": "Rüştü Hoca",
+      "channelHandle": "@RustuHocaileTurkce",
+      "playlistId": "PLfocuson_curated_yt_rustu_hoca_turkce",
+      "url": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_rustu_hoca_turkce",
+      "subjectTitle": "Türkçe",
+      "levelCodes": [
+        "TYT"
+      ],
+      "videoCount": 14,
+      "totalDurationMinutes": 560,
+      "tags": [
+        "kamp",
+        "konu-anlatimi",
+        "turkce",
+        "tyt"
+      ],
+      "description": "Rüştü Hoca tarafından hazırlanan 14 videoluk (9 sa 20 dk) yapılandırılmış Türkçe video kampı.",
+      "orderIndex": 6,
+      "videos": [
+        {
+          "id": "curated_yt_rustu_hoca_turkce_v01",
+          "title": "01 - Sözcükte Anlam ve Söz Öbekleri",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_rustu_hoca_turkce",
+          "durationMinutes": 38,
+          "durationSeconds": 2280,
+          "sortOrder": 1
+        },
+        {
+          "id": "curated_yt_rustu_hoca_turkce_v02",
+          "title": "02 - Cümlede Anlam ve İlişkiler",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_rustu_hoca_turkce",
+          "durationMinutes": 40,
+          "durationSeconds": 2400,
+          "sortOrder": 2
+        },
+        {
+          "id": "curated_yt_rustu_hoca_turkce_v03",
+          "title": "03 - Paragrafta Ana Fikir & Konu Bulma Taktikleri",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_rustu_hoca_turkce",
+          "durationMinutes": 45,
+          "durationSeconds": 2700,
+          "sortOrder": 3
+        },
+        {
+          "id": "curated_yt_rustu_hoca_turkce_v04",
+          "title": "04 - Paragrafta Yardımcı Düşünceler",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_rustu_hoca_turkce",
+          "durationMinutes": 40,
+          "durationSeconds": 2400,
+          "sortOrder": 4
+        },
+        {
+          "id": "curated_yt_rustu_hoca_turkce_v05",
+          "title": "05 - Paragrafta Yapı ve Akışı Bozan Cümle",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_rustu_hoca_turkce",
+          "durationMinutes": 42,
+          "durationSeconds": 2520,
+          "sortOrder": 5
+        },
+        {
+          "id": "curated_yt_rustu_hoca_turkce_v06",
+          "title": "06 - Ses Bilgisi: Ünlü ve Ünsüz Olayları",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_rustu_hoca_turkce",
+          "durationMinutes": 40,
+          "durationSeconds": 2400,
+          "sortOrder": 6
+        },
+        {
+          "id": "curated_yt_rustu_hoca_turkce_v07",
+          "title": "07 - Yazım Kuralları: Büyük Harfler & Bitişik-Ayrı Kelimeler",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_rustu_hoca_turkce",
+          "durationMinutes": 45,
+          "durationSeconds": 2700,
+          "sortOrder": 7
+        },
+        {
+          "id": "curated_yt_rustu_hoca_turkce_v08",
+          "title": "08 - Noktalama İşaretleri Taktik Çözümleri",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_rustu_hoca_turkce",
+          "durationMinutes": 40,
+          "durationSeconds": 2400,
+          "sortOrder": 8
+        },
+        {
+          "id": "curated_yt_rustu_hoca_turkce_v09",
+          "title": "09 - Sözcükte Yapı: Kök, Gövde ve Ekler",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_rustu_hoca_turkce",
+          "durationMinutes": 44,
+          "durationSeconds": 2640,
+          "sortOrder": 9
+        },
+        {
+          "id": "curated_yt_rustu_hoca_turkce_v10",
+          "title": "10 - İsimler, Sıfatlar ve Zamirler",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_rustu_hoca_turkce",
+          "durationMinutes": 42,
+          "durationSeconds": 2520,
+          "sortOrder": 10
+        },
+        {
+          "id": "curated_yt_rustu_hoca_turkce_v11",
+          "title": "11 - Zarflar, Edat, Bağlaç ve Ünlemler",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_rustu_hoca_turkce",
+          "durationMinutes": 38,
+          "durationSeconds": 2280,
+          "sortOrder": 11
+        },
+        {
+          "id": "curated_yt_rustu_hoca_turkce_v12",
+          "title": "12 - Fiiller, Ek Fiil ve Fiilde Anlam Kayması",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_rustu_hoca_turkce",
+          "durationMinutes": 40,
+          "durationSeconds": 2400,
+          "sortOrder": 12
+        },
+        {
+          "id": "curated_yt_rustu_hoca_turkce_v13",
+          "title": "13 - Fiilimsiler (Eylemsiler) & Fiilde Çatı",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_rustu_hoca_turkce",
+          "durationMinutes": 44,
+          "durationSeconds": 2640,
+          "sortOrder": 13
+        },
+        {
+          "id": "curated_yt_rustu_hoca_turkce_v14",
+          "title": "14 - Cümlenin Ögeleri & Cümle Türleri",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_rustu_hoca_turkce",
+          "durationMinutes": 42,
+          "durationSeconds": 2520,
+          "sortOrder": 14
+        }
+      ]
+    },
+    {
+      "resourceType": "youtube_playlist",
+      "title": "Kenan Kara - TYT-AYT Sıfırdan Zirveye Geometri",
+      "channelName": "Kenan Kara ile Geometri",
+      "channelHandle": "@KenanKaraileGeometri",
+      "playlistId": "PLfocuson_curated_yt_kenan_kara_geometri",
+      "url": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_kenan_kara_geometri",
+      "subjectTitle": "Geometri",
+      "levelCodes": [
+        "TYT"
+      ],
+      "videoCount": 16,
+      "totalDurationMinutes": 730,
+      "tags": [
+        "kamp",
+        "konu-anlatimi",
+        "geometri",
+        "tyt"
+      ],
+      "description": "Kenan Kara ile Geometri tarafından hazırlanan 16 videoluk (12 sa 10 dk) yapılandırılmış Geometri video kampı.",
+      "orderIndex": 7,
+      "videos": [
+        {
+          "id": "curated_yt_kenan_kara_geometri_v01",
+          "title": "01 - Doğruda Açılar ve Paralel Açılar",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_kenan_kara_geometri",
+          "durationMinutes": 42,
+          "durationSeconds": 2520,
+          "sortOrder": 1
+        },
+        {
+          "id": "curated_yt_kenan_kara_geometri_v02",
+          "title": "02 - Üçgende Açılar ve Temel Özellikler",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_kenan_kara_geometri",
+          "durationMinutes": 45,
+          "durationSeconds": 2700,
+          "sortOrder": 2
+        },
+        {
+          "id": "curated_yt_kenan_kara_geometri_v03",
+          "title": "03 - Dik Üçgen ve Pisagor Bağıntısı",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_kenan_kara_geometri",
+          "durationMinutes": 48,
+          "durationSeconds": 2880,
+          "sortOrder": 3
+        },
+        {
+          "id": "curated_yt_kenan_kara_geometri_v04",
+          "title": "04 - İkizkenar ve Eşkenar Üçgen",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_kenan_kara_geometri",
+          "durationMinutes": 46,
+          "durationSeconds": 2760,
+          "sortOrder": 4
+        },
+        {
+          "id": "curated_yt_kenan_kara_geometri_v05",
+          "title": "05 - Üçgende Açıortay Bağıntıları",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_kenan_kara_geometri",
+          "durationMinutes": 44,
+          "durationSeconds": 2640,
+          "sortOrder": 5
+        },
+        {
+          "id": "curated_yt_kenan_kara_geometri_v06",
+          "title": "06 - Üçgende Kenarortay & Ağırlık Merkezi",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_kenan_kara_geometri",
+          "durationMinutes": 46,
+          "durationSeconds": 2760,
+          "sortOrder": 6
+        },
+        {
+          "id": "curated_yt_kenan_kara_geometri_v07",
+          "title": "07 - Üçgende Benzerlik Kuralları 1",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_kenan_kara_geometri",
+          "durationMinutes": 50,
+          "durationSeconds": 3000,
+          "sortOrder": 7
+        },
+        {
+          "id": "curated_yt_kenan_kara_geometri_v08",
+          "title": "08 - Üçgende Benzerlik Kuralları 2",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_kenan_kara_geometri",
+          "durationMinutes": 45,
+          "durationSeconds": 2700,
+          "sortOrder": 8
+        },
+        {
+          "id": "curated_yt_kenan_kara_geometri_v09",
+          "title": "09 - Üçgende Alan Hesabı ve Parçalama",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_kenan_kara_geometri",
+          "durationMinutes": 52,
+          "durationSeconds": 3120,
+          "sortOrder": 9
+        },
+        {
+          "id": "curated_yt_kenan_kara_geometri_v10",
+          "title": "10 - Çokgenler ve Düzgün Çokgen Özellikleri",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_kenan_kara_geometri",
+          "durationMinutes": 40,
+          "durationSeconds": 2400,
+          "sortOrder": 10
+        },
+        {
+          "id": "curated_yt_kenan_kara_geometri_v11",
+          "title": "11 - Dörtgenler ve Yamuk",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_kenan_kara_geometri",
+          "durationMinutes": 48,
+          "durationSeconds": 2880,
+          "sortOrder": 11
+        },
+        {
+          "id": "curated_yt_kenan_kara_geometri_v12",
+          "title": "12 - Paralelkenar ve Eşkenar Dörtgen",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_kenan_kara_geometri",
+          "durationMinutes": 45,
+          "durationSeconds": 2700,
+          "sortOrder": 12
+        },
+        {
+          "id": "curated_yt_kenan_kara_geometri_v13",
+          "title": "13 - Dikdörtgen ve Kare",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_kenan_kara_geometri",
+          "durationMinutes": 46,
+          "durationSeconds": 2760,
+          "sortOrder": 13
+        },
+        {
+          "id": "curated_yt_kenan_kara_geometri_v14",
+          "title": "14 - Çemberde Açılar",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_kenan_kara_geometri",
+          "durationMinutes": 48,
+          "durationSeconds": 2880,
+          "sortOrder": 14
+        },
+        {
+          "id": "curated_yt_kenan_kara_geometri_v15",
+          "title": "15 - Çemberde Uzunluk & Dairede Alan",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_kenan_kara_geometri",
+          "durationMinutes": 52,
+          "durationSeconds": 3120,
+          "sortOrder": 15
+        },
+        {
+          "id": "curated_yt_kenan_kara_geometri_v16",
+          "title": "16 - Katı Cisimler (Prizmalar ve Piramitler)",
+          "videoUrl": "https://www.youtube.com/playlist?list=PLfocuson_curated_yt_kenan_kara_geometri",
+          "durationMinutes": 44,
+          "durationSeconds": 2640,
+          "sortOrder": 16
+        }
+      ]
+    }
+  ]
+}
