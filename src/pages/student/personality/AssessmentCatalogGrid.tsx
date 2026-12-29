@@ -1,5 +1,5 @@
 // FILE: src/pages/student/personality/AssessmentCatalogGrid.tsx
-import { PlayCircle } from 'lucide-react';
+import { Lock, PlayCircle } from 'lucide-react';
 import { Badge, Button, Card, EmptyState } from '@/components/ui';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import type {
@@ -11,12 +11,16 @@ export interface AssessmentCatalogGridProps {
   templates: readonly AssessmentTemplateDoc[];
   latestResponseByTemplate: Map<string, AssessmentResponseDoc>;
   onStartTemplate: (template: AssessmentTemplateDoc) => void;
+  lockedReasonByTemplate?: Readonly<Record<string, string>>;
+  onUpgrade?: () => void;
 }
 
 export function AssessmentCatalogGrid({
   templates,
   latestResponseByTemplate,
   onStartTemplate,
+  lockedReasonByTemplate = {},
+  onUpgrade,
 }: AssessmentCatalogGridProps) {
   const { t, formatNumber } = useI18nStore();
 
@@ -33,6 +37,7 @@ export function AssessmentCatalogGrid({
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
       {templates.map((tpl) => {
         const lastDone = latestResponseByTemplate.get(tpl.id);
+        const lockReasonKey = lockedReasonByTemplate[tpl.id];
         return (
           <Card
             key={tpl.id}
@@ -67,16 +72,30 @@ export function AssessmentCatalogGrid({
               )}
             </div>
 
-            <Button
-              variant={lastDone ? 'outline' : 'primary'}
-              size="sm"
-              leftIcon={<PlayCircle className="h-4 w-4" />}
-              onClick={() => onStartTemplate(tpl)}
-            >
-              {lastDone
-                ? t('studentPersonality.retakeBtn')
-                : t('studentPersonality.startBtn')}
-            </Button>
+            {lockReasonKey ? (
+              <div className="space-y-2" role="note">
+                <p className="flex items-center gap-1 text-[length:var(--text-xs)] text-[var(--text-muted)]">
+                  <Lock className="h-3 w-3" aria-hidden="true" />
+                  {t(lockReasonKey)}
+                </p>
+                {onUpgrade && (
+                  <Button variant="outline" size="sm" onClick={onUpgrade}>
+                    {t('studentPersonality.upgradeCta')}
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <Button
+                variant={lastDone ? 'outline' : 'primary'}
+                size="sm"
+                leftIcon={<PlayCircle className="h-4 w-4" />}
+                onClick={() => onStartTemplate(tpl)}
+              >
+                {lastDone
+                  ? t('studentPersonality.retakeBtn')
+                  : t('studentPersonality.startBtn')}
+              </Button>
+            )}
           </Card>
         );
       })}

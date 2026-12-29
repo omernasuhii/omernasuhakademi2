@@ -3269,6 +3269,9 @@ export const I18N_FALLBACK_DICTIONARY: Record<
       sessionSavedWithXpToast: 'Çalışma kaydedildi! Odak: {score}/100 • +{xp} XP kazandın.',
     },
     studentPersonality: {
+      upgradeCta: 'Koç / Paket Bul',
+      lock_tier_required_silver: 'Gümüş (10 envanter) veya Altın (44 envanter) paket gerektirir.',
+      lock_tier_required_gold: 'Altın paket (44 envanter) gerektirir.',
       loadError: 'Kişilik ve öğrenme analizleri yüklenemedi.',
       loadMoreError: 'Daha fazla analiz geçmişi yüklenemedi.',
       submitError: 'Envanter yanıtları kaydedilemedi.',

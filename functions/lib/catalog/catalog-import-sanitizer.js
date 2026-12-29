@@ -37,6 +37,7 @@ function resolveAllowedRagRoles(audienceRoles) {
     }
     return Array.from(set);
 }
+const DEFAULT_TASK_TYPES = ['question_solve', 'topic_study', 'video_watch', 'mock_exam'];
 const MARKETING_KEYS = ['marketing', 'landing', 'public-home', 'vitrin', 'promo', 'pricing-public', 'seo', 'ad-copy', 'social-media', 'contact-public', 'hero-banner'];
 const PUBLIC_ONLY_ROLES = new Set(['public_visitor', 'anonymous']);
 const EXAM_CATS = new Set(['YKS', 'LGS', 'KPSS', 'SCHOOL', 'OTHER']);
@@ -56,6 +57,13 @@ const optInt = (v, min, max) => typeof v === 'number' && Number.isFinite(v) ? Ma
 const optScore = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v * 1000) / 1000 : null;
 const asElective = (v) => (v === 'din_kulturu' || v === 'felsefe_grubu' ? v : null);
 const asDiff = (v) => (v === 'easy' || v === 'medium' || v === 'hard' ? v : null);
+function resolveCurriculumVersion(codeOrTitle, explicit) {
+    const cleanExp = optStr(explicit, 40);
+    if (cleanExp)
+        return cleanExp;
+    const low = codeOrTitle.toLowerCase();
+    return low.includes('maarif') || low.includes('yeni mufredat') || low.includes('yeni müfredat') ? '2024_maarif' : '2018_classic';
+}
 /** Adım 2.1 `stableStringify` ile birebir aynı kanonik JSON serileştirici. */
 function stableStringifyServer(value) {
     if (value === null)
@@ -161,69 +169,137 @@ function sanitizeCurriculumBatch(payload) {
             addIssue(idx, exports.CATALOG_COLLECTIONS.curriculumLevels, 'INVALID_DOC_ID', 'Geçersiz seviye ID.', isPlainObj(item) ? item['id'] : undefined);
             return;
         }
-        const code = cleanStr(item['code'], 32);
-        const title = cleanStr(item['title'], 120);
+        const code = cleanStr(item['code'] ?? item['shortName'], 32);
+        const title = cleanStr(item['title'] ?? item['name'], 120);
         if (!code || !title) {
             addIssue(idx, exports.CATALOG_COLLECTIONS.curriculumLevels, 'MISSING_LEVEL_FIELDS', 'Seviye kodu veya başlığı eksik.', item['id']);
             return;
         }
         const bps = [];
-        for (const bp of (Array.isArray(item['subjectBlueprints']) ? item['subjectBlueprints'] : []).slice(0, 40)) {
+        for (const bp of (Array.isArray(item['subjectBlueprints']) ? item['subjectBlueprints'] : []).slice(0, 60)) {
             if (!isPlainObj(bp) || !(0, exports.isValidCatalogDocId)(bp['subjectId']))
                 continue;
             const subjectTitle = cleanStr(bp['subjectTitle'], 120);
             if (subjectTitle)
                 bps.push({ subjectId: bp['subjectId'], subjectTitle, questionCount: intRange(bp['questionCount'], 0, 500, 0), applicableTrackIds: strArr(bp['applicableTrackIds'], 16, 32), electiveGroup: asElective(bp['electiveGroup']) });
         }
+        const orderIndex = intRange(item['orderIndex'] ?? item['sortOrder'], 1, 500, idx + 1);
+        const totalQuestionCount = intRange(item['totalQuestionCount'], 0, 2000, 0);
+        const effectiveQuestionsPerStudent = intRange(item['effectiveQuestionsPerStudent'], 0, 2000, totalQuestionCount);
+        const defaultDurationMinutes = intRange(item['defaultDurationMinutes'], 0, 600, 0);
+        const rhythmTickSeconds = intRange(item['rhythmTickSeconds'], 1, 3600, 60);
+        const examCategory = EXAM_CATS.has(item['examCategory']) ? item['examCategory'] : 'OTHER';
+        const isActive = item['isActive'] !== false;
+        const hashPayload = {
+            id: item['id'], code, title, examCategory, orderIndex, totalQuestionCount,
+            effectiveQuestionsPerStudent, defaultDurationMinutes, rhythmTickSeconds,
+            subjectBlueprints: bps, isActive, isDeleted: false,
+        };
         levels.push(sealServer({
-            id: item['id'], code, title, examCategory: EXAM_CATS.has(item['examCategory']) ? item['examCategory'] : 'OTHER',
-            orderIndex: intRange(item['orderIndex'], 1, 500, idx + 1), totalQuestionCount: intRange(item['totalQuestionCount'], 0, 2000, 0),
-            effectiveQuestionsPerStudent: intRange(item['effectiveQuestionsPerStudent'], 0, 2000, 0), defaultDurationMinutes: intRange(item['defaultDurationMinutes'], 0, 600, 0),
-            rhythmTickSeconds: intRange(item['rhythmTickSeconds'], 1, 3600, 60), subjectBlueprints: bps, isActive: item['isActive'] !== false, isDeleted: false,
-        }));
+            ...hashPayload,
+            name: cleanStr(item['name'], 120) ?? title,
+            shortName: cleanStr(item['shortName'], 32) ?? code,
+            description: optStr(item['description'], 300),
+            color: optStr(item['color'], 64) ?? 'var(--accent-primary)',
+            sortOrder: orderIndex,
+            examRules: {
+                wrongToCorrectDivisor: 4,
+                defaultDurationMinutes,
+                blockAlertMinutes: [30, 15, 5],
+                rhythmTickSeconds,
+                totalQuestionCount,
+                effectiveQuestionsPerStudent,
+            },
+            curriculumVersion: resolveCurriculumVersion(`${code} ${title}`, item['curriculumVersion']),
+        }, hashPayload));
     });
     (payload.subjects ?? []).forEach((item, idx) => {
         if (!isPlainObj(item) || !(0, exports.isValidCatalogDocId)(item['id']) || !(0, exports.isValidCatalogDocId)(item['levelId'])) {
             addIssue(idx, exports.CATALOG_COLLECTIONS.curriculumSubjects, 'INVALID_DOC_ID', 'Geçersiz ders veya seviye ID.', isPlainObj(item) ? item['id'] : undefined);
             return;
         }
-        const title = cleanStr(item['title'], 120);
-        const normalizedTitle = cleanStr(item['normalizedTitle'], 120);
+        const title = cleanStr(item['title'] ?? item['name'], 120);
+        const normalizedTitle = cleanStr(item['normalizedTitle'], 120) ?? (title ? title.toLowerCase() : null);
         if (!title || !normalizedTitle) {
             addIssue(idx, exports.CATALOG_COLLECTIONS.curriculumSubjects, 'MISSING_SUBJECT_FIELDS', 'Ders başlığı eksik.', item['id']);
             return;
         }
+        const orderIndex = intRange(item['orderIndex'] ?? item['sortOrder'], 1, 500, idx + 1);
+        const questionCount = intRange(item['questionCount'], 0, 500, 0);
+        const applicableTrackIds = strArr(item['applicableTrackIds'], 16, 32);
+        const electiveGroup = asElective(item['electiveGroup']);
+        const isActive = item['isActive'] !== false;
+        const levelId = item['levelId'];
+        const hashPayload = {
+            id: item['id'], levelId, title, normalizedTitle, orderIndex,
+            questionCount, applicableTrackIds, electiveGroup, isActive, isDeleted: false,
+        };
+        const extraLevelIds = strArr(item['levelIds'], 16, 64);
+        const levelIds = Array.from(new Set([levelId, ...extraLevelIds]));
+        const taskTypes = strArr(item['taskTypeIds'], 16, 48);
         subjects.push(sealServer({
-            id: item['id'], levelId: item['levelId'], title, normalizedTitle, orderIndex: intRange(item['orderIndex'], 1, 500, idx + 1),
-            questionCount: intRange(item['questionCount'], 0, 500, 0), applicableTrackIds: strArr(item['applicableTrackIds'], 16, 32),
-            electiveGroup: asElective(item['electiveGroup']), isActive: item['isActive'] !== false, isDeleted: false,
-        }));
+            ...hashPayload,
+            name: cleanStr(item['name'], 120) ?? title,
+            sortOrder: orderIndex,
+            color: optStr(item['color'], 64) ?? 'var(--accent-primary)',
+            levelIds,
+            taskTypeIds: taskTypes.length > 0 ? taskTypes : [...DEFAULT_TASK_TYPES],
+            branchCodesByLevel: { [levelId]: applicableTrackIds.length > 0 ? applicableTrackIds : ['COMMON'] },
+            curriculumVersion: resolveCurriculumVersion(`${levelId} ${title}`, item['curriculumVersion']),
+        }, hashPayload));
     });
     (payload.topics ?? []).forEach((item, idx) => {
         if (!isPlainObj(item) || !(0, exports.isValidCatalogDocId)(item['id']) || !(0, exports.isValidCatalogDocId)(item['levelId']) || !(0, exports.isValidCatalogDocId)(item['subjectId'])) {
             addIssue(idx, exports.CATALOG_COLLECTIONS.curriculumTopics, 'INVALID_DOC_ID', 'Geçersiz konu/seviye/ders ID.', isPlainObj(item) ? item['id'] : undefined);
             return;
         }
-        const title = cleanStr(item['title'], 180);
-        const normalizedTitle = cleanStr(item['normalizedTitle'], 180);
+        const title = cleanStr(item['title'] ?? item['name'], 180);
+        const normalizedTitle = cleanStr(item['normalizedTitle'], 180) ?? (title ? title.toLowerCase() : null);
         if (!title || !normalizedTitle) {
             addIssue(idx, exports.CATALOG_COLLECTIONS.curriculumTopics, 'MISSING_TOPIC_FIELDS', 'Konu başlığı eksik.', item['id']);
             return;
         }
-        const subtopics = [];
+        const subtopicDetails = [];
         for (const s of (Array.isArray(item['subtopics']) ? item['subtopics'] : []).slice(0, 120)) {
-            if (!isPlainObj(s) || !(0, exports.isValidCatalogDocId)(s['id']))
-                continue;
-            const st = cleanStr(s['title'], 180);
-            if (st)
-                subtopics.push({ id: s['id'], title: st, orderIndex: intRange(s['orderIndex'], 1, 500, subtopics.length + 1), estimatedMinutes: optInt(s['estimatedMinutes'], 1, 1200), difficulty: asDiff(s['difficulty']), isActive: s['isActive'] !== false });
+            if (typeof s === 'string') {
+                const st = cleanStr(s, 180);
+                if (st)
+                    subtopicDetails.push({ id: `subtop_${subtopicDetails.length + 1}`, title: st, orderIndex: subtopicDetails.length + 1, estimatedMinutes: null, difficulty: null, isActive: true });
+            }
+            else if (isPlainObj(s) && (0, exports.isValidCatalogDocId)(s['id'])) {
+                const st = cleanStr(s['title'], 180);
+                if (st)
+                    subtopicDetails.push({ id: s['id'], title: st, orderIndex: intRange(s['orderIndex'], 1, 500, subtopicDetails.length + 1), estimatedMinutes: optInt(s['estimatedMinutes'], 1, 1200), difficulty: asDiff(s['difficulty']), isActive: s['isActive'] !== false });
+            }
+        }
+        const orderIndex = intRange(item['orderIndex'] ?? item['sortOrder'], 1, 2000, idx + 1);
+        const applicableTrackIds = strArr(item['applicableTrackIds'], 16, 32);
+        const electiveGroup = asElective(item['electiveGroup']);
+        const estimatedMinutes = optInt(item['estimatedMinutes'], 1, 5000);
+        const isActive = item['isActive'] !== false;
+        const hashPayload = {
+            id: item['id'], levelId: item['levelId'], subjectId: item['subjectId'], title, normalizedTitle,
+            orderIndex, applicableTrackIds, electiveGroup, estimatedMinutes,
+            subtopics: subtopicDetails, isActive, isDeleted: false,
+        };
+        const rawDist = isPlainObj(item['yearlyQuestionDistribution']) ? item['yearlyQuestionDistribution'] : {};
+        const yearlyQuestionDistribution = {};
+        for (const [yr, cnt] of Object.entries(rawDist)) {
+            if (/^\d{4}$/.test(yr) && typeof cnt === 'number' && Number.isFinite(cnt) && cnt >= 0) {
+                yearlyQuestionDistribution[yr] = Math.min(200, Math.trunc(cnt));
+            }
         }
         topics.push(sealServer({
-            id: item['id'], levelId: item['levelId'], subjectId: item['subjectId'], title, normalizedTitle,
-            orderIndex: intRange(item['orderIndex'], 1, 1000, idx + 1), applicableTrackIds: strArr(item['applicableTrackIds'], 16, 32),
-            electiveGroup: asElective(item['electiveGroup']), estimatedMinutes: optInt(item['estimatedMinutes'], 1, 5000),
-            subtopics, isActive: item['isActive'] !== false, isDeleted: false,
-        }));
+            ...hashPayload,
+            name: cleanStr(item['name'], 180) ?? title,
+            sortOrder: orderIndex,
+            subtopics: subtopicDetails.map((s) => s.title),
+            subtopicDetails,
+            outcomes: strArr(item['outcomes'], 30, 240),
+            yearlyQuestionDistribution,
+            importanceWeight: intRange(item['importanceWeight'], 1, 5, 3),
+            curriculumVersion: resolveCurriculumVersion(`${item['levelId']} ${title}`, item['curriculumVersion']),
+        }, hashPayload));
     });
     return { levels, subjects, topics, issues };
 }
@@ -249,26 +325,68 @@ function sanitizeYoutubeBatch(rawItems) {
         const cleanUrl = new URL(item['url'].trim()).toString();
         const levelIds = strArr(item['levelIds'], 16, 64);
         const subjectId = optStr(item['subjectId'], 80);
+        const rawVideos = Array.isArray(item['videos']) ? item['videos'].slice(0, 300) : [];
+        const videos = [];
+        rawVideos.forEach((v, vIdx) => {
+            if (!isPlainObj(v))
+                return;
+            const vTitle = cleanStr(v['title'], 200);
+            if (!vTitle)
+                return;
+            const vId = cleanStr(v['id'], 80) ?? `vid_${vIdx + 1}`;
+            const rawVUrl = v['videoUrl'] ?? v['url'];
+            const vUrl = isSafeHttpUrlServer(rawVUrl) ? new URL(rawVUrl.trim()).toString() : cleanUrl;
+            const durMin = optInt(v['durationMinutes'], 0, 10000);
+            const durSec = optInt(v['durationSeconds'], 0, 600000) ?? (durMin !== null ? durMin * 60 : 0);
+            videos.push({
+                id: vId,
+                title: vTitle,
+                videoUrl: vUrl,
+                topicId: optStr(v['topicId'], 120),
+                durationSeconds: durSec,
+                sortOrder: intRange(v['sortOrder'] ?? v['order'], 1, 1000, vIdx + 1),
+            });
+        });
         const hashPayload = {
             id: item['id'], resourceType: rt, title, channelName, channelHandle: optStr(item['channelHandle'], 64), channelId: optStr(item['channelId'], 64),
             playlistId: optStr(item['playlistId'], 80), url: cleanUrl, subjectId, subjectTitle: optStr(item['subjectTitle'], 120),
-            levelIds, levelCodes: strArr(item['levelCodes'], 16, 32), videoCount: optInt(item['videoCount'], 0, 50000),
+            levelIds, levelCodes: strArr(item['levelCodes'], 16, 32), videoCount: optInt(item['videoCount'], 0, 50000) ?? (videos.length > 0 ? videos.length : null),
             totalDurationMinutes: optInt(item['totalDurationMinutes'], 0, 500000), tags: strArr(item['tags'], 30, 48), description: optStr(item['description'], 1000),
             searchTokens: strArr(item['searchTokens'], 40, 48), orderIndex: intRange(item['orderIndex'], 0, 100000, idx + 1), isActive: item['isActive'] !== false, isDeleted: false,
+            ...(videos.length > 0 ? { videos } : {}),
         };
         const rec = {
-            ...hashPayload,
+            id: item['id'],
             publisherOrgId: null,
             isbn: null,
+            resourceType: rt,
+            title,
             levelId: levelIds[0] ?? null,
+            subjectId,
             difficulty: null,
             coveredTopicIds: [],
             topicQuestionCounts: {},
-            videos: [],
+            videos,
             digitalFileUrl: cleanUrl,
             coverImageUrl: null,
             verificationStatus: 'verified',
             isDefault: true,
+            channelName,
+            channelHandle: hashPayload.channelHandle,
+            channelId: hashPayload.channelId,
+            playlistId: hashPayload.playlistId,
+            url: cleanUrl,
+            subjectTitle: hashPayload.subjectTitle,
+            levelIds,
+            levelCodes: hashPayload.levelCodes,
+            videoCount: hashPayload.videoCount,
+            totalDurationMinutes: hashPayload.totalDurationMinutes,
+            tags: hashPayload.tags,
+            description: hashPayload.description,
+            searchTokens: hashPayload.searchTokens,
+            orderIndex: hashPayload.orderIndex,
+            isActive: hashPayload.isActive,
+            isDeleted: false,
         };
         items.push(sealServer(rec, hashPayload));
     });

@@ -14,7 +14,8 @@
     "verify:go-live": "tsx scripts/verify/phase6-go-live-audit.test.ts",
     "test:firestore-safe": "tsx scripts/verify/firestore-safe.test.ts",
     "test:legacy-normalizer": "tsx scripts/verify/legacy-data-normalizer.test.ts",
-    "seed:legacy": "tsx scripts/seed/migrate-legacy-assets.ts"
+    "seed:legacy": "tsx scripts/seed/migrate-legacy-assets.ts",
+    "seed:master-catalog": "tsx scripts/seed/run-phase2-master-catalog.seed.ts"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",

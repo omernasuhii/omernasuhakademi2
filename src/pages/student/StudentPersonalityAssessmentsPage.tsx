@@ -30,6 +30,10 @@ import type {
   AssessmentResponseDoc,
   AssessmentTemplateDoc,
 } from '@/lib/types/domains/academic';
+import {
+  type AssessmentEntitlementInput,
+  resolveAssessmentAccess,
+} from '@/lib/utils/assessment-entitlement';
 import type { AssessmentEvaluationResult } from '@/lib/utils/assessment-scoring';
 import { AssessmentCatalogGrid } from './personality/AssessmentCatalogGrid';
 import { AssessmentResponseDrawer } from './personality/AssessmentResponseDrawer';
@@ -58,6 +62,8 @@ export const StudentPersonalityAssessmentsPage: React.FC<
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [entitlement, setEntitlement] =
+    useState<AssessmentEntitlementInput | null>(null);
   const [loadError, setLoadError] = useState<unknown | null>(null);
 
   const [runningTemplate, setRunningTemplate] =
@@ -67,6 +73,13 @@ export const StudentPersonalityAssessmentsPage: React.FC<
 
   const loadData = useCallback(async () => {
     if (!studentId) return;
+    void personalityAssessmentsService
+      .resolveStudentEntitlement(studentId, {
+        isDemo: Boolean(profile?.isDemo),
+        activeCourseOrgId: profile?.activeCourseOrgId ?? null,
+      })
+      .then(setEntitlement)
+      .catch(() => setEntitlement(null));
     setIsLoading(true);
     setLoadError(null);
     try {
@@ -137,6 +150,7 @@ export const StudentPersonalityAssessmentsPage: React.FC<
       await personalityAssessmentsService.submitStudentAssessmentResponse({
         studentId,
         orgId,
+        isDemo: Boolean(profile?.isDemo),
         template: runningTemplate,
         answers,
         studentName: profile
@@ -167,6 +181,18 @@ export const StudentPersonalityAssessmentsPage: React.FC<
     if (categoryFilter === 'all') return templates;
     return templates.filter((tpl) => tpl.category === categoryFilter);
   }, [categoryFilter, templates]);
+
+  const lockedReasonByTemplate = useMemo(() => {
+    const map: Record<string, string> = {};
+    if (!entitlement) return map;
+    for (const tpl of templates) {
+      const d = resolveAssessmentAccess(tpl, entitlement);
+      if (!d.unlocked && d.lockReason) {
+        map[tpl.id] = `studentPersonality.lock_${d.lockReason}`;
+      }
+    }
+    return map;
+  }, [entitlement, templates]);
 
   const tabs: TabItem<PersonalityTab>[] = [
     {
@@ -319,6 +345,8 @@ export const StudentPersonalityAssessmentsPage: React.FC<
             templates={filteredTemplates}
             latestResponseByTemplate={latestResponseByTemplate}
             onStartTemplate={setRunningTemplate}
+            lockedReasonByTemplate={lockedReasonByTemplate}
+            onUpgrade={() => onNavigate('/ogrenci/kesif')}
           />
         )}
 

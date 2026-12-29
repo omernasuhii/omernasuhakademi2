@@ -5,6 +5,10 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import { getFocusonAssessmentMeta } from '@/lib/data/assessments/focuson-assessment-meta';
+import {
+  type AssessmentEntitlementInput,
+  resolveAssessmentAccess,
+} from '@/lib/utils/assessment-entitlement';
 import { auditService } from '@/lib/services/audit.service';
 import { AppError, errorService } from '@/lib/services/error.service';
 import {
@@ -37,6 +41,7 @@ export interface SubmitAssessmentResponseInput {
   answers: Record<string, unknown>;
   studentName?: string;
   locale?: string;
+  isDemo?: boolean;
 }
 
 export interface SubmitAssessmentResponseResult {
@@ -75,7 +80,49 @@ function getTimestampMillis(
   return 0;
 }
 
+export interface StudentEntitlementContext {
+  isDemo: boolean;
+  activeCourseOrgId: string | null;
+}
+
 export const personalityAssessmentsService = {
+  async resolveStudentEntitlement(
+    studentId: string,
+    ctx: StudentEntitlementContext
+  ): Promise<AssessmentEntitlementInput> {
+    const base: AssessmentEntitlementInput = {
+      tier: 'none',
+      hasInstitutionalAccess: Boolean(ctx.activeCourseOrgId),
+      isDemo: ctx.isDemo,
+    };
+    if (!studentId.trim()) {
+      return base;
+    }
+    const res = await firestoreService
+      .getPaginated('student_provider_links', {
+        where: [
+          { field: 'studentId', op: '==', value: studentId },
+          { field: 'accessStatus', op: '==', value: 'active' },
+        ],
+        limit: 20,
+        silentOnPermissionDenied: true,
+      })
+      .catch(() => ({ items: [] as { contextType: string; prepaidTierCode: string | null }[] }));
+    let tier: AssessmentEntitlementInput['tier'] = 'none';
+    let institutional = base.hasInstitutionalAccess;
+    for (const link of res.items) {
+      if (link.contextType === 'organization') {
+        institutional = true;
+      }
+      if (link.prepaidTierCode === 'gold') {
+        tier = 'gold';
+      } else if (link.prepaidTierCode === 'silver' && tier !== 'gold') {
+        tier = 'silver';
+      }
+    }
+    return { ...base, tier, hasInstitutionalAccess: institutional };
+  },
+
   async listActiveAssessmentTemplates(
     category: string = 'all'
   ): Promise<AssessmentTemplateDoc[]> {
@@ -273,6 +320,17 @@ export const personalityAssessmentsService = {
       throw new AppError(
         'UNAUTHENTICATED',
         'Envanteri göndermek için oturum açmanız gerekir.'
+      );
+    }
+
+    const entitlement = await this.resolveStudentEntitlement(input.studentId, {
+      isDemo: input.isDemo ?? false,
+      activeCourseOrgId: input.orgId,
+    });
+    if (!resolveAssessmentAccess(input.template, entitlement).unlocked) {
+      throw new AppError(
+        'PERMISSION_DENIED',
+        'Bu envanter mevcut paketinizin kapsamında değil.'
       );
     }
 
