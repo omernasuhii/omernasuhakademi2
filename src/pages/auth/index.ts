@@ -1,9 +1,10 @@
 // FILE: src/pages/auth/index.ts
 export { AuthShellLayout } from './AuthShellLayout';
+export { AuthActionPage } from './AuthActionPage';
 export { ForgotPasswordModal } from './ForgotPasswordModal';
 export { LoginPage } from './LoginPage';
 export { RegisterPage } from './RegisterPage';
-export { EducatorRegisterPage } from './EducatorRegisterPage';
+export { VerifyWhatsAppLinkPage } from './VerifyWhatsAppLinkPage';
 export { StudentOnboardingWizardPage } from './StudentOnboardingWizardPage';
 export { StudentStep1Info } from './StudentStep1Info';
 export { StudentStep2Parent } from './StudentStep2Parent';

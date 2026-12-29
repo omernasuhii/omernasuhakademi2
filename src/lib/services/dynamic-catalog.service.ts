@@ -19,7 +19,7 @@ import { firestoreService, type WhereClause } from './firestore.service';
 
 export const DYNAMIC_CATALOG_COLLECTIONS = {
   curriculumLevels: 'curriculum_levels', curriculumSubjects: 'curriculum_subjects', curriculumTopics: 'curriculum_topics',
-  curatedResources: 'curated_resources', guidanceDepartments: 'guidance_departments',
+  curatedResources: 'resources_catalog', guidanceDepartments: 'guidance_departments',
 } as const;
 
 export const DEFAULT_CATALOG_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -158,9 +158,11 @@ export function filterYoutubeResourcesInMemory<
   const tokens = filters.queryText?.trim() ? buildTurkishSearchTokens([filters.queryText], 10) : [];
 
   const filtered = items.filter((item) => {
+    if (item.resourceType !== 'youtube_channel' && item.resourceType !== 'youtube_playlist') return false;
     if (!filters.includeInactive && (item.isDeleted === true || item.isActive === false)) return false;
     if (cleanType && item.resourceType !== cleanType) return false;
     if (subSlug && item.subjectId !== subSlug && item.subjectId !== filters.subjectId?.trim()) return false;
+    if (!Array.isArray(item.levelIds) || !Array.isArray(item.levelCodes) || !Array.isArray(item.tags) || !Array.isArray(item.searchTokens)) return false;
     if (lvlId && !item.levelIds.includes(lvlId)) return false;
     if (lvlCode && !item.levelCodes.includes(lvlCode) && !item.levelIds.includes(lvlDerivedId)) return false;
     if (tokens.length > 0) {
@@ -299,7 +301,7 @@ export async function getDynamicCurriculumTopicsByLevel(
   return options.includeInactive ? [...raw] : raw.filter((t) => t.isActive);
 }
 
-/** Küratörlü YouTube kanal/playlist kayıtlarını (`curated_resources`) tekil indeks + bellek aramasıyla listeler. */
+/** Küratörlü YouTube kanal/playlist kayıtlarını (`resources_catalog`) tekil indeks + bellek aramasıyla listeler. */
 export async function listDynamicYoutubeResources(
   filters: YoutubeResourceSearchFilters & { bypassCache?: boolean; ttlMs?: number } = {}
 ): Promise<NormalizedCuratedYoutubeResource[]> {
@@ -309,7 +311,11 @@ export async function listDynamicYoutubeResources(
     `youtube:${sub ? `sub:${sub}` : type ? `type:${type}` : filters.includeInactive ? 'all' : 'active'}`,
     () => fetchCustomCatalogDocs<NormalizedCuratedYoutubeResource>(
       DYNAMIC_CATALOG_COLLECTIONS.curatedResources,
-      sub ? where('subjectId', '==', sub) : type ? where('resourceType', '==', type) : filters.includeInactive ? null : where('isActive', '==', true),
+      sub
+        ? where('subjectId', '==', sub)
+        : type
+          ? where('resourceType', '==', type)
+          : where('resourceType', 'in', ['youtube_channel', 'youtube_playlist']),
       350
     ),
     { ttlMs: filters.ttlMs, bypassCache: filters.bypassCache }

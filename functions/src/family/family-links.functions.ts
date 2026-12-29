@@ -46,11 +46,16 @@ function requireAuthUid(auth?: { uid?: string } | null): string {
 
 function isSuperAdminToken(token?: Record<string, unknown> | null): boolean {
   if (!token) return false;
+  const bootstrapEmail =
+    process.env.BOOTSTRAP_SUPER_ADMIN_EMAIL?.trim().toLowerCase() ?? '';
+  const email = typeof token.email === 'string' ? token.email.trim().toLowerCase() : '';
   return (
     token.isSuperAdmin === true ||
     token.role === 'super_admin' ||
     token.super_admin === true ||
-    (token.email === 'omernasuhagir2@gmail.com' && token.email_verified === true)
+    (bootstrapEmail.length > 0 &&
+      email === bootstrapEmail &&
+      token.email_verified === true)
   );
 }
 

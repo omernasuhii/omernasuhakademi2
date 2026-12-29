@@ -86,6 +86,8 @@ export const PAGE_COMPONENT_REGISTRY: Partial<
     import('@/pages/student/StudentTimeManagementPage'),
   '/ogrenci/kisilik-analizleri': () =>
     import('@/pages/student/StudentPersonalityAssessmentsPage'),
+  '/ogrenci/rehberlik': () =>
+    import('@/pages/student/StudentGuidanceHubPage'),
   '/koc/ogrenciler/:studentId/kisilik-analizi': () =>
     import('@/pages/coach/student/CoachStudentPersonalityPage'),
   '/ogrenci/randevular': () =>

@@ -21,8 +21,6 @@ import type {
   GetMyAiQuotaPoolsResponse,
 } from './functions-client.service';
 
-const SUPER_ADMIN_EMAIL = 'omernasuhagir2@gmail.com';
-
 export function requireCurrentUid(): string {
   const uid = auth.currentUser?.uid;
   if (!uid) {
@@ -118,14 +116,6 @@ export async function getAuthBearerToken(): Promise<string> {
 
 export async function isHqAdminActor(uid: string): Promise<boolean> {
   const currentUser = auth.currentUser;
-  if (
-    currentUser &&
-    currentUser.uid === uid &&
-    currentUser.email?.toLowerCase() === SUPER_ADMIN_EMAIL &&
-    currentUser.emailVerified
-  ) {
-    return true;
-  }
 
   try {
     if (currentUser && currentUser.uid === uid) {
@@ -162,20 +152,16 @@ export async function isHqAdminActor(uid: string): Promise<boolean> {
 
 export async function isSuperAdminActor(uid: string): Promise<boolean> {
   const currentUser = auth.currentUser;
-  if (
-    currentUser &&
-    currentUser.uid === uid &&
-    currentUser.email?.toLowerCase() === SUPER_ADMIN_EMAIL &&
-    currentUser.emailVerified
-  ) {
-    return true;
-  }
 
   try {
     if (currentUser && currentUser.uid === uid) {
       const tokenRes = await currentUser.getIdTokenResult();
       const claims = tokenRes.claims as Record<string, unknown>;
-      if (claims.isSuperAdmin === true || claims.role === 'super_admin') {
+      if (
+        claims.isSuperAdmin === true ||
+        claims.role === 'super_admin' ||
+        claims.super_admin === true
+      ) {
         return true;
       }
     }
@@ -183,7 +169,15 @@ export async function isSuperAdminActor(uid: string): Promise<boolean> {
     // Fallback below
   }
 
-  return false;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid));
+    if (!snap.exists()) return false;
+    const data = snap.data() as Record<string, unknown>;
+    const ctx = (data.activeRoleContext ?? {}) as Record<string, unknown>;
+    return ctx.roleId === 'super_admin' || data.role === 'super_admin';
+  } catch {
+    return false;
+  }
 }
 
 export async function hasOrgAdminRole(

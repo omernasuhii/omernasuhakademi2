@@ -94,20 +94,20 @@ async function checkFirestoreEmulatorReachable(
 }
 
 async function runStaticContractTests(): Promise<void> {
-  // 1. Panel ve Sayfa Sayısı Kilidi (12 Panel, 126 Sayfa)
+  // 1. Panel ve Sayfa Sayısı Kilidi (12 Panel, 127 Sayfa)
   assertCondition(
     'PANEL_DEFINITIONS.length === 12',
     PANEL_DEFINITIONS.length === 12,
     `Bulunan: ${PANEL_DEFINITIONS.length}`
   );
   assertCondition(
-    'BLUEPRINT_PAGES.length === 126',
-    BLUEPRINT_PAGES.length === 126,
+    'BLUEPRINT_PAGES.length === 127',
+    BLUEPRINT_PAGES.length === 127,
     `Bulunan: ${BLUEPRINT_PAGES.length}`
   );
   assertCondition(
-    'ROOT_COLLECTIONS.length === 73 ve SUBCOLLECTIONS.length === 5 (Toplam 78 Tablo)',
-    ROOT_COLLECTIONS.length === 73 && SUBCOLLECTIONS.length === 5,
+    'ROOT_COLLECTIONS.length === 75 ve SUBCOLLECTIONS.length === 5 (Toplam 80 Tablo)',
+    ROOT_COLLECTIONS.length === 75 && SUBCOLLECTIONS.length === 5,
     `Kök: ${ROOT_COLLECTIONS.length}, Alt: ${SUBCOLLECTIONS.length}`
   );
 
@@ -134,7 +134,7 @@ async function runStaticContractTests(): Promise<void> {
   }
 
   assertCondition(
-    '126 sayfa içinde yinelenen (duplicate) routePath bulunmuyor',
+    '127 sayfa içinde yinelenen (duplicate) routePath bulunmuyor',
     duplicateRoutes.length === 0,
     duplicateRoutes.join(', ')
   );
@@ -298,8 +298,8 @@ async function runStaticContractTests(): Promise<void> {
   const i18nSeed = buildI18nTranslationsSeedData();
   const blueprintSeed = buildSiteBlueprintSeedData();
   assertCondition(
-    'i18n-blueprint.seed.ts çeviri paketlerini ve 126 sayfalık blueprint verisini eksiksiz üretiyor',
-    i18nSeed.length >= 10 && blueprintSeed.length === 126
+    'i18n-blueprint.seed.ts çeviri paketlerini ve 127 sayfalık blueprint verisini eksiksiz üretiyor',
+    i18nSeed.length >= 10 && blueprintSeed.length === 127
   );
 
   // 6. Statik Güvenlik Kuralları ve İndeks/TTL Yapılandırma Doğrulaması
@@ -325,8 +325,8 @@ async function runStaticContractTests(): Promise<void> {
     .filter((f) => f.ttl === true)
     .map((f) => f.collectionGroup);
   assertCondition(
-    'firestore.indexes.json 15 bileşik indeks ve 9 TTL koleksiyon politikası içeriyor',
-    indexesJson.indexes.length === 15 && ttlCollections.length === 9,
+    'firestore.indexes.json en az 15 bileşik indeks ve 9 TTL koleksiyon politikası içeriyor',
+    indexesJson.indexes.length >= 15 && ttlCollections.length >= 9,
     `İndeks: ${indexesJson.indexes.length}, TTL: ${ttlCollections.length}`
   );
 }

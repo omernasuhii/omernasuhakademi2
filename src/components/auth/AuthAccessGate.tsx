@@ -8,6 +8,7 @@ import {
   getDefaultRouteForProfile,
 } from '@/lib/utils/access-gate-rules';
 import {
+  OnboardingWizardPage,
   PendingApprovalPage,
   StudentOnboardingWizardPage,
   VerificationGatePage,
@@ -113,9 +114,17 @@ export function AuthAccessGate({
   }
 
   if (gateDecision.status === 'redirect_onboarding') {
+    const activeRole = authState.profile?.activeRoleContext?.roleId ?? null;
+    if (activeRole === 'student') {
+      return (
+        <StudentOnboardingWizardPage
+          initialStepHint={gateDecision.onboardingStepHint}
+          onComplete={(targetRoute) => onNavigate(targetRoute, { replace: true })}
+        />
+      );
+    }
     return (
-      <StudentOnboardingWizardPage
-        initialStepHint={gateDecision.onboardingStepHint}
+      <OnboardingWizardPage
         onComplete={(targetRoute) => onNavigate(targetRoute, { replace: true })}
       />
     );

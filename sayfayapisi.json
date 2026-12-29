@@ -394,6 +394,49 @@
   ]
 }
 
+// Page Mapping: [Öğrenci Paneli] Rehberlik & Tercih Robotu
+{
+  "category": "Öğrenci Paneli",
+  "route": "/ogrenci/rehberlik",
+  "section": "Araçlar & Analiz",
+  "items": [
+    "guidance_departments",
+    "resources_catalog",
+    "curriculum_levels",
+    "curriculum_subjects",
+    "curriculum_topics",
+    "exam_results",
+    "users"
+  ],
+  "directFields": [
+    "guidance_departments.programCode",
+    "guidance_departments.universityName",
+    "guidance_departments.universityType",
+    "guidance_departments.city",
+    "guidance_departments.departmentName",
+    "guidance_departments.scoreType",
+    "guidance_departments.quota",
+    "guidance_departments.minScore",
+    "guidance_departments.minRank",
+    "resources_catalog.title",
+    "resources_catalog.resourceType",
+    "resources_catalog.channelName",
+    "resources_catalog.url",
+    "curriculum_topics.yearlyQuestionDistribution",
+    "users.studentProfile"
+  ],
+  "computedValues": [
+    "filteredDepartmentsCount",
+    "calculatedPlacementScore",
+    "preferenceBasketTotal",
+    "recommendedChannelsCount"
+  ],
+  "conditionalRules": [
+    "rbac.roleId == 'student' || rbac.roleId == 'demo_user'",
+    "guidance_departments.isActive == true"
+  ]
+}
+
 // Page Mapping: [Öğrenci Paneli] Topluluk
 {
   "category": "Öğrenci Paneli",

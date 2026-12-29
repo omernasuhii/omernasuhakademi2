@@ -72,13 +72,23 @@ function extractQueryString(rawPath: string, explicitSearch?: string): string {
     : rawPath.slice(qIndex, hashIndex);
 }
 
+export function isExternalOpenPath(pathname: string): boolean {
+  const clean = normalizePathname(pathname);
+  return (
+    clean === '/auth-action' ||
+    clean === '/v' ||
+    clean === '/kurumsal-basvuru' ||
+    clean === '/rapor' ||
+    clean.startsWith('/rapor/')
+  );
+}
+
 export function isPublicAuthPath(pathname: string): boolean {
   const clean = normalizePathname(pathname);
   return (
     clean === '/' ||
     clean === '/giris' ||
     clean === '/kayit' ||
-    clean === '/egitimci-kayit' ||
     clean === '/oauth' ||
     clean.startsWith('/oauth/') ||
     clean === '/auth' ||
@@ -98,7 +108,6 @@ export function isAuthGatePath(pathname: string): boolean {
 function isLegacyRemovedPublicPath(pathname: string): boolean {
   const clean = normalizePathname(pathname);
   if (
-    clean === '/kurumsal-basvuru' ||
     clean === '/kariyer' ||
     clean === '/yasal' ||
     clean.startsWith('/yasal/')
@@ -186,16 +195,9 @@ function resolveDefaultAuthenticatedRoute(searchQuery: string): string {
 }
 
 /**
- * Merkezi Rota Koruyucu (Route Guard — Kapalı Portal Modu)
- * Halka açık hiçbir sayfa yoktur; kök URL ('/') doğrudan giriş ekranıdır.
- * Oturumsuz girişler yalnızca '/', '/kayit' ve '/egitimci-kayit' ekranlarına açılır.
- * Karar Öncelik Sırası:
- * 1. Oturum yükleniyorsa -> loading
- * 2. Giriş yapılmamışsa -> '/giris' -> '/', auth rotalarındaysa allow, değilse '/' (veya korumalı panel rotasıysa '/?redirect=...')
- * 3. Giriş yapılmış ve '/', auth veya kaldırılmış kamusal rotadaysa -> demo süresi dolmuşsa /demo/paket-gecis, değilse aktif panelin defaultRoute'u
- * 4. Demo süresi dolmuşsa ve rota '/demo/paket-gecis' değilse -> /demo/paket-gecis
- * 5. Blueprint eşleşmesi yoksa -> not_found
- * 6. Blueprint eşleşmesi varsa -> rbacStore.checkAccess ile allow veya locked
+ * Merkezi Rota Koruyucu (Route Guard — Kapalı Portal Modu + Dış Bağlantı Kapıları)
+ * Kök URL ('/') doğrudan giriş ekranıdır; kayıt tekil '/kayit' kapısından yürür.
+ * Dış bağlantı kapıları ('/auth-action', '/v', '/kurumsal-basvuru', '/rapor/:token') oturumlu/oturumsuz açıktır.
  */
 export function resolveRouteGuard(input: RouteGuardInput): RouteGuardResult {
   const authState = authStore.getState();
@@ -204,6 +206,24 @@ export function resolveRouteGuard(input: RouteGuardInput): RouteGuardResult {
   const cleanPath = normalizePathname(input.actualPath);
   const searchQuery = extractQueryString(input.actualPath, input.search);
   const fullTarget = searchQuery ? `${cleanPath}${searchQuery}` : cleanPath;
+
+  // 0. Eski /egitimci-kayit ve /kariyer yer imlerini tekil /kayit kapısına yönlendir
+  if (cleanPath === '/egitimci-kayit' || cleanPath === '/kariyer') {
+    return {
+      type: 'redirect',
+      to: searchQuery ? `/kayit${searchQuery}` : '/kayit',
+    };
+  }
+
+  // 0.5. Dış Bağlantı Kapıları (/auth-action, /v, /kurumsal-basvuru, /rapor/:reportId) her zaman açık
+  if (isExternalOpenPath(cleanPath)) {
+    return {
+      type: 'allow',
+      isPublicAuthRoute: true,
+      params:
+        extractRouteParams('/rapor/:reportId', cleanPath) ?? {},
+    };
+  }
 
   // 1. Oturum Yükleniyorsa
   if (isLoading) {
@@ -215,7 +235,7 @@ export function resolveRouteGuard(input: RouteGuardInput): RouteGuardResult {
   const needsOnboarding = input.needsOnboarding ?? authState.needsOnboarding;
   const isDemoExpired = input.isDemoExpired ?? authState.isDemoExpired;
 
-  // 2. Giriş Yapılmamışsa — Doğrudan Kök ('/') Giriş Ekranı ve Kayıt Ekranları
+  // 2. Giriş Yapılmamışsa — Doğrudan Kök ('/') Giriş Ekranı ve Tekil Kayıt ('/kayit') Ekranı
   if (!isAuthenticated) {
     if (cleanPath === '/giris') {
       return {
@@ -245,11 +265,8 @@ export function resolveRouteGuard(input: RouteGuardInput): RouteGuardResult {
     };
   }
 
-  // 2.3. Aktif kayıt akışı (/kayit veya /egitimci-kayit) tamamlanırken erken yönlendirmeyi önle
-  if (
-    needsOnboarding &&
-    (cleanPath === '/kayit' || cleanPath === '/egitimci-kayit')
-  ) {
+  // 2.3. Aktif kayıt akışı (/kayit) tamamlanırken erken yönlendirmeyi önle
+  if (needsOnboarding && cleanPath === '/kayit') {
     return {
       type: 'allow',
       isPublicAuthRoute: true,

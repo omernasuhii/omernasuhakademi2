@@ -455,3 +455,48 @@ export interface PeriodicReportDoc {
   sentToParentAt: FirestoreTimestamp | null;
   createdAt: FirestoreTimestamp;
 }
+
+export interface ProgramTemplateDayBlock {
+  dayOffset: number;
+  tasks: DailyProgramTask[];
+}
+
+export interface ProgramTemplateDoc extends AuditableTimestamps, SoftDeletableFlagOnly {
+  id: string;
+  orgId: string | null;
+  ownerUserId: string;
+  ownerRoleId: string;
+  title: string;
+  description: string | null;
+  levelId: string | null;
+  trackId: string | null;
+  dayOffsetBlocks: ProgramTemplateDayBlock[];
+  blocks?: Record<string, unknown>[];
+  isSharedInOrg: boolean;
+}
+
+export interface GuidanceDepartmentDoc extends SoftDeletableFlagOnly {
+  id: string;
+  programCode: string | null;
+  universityName: string;
+  universityType: 'devlet' | 'vakif' | 'kktc' | 'yurtdisi' | 'other' | string;
+  city: string;
+  citySlug: string;
+  facultyName: string | null;
+  departmentName: string;
+  departmentSlug: string;
+  scoreType: 'SAY' | 'EA' | 'SOZ' | 'DIL' | 'TYT' | 'OTHER' | string;
+  scholarshipType: string | null;
+  educationType: string | null;
+  durationYears: number | null;
+  year: number | null;
+  quota: number | null;
+  minScore: number | null;
+  minRank: number | null;
+  searchTokens: string[];
+  isActive: boolean;
+  contentHash: string;
+  createdAt?: FirestoreTimestamp;
+  updatedAt: FirestoreTimestamp;
+}
+

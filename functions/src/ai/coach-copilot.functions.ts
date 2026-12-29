@@ -209,11 +209,15 @@ async function assertCallerIsCoachOrAdmin(
   uid: string,
   claims: Record<string, unknown>
 ): Promise<{ isSuperAdmin: boolean; defaultOrgId: string | null }> {
+  const bootstrapEmail =
+    process.env.BOOTSTRAP_SUPER_ADMIN_EMAIL?.trim().toLowerCase() ?? '';
+  const email = typeof claims.email === 'string' ? claims.email.trim().toLowerCase() : '';
   const isSuperAdmin =
     claims.isSuperAdmin === true ||
     claims.role === 'super_admin' ||
     claims.super_admin === true ||
-    (claims.email === 'omernasuhagir2@gmail.com' &&
+    (bootstrapEmail.length > 0 &&
+      email === bootstrapEmail &&
       claims.email_verified === true);
 
   if (isSuperAdmin) {

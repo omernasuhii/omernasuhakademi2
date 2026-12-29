@@ -1,7 +1,7 @@
 // FILE: src/components/layout/AppShell.tsx
 import { useEffect, useState, type ReactNode } from 'react';
-import { Bell, StickyNote } from 'lucide-react';
-import { Badge, Button, ToastContainer } from '@/components/ui';
+import { StickyNote } from 'lucide-react';
+import { Badge, Button } from '@/components/ui';
 import { getPanelByPath } from '@/lib/config/blueprint';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { contextStore, useContextStore } from '@/lib/stores/context.store';
@@ -21,7 +21,6 @@ export interface AppShellProps {
 export function AppShell({
   currentPath,
   onNavigate,
-  unreadNotificationsCount = 0,
   children,
 }: AppShellProps) {
   const { claims } = useAuthStore();
@@ -67,31 +66,13 @@ export function AppShell({
           )}
         </>
       }
-      notificationSlot={
-        <div
-          role="status"
-          aria-label={t('shell.unreadNotifications', { count: unreadNotificationsCount })}
-          title={t('shell.notificationsLabel')}
-          className="relative h-10 w-10 rounded-[var(--shell-radius-md,12px)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] inline-flex items-center justify-center"
-        >
-          <Bell className="h-4 w-4" aria-hidden="true" />
-          {unreadNotificationsCount > 0 && (
-            <span className="absolute -top-1 -right-1 h-4 min-w-[16px] px-1 rounded-[var(--radius-full)] bg-[var(--accent-primary)] text-[var(--text-on-accent)] text-[10px] font-bold inline-flex items-center justify-center">
-              {unreadNotificationsCount}
-            </span>
-          )}
-        </div>
-      }
       floatingSlot={
-        <>
-          <DevNotesDrawer
-            open={devNotesOpen}
-            onClose={() => setDevNotesOpen(false)}
-            currentPath={currentPath}
-            onOpenCountChange={setOpenDevNotesCount}
-          />
-          <ToastContainer />
-        </>
+        <DevNotesDrawer
+          open={devNotesOpen}
+          onClose={() => setDevNotesOpen(false)}
+          currentPath={currentPath}
+          onOpenCountChange={setOpenDevNotesCount}
+        />
       }
     >
       {children}

@@ -1,10 +1,10 @@
 // FILE: src/lib/config/blueprint/panels/part1-core.ts
 import { defineBlueprintPage, type BlueprintPageEntry } from '../types';
 
-// 1. ÖĞRENCİ PANELİ (16 Sayfa) + 2. KOÇ PANELİ (21 Sayfa) + 3. VELİ PANELİ (13 Sayfa) = 50 Sayfa
+// 1. ÖĞRENCİ PANELİ (17 Sayfa) + 2. KOÇ PANELİ (21 Sayfa) + 3. VELİ PANELİ (13 Sayfa) = 51 Sayfa
 export const PART1_CORE_PAGES: ReadonlyArray<BlueprintPageEntry> = [
   // ============================================================================
-  // 1. ÖĞRENCİ PANELİ (16 SAYFA)
+  // 1. ÖĞRENCİ PANELİ (17 SAYFA)
   // ============================================================================
   defineBlueprintPage({
     panelKey: 'student', pageKey: 'ozet', category: 'Öğrenci Paneli', section: 'Ana Bölüm',
@@ -104,6 +104,15 @@ export const PART1_CORE_PAGES: ReadonlyArray<BlueprintPageEntry> = [
     computedValues: ['completedAssessmentsCount', 'dominantLearningStyle', 'cabaSuitabilityScore'],
     conditionalRules: ['assessment_templates.isActive == true'],
     ragSummary: 'Psikometrik envanterler, öğrenme stili testleri ve AI destekli kişilik içgörüleri.',
+  }),
+  defineBlueprintPage({
+    panelKey: 'student', pageKey: 'rehberlik', category: 'Öğrenci Paneli', section: 'Araçlar & Analiz',
+    title: 'Rehberlik & Tercih Robotu', routePath: '/ogrenci/rehberlik', iconName: 'Compass',
+    connectedCollections: ['guidance_departments', 'resources_catalog', 'curriculum_levels', 'curriculum_subjects', 'curriculum_topics', 'exam_results', 'users'],
+    directFields: ['guidance_departments.programCode', 'guidance_departments.universityName', 'guidance_departments.universityType', 'guidance_departments.city', 'guidance_departments.departmentName', 'guidance_departments.scoreType', 'guidance_departments.quota', 'guidance_departments.minScore', 'guidance_departments.minRank', 'resources_catalog.title', 'resources_catalog.resourceType', 'resources_catalog.channelName', 'resources_catalog.url', 'curriculum_topics.yearlyQuestionDistribution', 'users.studentProfile'],
+    computedValues: ['filteredDepartmentsCount', 'calculatedPlacementScore', 'preferenceBasketTotal', 'recommendedChannelsCount'],
+    conditionalRules: ["rbac.roleId == 'student' || rbac.roleId == 'demo_user'", 'guidance_departments.isActive == true'],
+    ragSummary: 'Üniversite/bölüm Tercih Robotu, dinamik puan hesaplama, YouTube kanal önerileri, meslek rehberi ve soru dağılımı.',
   }),
   defineBlueprintPage({
     panelKey: 'student', pageKey: 'topluluk', category: 'Öğrenci Paneli', section: 'Araçlar & Analiz',

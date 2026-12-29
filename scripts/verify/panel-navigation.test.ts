@@ -338,13 +338,26 @@ registerTest(
 
 registerTest(
   '6. Aktif Rota & i18n',
-  'Tüm 10 bağlam için mobil alt çubuk <= 4 öğe döner ve tüm labelKey / titleKey değerleri i18n sözlüğünde mevcuttur',
+  'Tüm 13 bağlam (12 panel + koç öğrenci bağlamı) için mobil alt çubuk <= 4 öğe döner ve tüm labelKey / titleKey değerleri i18n sözlüğünde mevcuttur',
   () => {
     const dictTr = I18N_FALLBACK_DICTIONARY[DEFAULT_LOCALE];
     assert.ok(dictTr, 'Varsayılan Türkçe i18n sözlüğü tanımlı olmalı');
 
+    assert.equal(
+      resolvePanelContextKey({ roleId: STAFF_ROLE_IDS.TURNSTILE_DESK, activePath: '/danisma/canli-gecis' }),
+      'turnstile'
+    );
+    assert.equal(
+      resolvePanelContextKey({ roleId: STAFF_ROLE_IDS.HQ_ADMIN, activePath: '/genel-merkez/ozet' }),
+      'hq'
+    );
+    assert.equal(
+      resolvePanelContextKey({ roleId: 'demo_user', activePath: '/demo/baslat' }),
+      'demo'
+    );
+
     const contextKeys = Object.keys(PANEL_NAVIGATION_REGISTRY) as PanelContextKey[];
-    assert.equal(contextKeys.length, 10);
+    assert.equal(contextKeys.length, 13);
 
     for (const contextKey of contextKeys) {
       const meta = PANEL_NAVIGATION_REGISTRY[contextKey];

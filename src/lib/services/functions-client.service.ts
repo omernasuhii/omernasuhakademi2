@@ -884,6 +884,31 @@ export async function callTopUpWalletSandbox(
 export interface GeneratePeriodicReportPdfResult {
   pdfStoragePath: string;
   pdfDownloadUrl: string;
+  shareToken?: string;
+}
+
+export interface SharedPeriodicReportMetricRow {
+  label: string;
+  value: string;
+}
+
+export interface GetSharedPeriodicReportInput {
+  reportId: string;
+  shareToken?: string | null;
+}
+
+export interface SharedPeriodicReportView {
+  id: string;
+  periodType: string;
+  periodStart: string;
+  periodEnd: string;
+  studentDisplayName: string;
+  coachDisplayName: string | null;
+  metricsRows: SharedPeriodicReportMetricRow[];
+  coachComment: string | null;
+  nextTargets: string[];
+  aiAnalysisText: string | null;
+  pdfDownloadUrl: string | null;
 }
 
 export async function callGeneratePeriodicReportPdf(
@@ -898,6 +923,17 @@ export async function callGeneratePeriodicReportPdf(
     );
     return fallbackGeneratePeriodicReportPdf(id);
   });
+}
+
+export async function callGetSharedPeriodicReport(
+  input: GetSharedPeriodicReportInput
+): Promise<SharedPeriodicReportView> {
+  const fn = httpsCallable<
+    GetSharedPeriodicReportInput,
+    SharedPeriodicReportView
+  >(getFunctionsClient(), 'getSharedPeriodicReport');
+  const result = await fn(input);
+  return result.data;
 }
 
 export async function callGetPublicProviderDisplayBatch(
@@ -924,6 +960,10 @@ export type SelfOnboardingRoleId =
   | 'coach'
   | 'private_tutor'
   | 'parent'
+  | 'institution_admin'
+  | 'library_admin'
+  | 'store_admin'
+  | 'publisher'
   | 'demo_user'
   | 'super_admin';
 
@@ -934,6 +974,8 @@ export interface CompleteUserOnboardingInput {
   city: string;
   district?: string | null;
   phone?: string | null;
+  otpProofToken?: string | null;
+  phoneVerificationDeferred?: boolean;
   referredByCode?: string | null;
   gradeId?: string | null;
   trackId?: string | null;
@@ -2704,6 +2746,7 @@ export interface CheckRegistrationAvailabilityResult {
 export interface SendWhatsAppOtpInput {
   phone: string;
   purpose?: string;
+  origin?: string;
 }
 
 export interface SendWhatsAppOtpResult {
@@ -2715,7 +2758,8 @@ export interface SendWhatsAppOtpResult {
 }
 
 export interface VerifyWhatsAppOtpInput {
-  challengeId: string;
+  challengeId?: string;
+  uid?: string;
   code: string;
 }
 

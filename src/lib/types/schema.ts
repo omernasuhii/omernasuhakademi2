@@ -33,8 +33,10 @@ import type {
   DailyProgramDoc,
   ExamAnalysisDoc,
   ExamResultDoc,
+  GuidanceDepartmentDoc,
   MonthlyGoalDoc,
   PeriodicReportDoc,
+  ProgramTemplateDoc,
   StudySessionDoc,
 } from './domains/academic';
 import type {
@@ -120,18 +122,20 @@ export const ROOT_COLLECTIONS = [
   'curriculum_subjects',
   'curriculum_topics',
   'curriculum_task_types',
-  // Kategori 3: Planlama, Görev, Kurs & Zaman Takibi (5 kök)
+  // Kategori 3: Planlama, Görev, Kurs & Zaman Takibi (6 kök)
   'daily_programs',
+  'program_templates',
   'monthly_goals',
   'study_sessions',
   'courses',
   'course_enrollments',
-  // Kategori 4: Deneme, Psikometri (PDR) & Raporlar (5)
+  // Kategori 4: Deneme, Psikometri (PDR), Rehberlik & Raporlar (6)
   'exam_results',
   'exam_analyses',
   'assessment_templates',
   'assessment_responses',
   'periodic_reports',
+  'guidance_departments',
   // Kategori 5: Kaynak Katalog, Kütüphane & Salon (5)
   'resources_catalog',
   'student_books',
@@ -219,6 +223,7 @@ export interface RootCollectionMap {
   curriculum_task_types: CurriculumTaskTypeDoc;
   // Kategori 3
   daily_programs: DailyProgramDoc;
+  program_templates: ProgramTemplateDoc;
   monthly_goals: MonthlyGoalDoc;
   study_sessions: StudySessionDoc;
   courses: CourseDoc;
@@ -229,6 +234,7 @@ export interface RootCollectionMap {
   assessment_templates: AssessmentTemplateDoc;
   assessment_responses: AssessmentResponseDoc;
   periodic_reports: PeriodicReportDoc;
+  guidance_departments: GuidanceDepartmentDoc;
   // Kategori 5
   resources_catalog: ResourceCatalogDoc;
   student_books: StudentBookDoc;

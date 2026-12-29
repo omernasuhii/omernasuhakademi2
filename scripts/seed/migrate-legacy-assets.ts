@@ -36,9 +36,9 @@ export const MIGRATION_COLLECTIONS = {
   curriculumLevels: 'curriculum_levels',
   curriculumSubjects: 'curriculum_subjects',
   curriculumTopics: 'curriculum_topics',
-  curatedResources: 'curated_resources',
+  curatedResources: 'resources_catalog',
   guidanceDepartments: 'guidance_departments',
-  ragKnowledgeChunks: 'rag_knowledge_chunks',
+  ragKnowledgeChunks: 'ai_knowledge_index',
   auditLogs: 'audit_logs',
 } as const;
 
@@ -233,11 +233,26 @@ export async function runMigrationCli(argv: readonly string[] = process.argv.sli
     } else if (domain === 'youtube') {
       const loaded = await loadYoutubeDomainInput(files);
       warnings.push(...loaded.warnings);
-      const items: NormalizedCuratedYoutubeResource[] = [];
+      const items: Array<NormalizedCuratedYoutubeResource & Record<string, unknown>> = [];
       let invalidCount = 0;
       for (const src of loaded.inputs) {
         const res = normalizeYoutubeResourcesPayload(src);
-        items.push(...res.items);
+        for (const yt of res.items) {
+          items.push({
+            ...yt,
+            publisherOrgId: null,
+            isbn: null,
+            levelId: yt.levelIds[0] ?? null,
+            difficulty: null,
+            coveredTopicIds: [],
+            topicQuestionCounts: {},
+            videos: [],
+            digitalFileUrl: yt.url,
+            coverImageUrl: null,
+            verificationStatus: 'verified',
+            isDefault: true,
+          });
+        }
         invalidCount += res.invalidRows.length;
         warnings.push(...res.warnings.map((w) => `[youtube:${src.fileName}#${w.rowNumber}] ${w.message}`));
       }
@@ -257,14 +272,40 @@ export async function runMigrationCli(argv: readonly string[] = process.argv.sli
     } else if (domain === 'rag') {
       const loaded = await loadRagDomainInput(files);
       warnings.push(...loaded.warnings);
-      const chunks: NormalizedRagKnowledgeChunk[] = [];
+      const allAuthRoles = [
+        'student', 'coach', 'private_tutor', 'parent', 'institution_admin',
+        'library_admin', 'store_admin', 'publisher', 'turnstile_desk',
+        'hq_admin', 'super_admin', 'demo_user',
+      ];
+      const chunks: Array<NormalizedRagKnowledgeChunk & Record<string, unknown>> = [];
       let invalidCount = 0;
       for (const src of loaded.inputs) {
         const res = normalizeRagKnowledgePayload(src);
-        chunks.push(...res.chunks);
+        for (const ch of res.chunks) {
+          const allowedRoles = ch.audienceRoles.some((r) => r === 'all_authenticated' || r === 'all' || r === '*')
+            ? allAuthRoles
+            : Array.from(new Set(['super_admin', 'hq_admin', ...ch.audienceRoles]));
+          chunks.push({
+            ...ch,
+            sourceCollection: 'knowledge_base',
+            sourceDocId: ch.sourceKey,
+            entityType: 'blueprint_doc',
+            entityId: ch.sourceKey,
+            visibilityScope: 'system_shared',
+            allowedRoles,
+            allowedUserIds: [],
+            orgId: null,
+            studentId: null,
+            subjectId: null,
+            city: null,
+            structuredSummary: `${ch.title}\n${ch.content}`,
+            tokenCount: Math.max(1, Math.ceil(ch.content.length / 4)),
+          });
+        }
         invalidCount += res.invalidRows.length;
         warnings.push(...res.warnings.map((w) => `[rag:${src.fileName}#${w.rowNumber}] ${w.message}`));
       }
+      const ragExpiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
       collections.push(
         await processCollection({
           db,
@@ -273,8 +314,8 @@ export async function runMigrationCli(argv: readonly string[] = process.argv.sli
           invalidCount,
           dryRun: options.dryRun,
           batchSize: options.batchSize,
-          extraOnCreate: { embeddingStatus: 'pending', embeddingModel: null, embeddingVector: null, embeddingUpdatedAt: null },
-          extraOnUpdate: { embeddingStatus: 'pending', embeddingUpdatedAt: null },
+          extraOnCreate: { embeddingStatus: 'pending', embeddingModel: null, embeddingVector: null, vectorRefId: null, embeddingUpdatedAt: null, lastIndexedAt: FieldValue.serverTimestamp(), expiresAt: ragExpiresAt },
+          extraOnUpdate: { embeddingStatus: 'pending', embeddingUpdatedAt: null, lastIndexedAt: FieldValue.serverTimestamp(), expiresAt: ragExpiresAt },
         })
       );
     }

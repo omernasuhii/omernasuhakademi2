@@ -124,12 +124,9 @@ export function evaluatePostLoginRoute(
   }
 
   const roleId = profile?.activeRoleContext?.roleId ?? '';
-  const isEducator =
-    roleId === ROLE_IDS.COACH || roleId === ROLE_IDS.PRIVATE_TUTOR;
 
   if (
     profile &&
-    isEducator &&
     (profile.approvalStatus === USER_APPROVAL_STATUSES.PENDING ||
       profile.approvalStatus === USER_APPROVAL_STATUSES.REJECTED ||
       profile.status === USER_STATUSES.PENDING_APPROVAL)

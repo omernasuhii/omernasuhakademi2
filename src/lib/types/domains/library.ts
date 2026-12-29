@@ -33,6 +33,22 @@ export interface ResourceCatalogDoc extends SoftDeletableFlagOnly {
   coverImageUrl: string | null;
   verificationStatus: string;
   isDefault: boolean;
+  channelName?: string | null;
+  channelHandle?: string | null;
+  channelId?: string | null;
+  playlistId?: string | null;
+  url?: string | null;
+  subjectTitle?: string | null;
+  levelIds?: string[];
+  levelCodes?: string[];
+  videoCount?: number | null;
+  totalDurationMinutes?: number | null;
+  tags?: string[];
+  description?: string | null;
+  searchTokens?: string[];
+  orderIndex?: number;
+  isActive?: boolean;
+  contentHash?: string;
   updatedAt: FirestoreTimestamp;
 }
 

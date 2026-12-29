@@ -7,7 +7,7 @@ const https_1 = require("firebase-functions/v2/https");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
 const REGION = 'europe-west1';
-const BOOTSTRAP_SUPER_ADMIN_EMAIL = 'omernasuhagir2@gmail.com';
+const BOOTSTRAP_SUPER_ADMIN_EMAIL = process.env.BOOTSTRAP_SUPER_ADMIN_EMAIL?.trim().toLowerCase() ?? '';
 const END_USER_EXCLUDED_ROLES = new Set([
     'student',
     'parent',
@@ -212,11 +212,15 @@ function sanitizePlainText(value, maxLen) {
 function isSuperAdminClaims(claims) {
     if (!claims)
         return false;
-    if (claims.isSuperAdmin === true || claims.role === 'super_admin') {
+    if (claims.isSuperAdmin === true ||
+        claims.role === 'super_admin' ||
+        claims.super_admin === true) {
         return true;
     }
     const email = typeof claims.email === 'string' ? claims.email.trim().toLowerCase() : '';
-    return email === BOOTSTRAP_SUPER_ADMIN_EMAIL && claims.email_verified === true;
+    return (BOOTSTRAP_SUPER_ADMIN_EMAIL.length > 0 &&
+        email === BOOTSTRAP_SUPER_ADMIN_EMAIL &&
+        claims.email_verified === true);
 }
 function extractPermissionSetFromRoleDoc(roleData) {
     const result = new Set();

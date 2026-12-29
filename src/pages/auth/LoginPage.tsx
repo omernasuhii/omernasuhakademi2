@@ -119,14 +119,6 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                 >
                   {t('auth.registerLinkCta')}
                 </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => onNavigate('/egitimci-kayit')}
-                >
-                  {t('auth.educatorRegisterLinkCta')}
-                </Button>
               </div>
             )}
           </div>
@@ -268,11 +260,11 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
           <span aria-hidden="true">·</span>
           <button
             type="button"
-            onClick={() => onNavigate('/egitimci-kayit')}
+            onClick={() => onNavigate('/kurumsal-basvuru')}
             disabled={isBusy}
-            className="font-semibold text-[var(--accent-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)] rounded cursor-pointer"
+            className="font-medium text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)] rounded cursor-pointer"
           >
-            {t('auth.educatorRegisterLinkCta')}
+            {t('auth.b2bLeadLinkCta')}
           </button>
         </div>
 

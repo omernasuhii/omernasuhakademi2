@@ -34,9 +34,7 @@ service cloud.firestore {
       return request.auth != null && (
         request.auth.token.get('isSuperAdmin', false) == true ||
         request.auth.token.get('role', '') == 'super_admin' ||
-        request.auth.token.get('super_admin', false) == true ||
-        (request.auth.token.get('email', '') == 'omernasuhagir2@gmail.com' &&
-          request.auth.token.get('email_verified', false) == true)
+        request.auth.token.get('super_admin', false) == true
       );
     }
 
@@ -46,9 +44,7 @@ service cloud.firestore {
         request.auth.token.get('role', '') in ['super_admin', 'hq_admin'] ||
         request.auth.token.get('super_admin', false) == true ||
         request.auth.token.get('isHqAdmin', false) == true ||
-        request.auth.token.get('hq_admin', false) == true ||
-        (request.auth.token.get('email', '') == 'omernasuhagir2@gmail.com' &&
-          request.auth.token.get('email_verified', false) == true)
+        request.auth.token.get('hq_admin', false) == true
       );
     }
 
@@ -199,12 +195,47 @@ service cloud.firestore {
     // =========================================================================
     // 4. ALAN DOĞRULAMA ŞABLONLARI (VALIDATION BLUEPRINTS)
     // =========================================================================
-
-
-
-
-
-
+    function hasForbiddenUserSelfFields() {
+      return changedKeys().hasAny([
+        'isAdmin',
+        'isSuperAdmin',
+        'role',
+        'uid',
+        'email',
+        'status',
+        'approvalStatus',
+        'isDemo',
+        'demoExpiresAt',
+        'isDeleted',
+        'deletedAt',
+        'deletedBy',
+        'activeCoachId',
+        'activeCoachLinkId',
+        'walletBalance',
+        'systemBalance',
+        'subscriptionStatus',
+        'subscriptionPlan',
+        'subscriptionPackageId',
+        'subscriptionStartDate',
+        'subscriptionEndDate',
+        'entitlementSnapshot',
+        'hasUsedTrial',
+        'isTrial',
+        'specialDeductionRate',
+        'specialMinDeductionBronze',
+        'specialMinDeductionSilver',
+        'specialMinDeductionGold',
+        'specialDiscounts',
+        'askedAiQuestionsCount',
+        'subscriptionHistory',
+        'streakInfo',
+        'xp',
+        'freezeCount',
+        'lastStreakCalculatedDate',
+        'activeCoachOrgId',
+        'activeCourseOrgId'
+      ]);
+    }
 
     // =========================================================================
     // 5. BAŞLANGIÇ BAĞLANTI TEST DOKÜMANI
@@ -264,11 +295,36 @@ service cloud.firestore {
           (!('district' in data) || data.district == null || (data.district is string && data.district.size() <= 64)) &&
           (!('locale' in data) || (strRange(data.locale, 2, 10))) &&
           (!('defaultOrgId' in data) || data.defaultOrgId == null || (data.defaultOrgId is string && data.defaultOrgId.size() <= 128)) &&
-          (!('activeRoleContext' in data) || data.activeRoleContext is map) &&
+          (
+            !('activeRoleContext' in data) ||
+            (
+              data.activeRoleContext is map &&
+              (
+                !('roleId' in data.activeRoleContext) ||
+                data.activeRoleContext.roleId in [
+                  'student',
+                  'coach',
+                  'private_tutor',
+                  'parent',
+                  'institution_admin',
+                  'library_admin',
+                  'store_admin',
+                  'publisher',
+                  'turnstile_desk',
+                  'demo_user'
+                ] ||
+                (data.activeRoleContext.roleId == 'hq_admin' && isHqAdmin()) ||
+                (data.activeRoleContext.roleId == 'super_admin' && isSuperAdmin())
+              )
+            )
+          ) &&
           (!('studentProfile' in data) || data.studentProfile == null || data.studentProfile is map) &&
           (!('streakInfo' in data) || data.streakInfo is map) &&
           (!('completedTours' in data) || data.completedTours is map) &&
-          (!('isOnline' in data) || data.isOnline is bool);
+          (!('isOnline' in data) || data.isOnline is bool) &&
+          (!('onboardingCompleted' in data) || data.onboardingCompleted is bool) &&
+          (!('onboardingStep' in data) || data.onboardingStep == null || (data.onboardingStep is int && data.onboardingStep >= 0 && data.onboardingStep <= 100) || (data.onboardingStep is string && data.onboardingStep.size() <= 64)) &&
+          (!('phoneVerificationDeferred' in data) || data.phoneVerificationDeferred is bool);
       }
 
       function hasPendingProviderLink(studentId) {
@@ -416,15 +472,40 @@ service cloud.firestore {
           (
             (
               request.resource.data.status == 'active' &&
-              !(request.resource.data.activeRoleContext.roleId in ['coach', 'private_tutor'])
+              (!('approvalStatus' in request.resource.data) || request.resource.data.approvalStatus == null || request.resource.data.approvalStatus == 'approved') &&
+              !(request.resource.data.activeRoleContext.roleId in [
+                'coach',
+                'private_tutor',
+                'institution_admin',
+                'library_admin',
+                'store_admin',
+                'publisher'
+              ])
             ) || (
               request.resource.data.status == 'pending_approval' &&
-              request.resource.data.activeRoleContext.roleId in ['coach', 'private_tutor'] &&
+              request.resource.data.activeRoleContext.roleId in [
+                'coach',
+                'private_tutor',
+                'institution_admin',
+                'library_admin',
+                'store_admin',
+                'publisher'
+              ] &&
               request.resource.data.approvalStatus == 'pending'
             )
           ) &&
           request.resource.data.activeRoleContext is map &&
-          request.resource.data.activeRoleContext.roleId in ['student', 'coach', 'private_tutor', 'parent', 'demo_user'] &&
+          request.resource.data.activeRoleContext.roleId in [
+            'student',
+            'coach',
+            'private_tutor',
+            'parent',
+            'institution_admin',
+            'library_admin',
+            'store_admin',
+            'publisher',
+            'demo_user'
+          ] &&
           request.resource.data.activeRoleContext.contextType == 'independent' &&
           request.resource.data.activeRoleContext.orgId == null &&
           request.resource.data.defaultOrgId == null &&
@@ -440,34 +521,21 @@ service cloud.firestore {
 
       allow update: if (
         isSuperAdmin() || (
-          !changedKeys().hasAny([
-            'walletBalance',
-            'systemBalance',
-            'subscriptionStatus',
-            'subscriptionPlan',
-            'subscriptionPackageId',
-            'subscriptionStartDate',
-            'subscriptionEndDate',
-            'entitlementSnapshot',
-            'hasUsedTrial',
-            'isTrial',
-            'specialDeductionRate',
-            'specialMinDeductionBronze',
-            'specialMinDeductionSilver',
-            'specialMinDeductionGold',
-            'specialDiscounts',
-            'askedAiQuestionsCount',
-            'subscriptionHistory',
-            'streakInfo',
-            'xp',
-            'freezeCount',
-            'lastStreakCalculatedDate',
-            'activeCoachOrgId',
-            'activeCourseOrgId'
-          ]) &&
+          !hasForbiddenUserSelfFields() &&
           (
             (request.auth != null && request.auth.uid == userId) &&
             isValidUserOwnPatch(request.resource.data) &&
+            (
+              !('activeRoleContext' in changedKeys()) ||
+              request.resource.data.activeRoleContext.get('roleId', '') == resource.data.get('activeRoleContext', {}).get('roleId', '') ||
+              (
+                request.resource.data.activeRoleContext.get('orgId', null) is string &&
+                hasOrgRole(
+                  request.resource.data.activeRoleContext.orgId,
+                  [request.resource.data.activeRoleContext.get('roleId', '')]
+                )
+              )
+            ) &&
             changedKeys().hasOnly([
               'firstName',
               'lastName',
@@ -484,6 +552,9 @@ service cloud.firestore {
               'studentProfile',
               'completedTours',
               'isOnline',
+              'onboardingCompleted',
+              'onboardingStep',
+              'phoneVerificationDeferred',
               'lastSeenAt',
               'updatedAt'
             ])
@@ -1387,24 +1458,18 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // error_logs (Yalnızca SuperAdmin okuyabilir; append-only create, update/delete kapalı)
+    // error_logs (HQ admin okur; append-only create; update yalnızca durum/çözüm alanları; delete kapalı)
     match /error_logs/{errorId} {
-      allow get, list: if isSuperAdmin();
+      allow get, list: if isHqAdmin();
       allow create: if (request.auth != null) &&
         (request.resource.data.userId == request.auth.uid || request.resource.data.userId == null) &&
         strRange(request.resource.data.source, 1, 64) &&
         strRange(request.resource.data.severity, 1, 32) &&
         strRange(request.resource.data.errorMessage, 1, 2048);
-      allow update: if isSuperAdmin() &&
+      allow update: if isHqAdmin() &&
         changedKeys().hasOnly(['status']) &&
-        request.resource.data.status in ['open', 'resolved', 'ignored'];
+        request.resource.data.status in ['open', 'acknowledged', 'investigating', 'in_progress', 'resolved', 'ignored', 'wont_fix', 'reopened'];
       allow delete: if false;
-    }
-
-    match /system_error_logs/{logId} {
-      // Tüm okuma, oluşturma, güncelleme ve arşivleme işlemleri yalnızca
-      // europe-west1 Cloud Functions (Admin SDK) üzerinden yürütülür.
-      allow read, write: if false;
     }
 
     // communication_logs (HQ/SuperAdmin tam okur; ödeme yapan kullanıcı yalnızca kendi payment oturum fişini tekil get ile okuyabilir; istemci yazması kapalı)
@@ -1471,19 +1536,11 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
-    match /curated_resources/{docId} {
-      allow read: if request.auth != null;
-      allow create, update, delete: if false;
-    }
-
     match /guidance_departments/{docId} {
-      allow read: if request.auth != null;
-      allow create, update, delete: if false;
-    }
-
-    match /rag_knowledge_chunks/{docId} {
-      // RAG bilgi parçaları ve vektörleri yalnızca sunucu AI/RAG motoru ve super_admin erişimindedir.
-      allow read: if request.auth != null && isSuperAdmin();
+      allow read: if request.auth != null && (
+        isHqAdmin() ||
+        (resource.data.get('isActive', false) == true && resource.data.get('isDeleted', false) == false)
+      );
       allow create, update, delete: if false;
     }
 
@@ -1537,7 +1594,7 @@ service cloud.firestore {
           (data.publisherOrgId == null || (strRange(data.publisherOrgId, 1, 160))) &&
           (data.isbn == null || (data.isbn is string && data.isbn.size() <= 32)) &&
           strRange(data.title, 1, 240) &&
-          data.resourceType in ['question_bank', 'topic_book', 'mock_exam', 'video_playlist', 'ebook_pdf', 'past_exam'] &&
+          data.resourceType in ['question_bank', 'topic_book', 'mock_exam', 'video_playlist', 'ebook_pdf', 'past_exam', 'youtube_channel', 'youtube_playlist'] &&
           (data.levelId == null || (strRange(data.levelId, 1, 160))) &&
           (data.subjectId == null || (strRange(data.subjectId, 1, 160))) &&
           (data.difficulty == null || data.difficulty in ['easy', 'medium', 'hard', 'mixed']) &&
@@ -4096,6 +4153,67 @@ service cloud.firestore {
           resource.data.orgId == request.auth.token.get('orgId', ''))
       );
       allow create, update, delete: if false;
+    }
+
+    // program_templates (Haftalık program şablonları: sahip / kurum üyesi (isSharedInOrg) / sistem paylaşımlı (orgId == null && isSharedInOrg) okur;
+    // yalnızca sahip oluşturur/günceller; fiziksel delete yasak, silme isDeleted soft-delete ile yapılır)
+    match /program_templates/{templateId} {
+      function isValidProgramTemplate(data) {
+        return data.keys().hasOnly([
+            'id', 'orgId', 'ownerUserId', 'ownerRoleId', 'title', 'description',
+            'levelId', 'trackId', 'dayOffsetBlocks', 'isSharedInOrg',
+            'createdAt', 'updatedAt', 'isDeleted', 'deletedAt', 'deletedBy'
+          ]) &&
+          data.keys().hasAll([
+            'id', 'ownerUserId', 'ownerRoleId', 'title', 'dayOffsetBlocks',
+            'isSharedInOrg', 'createdAt', 'updatedAt', 'isDeleted'
+          ]) &&
+          data.id == templateId &&
+          data.ownerUserId == request.auth.uid &&
+          (!('orgId' in data) || data.orgId == null || strRange(data.orgId, 1, 128)) &&
+          data.ownerRoleId in [
+            'coach', 'private_tutor', 'institution_admin', 'library_admin',
+            'store_admin', 'publisher', 'hq_admin', 'super_admin'
+          ] &&
+          strRange(data.title, 1, 255) &&
+          (!('description' in data) || data.description == null || (data.description is string && data.description.size() <= 4000)) &&
+          (!('levelId' in data) || data.levelId == null || strRange(data.levelId, 1, 128)) &&
+          (!('trackId' in data) || data.trackId == null || strRange(data.trackId, 1, 64)) &&
+          data.dayOffsetBlocks is list && data.dayOffsetBlocks.size() <= 7 &&
+          data.isSharedInOrg is bool &&
+          data.createdAt is timestamp &&
+          data.updatedAt is timestamp &&
+          data.isDeleted is bool &&
+          (
+            data.get('orgId', null) == null
+              ? (data.isSharedInOrg == false || isHqAdmin())
+              : hasOrgRole(data.orgId, ['coach', 'private_tutor', 'institution_admin', 'library_admin'])
+          );
+      }
+
+      allow get, list: if request.auth != null && resource.data.get('isDeleted', false) != true && (
+        resource.data.ownerUserId == request.auth.uid ||
+        isHqAdmin() ||
+        (resource.data.get('isSharedInOrg', false) == true && resource.data.get('orgId', null) == null) ||
+        (
+          resource.data.get('isSharedInOrg', false) == true &&
+          resource.data.get('orgId', null) is string &&
+          hasActiveMembership(resource.data.orgId)
+        )
+      );
+
+      allow create: if request.auth != null &&
+        isValidProgramTemplate(request.resource.data);
+
+      allow update: if request.auth != null &&
+        resource.data.ownerUserId == request.auth.uid &&
+        isValidProgramTemplate(request.resource.data) &&
+        request.resource.data.ownerUserId == resource.data.ownerUserId &&
+        request.resource.data.ownerRoleId == resource.data.ownerRoleId &&
+        request.resource.data.get('orgId', null) == resource.data.get('orgId', null) &&
+        request.resource.data.createdAt == resource.data.createdAt;
+
+      allow delete: if false;
     }
   }
 }

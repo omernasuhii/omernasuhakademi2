@@ -272,6 +272,22 @@ CREATE TABLE daily_programs (
   updatedAt TIMESTAMPTZ NOT NULL
 );
 
+CREATE TABLE program_templates (
+  id VARCHAR(128) PRIMARY KEY,
+  orgId VARCHAR(128),
+  ownerUserId VARCHAR(128) NOT NULL,
+  ownerRoleId VARCHAR(64) NOT NULL,
+  title VARCHAR(255) NOT NULL,
+  description TEXT,
+  levelId VARCHAR(128),
+  trackId VARCHAR(64),
+  dayOffsetBlocks JSONB NOT NULL DEFAULT '[]', -- [{dayOffset: 0..6, tasks: [...]}] (herhangi bir başlangıç gününe uygulanabilir)
+  isSharedInOrg BOOLEAN NOT NULL DEFAULT FALSE,
+  createdAt TIMESTAMPTZ NOT NULL,
+  updatedAt TIMESTAMPTZ NOT NULL,
+  isDeleted BOOLEAN NOT NULL DEFAULT FALSE
+);
+
 CREATE TABLE monthly_goals (
   id VARCHAR(128) PRIMARY KEY,
   orgId VARCHAR(128),
@@ -427,6 +443,32 @@ CREATE TABLE periodic_reports (
   pdfDownloadUrl TEXT,
   sentToParentAt TIMESTAMPTZ,
   createdAt TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE guidance_departments (
+  id VARCHAR(128) PRIMARY KEY,
+  programCode VARCHAR(32),
+  universityName VARCHAR(255) NOT NULL,
+  universityType VARCHAR(32) NOT NULL DEFAULT 'devlet', -- devlet | vakif | kktc | yurtdisi | other
+  city VARCHAR(80) NOT NULL,
+  citySlug VARCHAR(80) NOT NULL,
+  facultyName VARCHAR(255),
+  departmentName VARCHAR(255) NOT NULL,
+  departmentSlug VARCHAR(160) NOT NULL,
+  scoreType VARCHAR(16) NOT NULL, -- SAY | EA | SOZ | DIL | TYT | OTHER
+  scholarshipType VARCHAR(80),
+  educationType VARCHAR(80),
+  durationYears INTEGER,
+  year INTEGER,
+  quota INTEGER,
+  minScore NUMERIC(8,3),
+  minRank INTEGER,
+  searchTokens JSONB NOT NULL DEFAULT '[]',
+  isActive BOOLEAN NOT NULL DEFAULT TRUE,
+  contentHash VARCHAR(64) NOT NULL,
+  createdAt TIMESTAMPTZ,
+  updatedAt TIMESTAMPTZ NOT NULL,
+  isDeleted BOOLEAN NOT NULL DEFAULT FALSE
 );
 
 -- ============================================================================
@@ -1406,6 +1448,8 @@ ALTER TABLE curriculum_topics ADD CONSTRAINT fk_topics_subject FOREIGN KEY (subj
 
 -- Kategori 3
 ALTER TABLE daily_programs ADD CONSTRAINT fk_daily_student FOREIGN KEY (studentId) REFERENCES users(uid);
+ALTER TABLE program_templates ADD CONSTRAINT fk_prog_tpl_org FOREIGN KEY (orgId) REFERENCES organizations(id);
+ALTER TABLE program_templates ADD CONSTRAINT fk_prog_tpl_owner FOREIGN KEY (ownerUserId) REFERENCES users(uid);
 ALTER TABLE monthly_goals ADD CONSTRAINT fk_goals_org FOREIGN KEY (orgId) REFERENCES organizations(id);
 ALTER TABLE monthly_goals ADD CONSTRAINT fk_goals_student FOREIGN KEY (studentId) REFERENCES users(uid);
 ALTER TABLE monthly_goals ADD CONSTRAINT fk_goals_provider FOREIGN KEY (createdByProviderId) REFERENCES users(uid);

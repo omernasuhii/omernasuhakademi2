@@ -185,6 +185,8 @@ export const RESOURCE_TYPES = {
   TOPIC_BOOK: 'topic_book',
   MOCK_EXAM: 'mock_exam',
   VIDEO_PLAYLIST: 'video_playlist',
+  YOUTUBE_CHANNEL: 'youtube_channel',
+  YOUTUBE_PLAYLIST: 'youtube_playlist',
   EBOOK_PDF: 'ebook_pdf',
   PAST_EXAM: 'past_exam',
 } as const;

@@ -9,6 +9,7 @@ import {
 
 export type PanelContextKey =
   | 'admin'
+  | 'hq'
   | 'student'
   | 'parent'
   | 'coach_general'
@@ -17,7 +18,9 @@ export type PanelContextKey =
   | 'institution'
   | 'library'
   | 'store'
-  | 'publisher';
+  | 'publisher'
+  | 'turnstile'
+  | 'demo';
 
 export type PanelNavIconName =
   | 'LayoutDashboard'
@@ -171,6 +174,12 @@ export const PANEL_NAVIGATION_REGISTRY: Record<PanelContextKey, PanelContextMeta
             labelKey: 'panelNav.student.personality',
             iconName: 'Brain',
             moduleFlagKey: 'personality_assessments',
+          },
+          {
+            id: 'student.guidance_hub',
+            path: '/ogrenci/rehberlik',
+            labelKey: 'panelNav.student.guidanceHub',
+            iconName: 'GraduationCap',
           },
           {
             id: 'student.ai_assistant',
@@ -1153,6 +1162,143 @@ export const PANEL_NAVIGATION_REGISTRY: Record<PanelContextKey, PanelContextMeta
       },
     ],
   },
+
+  hq: {
+    contextKey: 'hq',
+    titleKey: 'panelShell.context.hq',
+    homePath: '/genel-merkez/ozet',
+    supportsStudentSelector: false,
+    groups: [
+      {
+        id: 'hq.executive',
+        labelKey: 'panelNav.group.hqExecutive',
+        items: [
+          {
+            id: 'hq.overview',
+            path: '/genel-merkez/ozet',
+            exact: true,
+            labelKey: 'panelNav.hq.overview',
+            iconName: 'LayoutDashboard',
+            showInMobileBottomBar: true,
+          },
+          {
+            id: 'hq.organizations',
+            path: '/genel-merkez/kurumlar',
+            labelKey: 'panelNav.hq.organizations',
+            iconName: 'Building2',
+            showInMobileBottomBar: true,
+          },
+          {
+            id: 'hq.finance',
+            path: '/genel-merkez/finans-merkezi',
+            labelKey: 'panelNav.hq.finance',
+            iconName: 'Wallet',
+            showInMobileBottomBar: true,
+          },
+          {
+            id: 'hq.ai_costs',
+            path: '/genel-merkez/abonelik-ai-maliyet',
+            labelKey: 'panelNav.hq.aiCosts',
+            iconName: 'Sparkles',
+          },
+          {
+            id: 'hq.risk_growth',
+            path: '/genel-merkez/risk-buyume',
+            labelKey: 'panelNav.hq.riskGrowth',
+            iconName: 'BarChart3',
+            showInMobileBottomBar: true,
+          },
+        ],
+      },
+    ],
+  },
+
+  turnstile: {
+    contextKey: 'turnstile',
+    titleKey: 'panelShell.context.turnstile',
+    homePath: '/danisma/canli-gecis',
+    supportsStudentSelector: false,
+    groups: [
+      {
+        id: 'turnstile.ops',
+        labelKey: 'panelNav.group.turnstileOps',
+        items: [
+          {
+            id: 'turnstile.live',
+            path: '/danisma/canli-gecis',
+            exact: true,
+            labelKey: 'panelNav.turnstile.live',
+            iconName: 'QrCode',
+            showInMobileBottomBar: true,
+          },
+          {
+            id: 'turnstile.attendance',
+            path: '/danisma/yoklama-gecikme',
+            labelKey: 'panelNav.turnstile.attendance',
+            iconName: 'ClipboardList',
+            showInMobileBottomBar: true,
+          },
+          {
+            id: 'turnstile.reservations',
+            path: '/danisma/rezervasyon-kontrol',
+            labelKey: 'panelNav.turnstile.reservations',
+            iconName: 'CalendarClock',
+            showInMobileBottomBar: true,
+          },
+          {
+            id: 'turnstile.events',
+            path: '/danisma/etkinlik-bilet',
+            labelKey: 'panelNav.turnstile.events',
+            iconName: 'Ticket',
+            showInMobileBottomBar: true,
+          },
+          {
+            id: 'turnstile.visitors',
+            path: '/danisma/ziyaretci-defteri',
+            labelKey: 'panelNav.turnstile.visitors',
+            iconName: 'Users',
+          },
+        ],
+      },
+    ],
+  },
+
+  demo: {
+    contextKey: 'demo',
+    titleKey: 'panelShell.context.demo',
+    homePath: '/demo/baslat',
+    supportsStudentSelector: false,
+    groups: [
+      {
+        id: 'demo.sandbox',
+        labelKey: 'panelNav.group.demoSandbox',
+        items: [
+          {
+            id: 'demo.start',
+            path: '/demo/baslat',
+            exact: true,
+            labelKey: 'panelNav.demo.start',
+            iconName: 'Sparkles',
+            showInMobileBottomBar: true,
+          },
+          {
+            id: 'demo.upgrade',
+            path: '/demo/paket-gecis',
+            labelKey: 'panelNav.demo.upgrade',
+            iconName: 'Award',
+            showInMobileBottomBar: true,
+          },
+          {
+            id: 'demo.student_preview',
+            path: '/ogrenci/ozet',
+            labelKey: 'panelNav.demo.studentPreview',
+            iconName: 'GraduationCap',
+            showInMobileBottomBar: true,
+          },
+        ],
+      },
+    ],
+  },
 };
 
 const HQ_STAFF_ROLES: ReadonlySet<string> = new Set([
@@ -1187,24 +1333,13 @@ function resolveContextByActivePath(
   }
   if (clean === '/ogretmen' || clean.startsWith('/ogretmen/')) return 'private_tutor';
   if (clean === '/kurum' || clean.startsWith('/kurum/')) return 'institution';
-  if (
-    clean === '/kutuphane' ||
-    clean.startsWith('/kutuphane/') ||
-    clean === '/danisma' ||
-    clean.startsWith('/danisma/')
-  ) {
-    return 'library';
-  }
+  if (clean === '/kutuphane' || clean.startsWith('/kutuphane/')) return 'library';
+  if (clean === '/danisma' || clean.startsWith('/danisma/')) return 'turnstile';
   if (clean === '/magaza' || clean.startsWith('/magaza/')) return 'store';
   if (clean === '/yayinci' || clean.startsWith('/yayinci/')) return 'publisher';
-  if (
-    clean === '/yonetici' ||
-    clean.startsWith('/yonetici/') ||
-    clean === '/genel-merkez' ||
-    clean.startsWith('/genel-merkez/')
-  ) {
-    return 'admin';
-  }
+  if (clean === '/genel-merkez' || clean.startsWith('/genel-merkez/')) return 'hq';
+  if (clean === '/yonetici' || clean.startsWith('/yonetici/')) return 'admin';
+  if (clean === '/demo' || clean.startsWith('/demo/')) return 'demo';
   return null;
 }
 
@@ -1216,13 +1351,17 @@ export function resolvePanelContextKey(params: {
 }): PanelContextKey {
   const cleanRole = typeof params.roleId === 'string' ? params.roleId.trim() : '';
   const hasSelectedStudent = Boolean(params.hasSelectedStudent);
+  const cleanActive = params.activePath ? normalizeCleanPath(params.activePath) : '';
 
   if (params.isSuperAdmin === true || HQ_STAFF_ROLES.has(cleanRole)) {
     const previewContext = resolveContextByActivePath(
       params.activePath,
       hasSelectedStudent
     );
-    return previewContext ?? 'admin';
+    if (previewContext) return previewContext;
+    return cleanRole === STAFF_ROLE_IDS.HQ_ADMIN && params.isSuperAdmin !== true
+      ? 'hq'
+      : 'admin';
   }
 
   if (cleanRole === 'coach') {
@@ -1230,30 +1369,42 @@ export function resolvePanelContextKey(params: {
   }
   if (cleanRole === 'private_tutor') return 'private_tutor';
   if (cleanRole === 'parent') return 'parent';
-  if (cleanRole === 'student' || cleanRole === 'demo_user') return 'student';
+  if (cleanRole === 'demo_user') {
+    if (cleanActive === '/demo' || cleanActive.startsWith('/demo/')) {
+      return 'demo';
+    }
+    return 'student';
+  }
+  if (cleanRole === 'student') return 'student';
 
   if (
     cleanRole === STAFF_ROLE_IDS.INSTITUTION_ADMIN ||
     cleanRole === STAFF_ROLE_IDS.EXAM_COORDINATOR
   ) {
-    return 'institution';
-  }
-  if (cleanRole === STAFF_ROLE_IDS.TURNSTILE_DESK) {
-    const cleanActive = params.activePath
-      ? normalizeCleanPath(params.activePath)
-      : '';
-    if (
-      cleanActive.startsWith('/kutuphane') ||
-      cleanActive.startsWith('/danisma')
-    ) {
-      return 'library';
+    if (cleanActive === '/danisma' || cleanActive.startsWith('/danisma/')) {
+      return 'turnstile';
     }
     return 'institution';
   }
+  if (cleanRole === STAFF_ROLE_IDS.TURNSTILE_DESK || cleanRole === 'turnstile') {
+    return 'turnstile';
+  }
 
-  if (cleanRole === 'library_admin' || cleanRole === 'library') return 'library';
-  if (cleanRole === 'store_admin' || cleanRole === 'store') return 'store';
+  if (cleanRole === 'library_admin' || cleanRole === 'library') {
+    if (cleanActive === '/danisma' || cleanActive.startsWith('/danisma/')) {
+      return 'turnstile';
+    }
+    return 'library';
+  }
+  if (cleanRole === 'store_admin' || cleanRole === 'store') {
+    if (cleanActive === '/danisma' || cleanActive.startsWith('/danisma/')) {
+      return 'turnstile';
+    }
+    return 'store';
+  }
   if (cleanRole === 'publisher') return 'publisher';
+  if (cleanRole === 'hq') return 'hq';
+  if (cleanRole === 'demo') return 'demo';
 
   return 'student';
 }

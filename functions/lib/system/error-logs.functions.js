@@ -11,7 +11,7 @@ const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
 const REGION = 'europe-west1';
-exports.SYSTEM_ERROR_LOGS_COLLECTION = 'system_error_logs';
+exports.SYSTEM_ERROR_LOGS_COLLECTION = 'error_logs';
 exports.AUDIT_LOGS_COLLECTION = 'audit_logs';
 const VALID_SOURCES = new Set([
     'client_boundary',
@@ -465,26 +465,46 @@ function mapDocToDto(docId, data) {
         rawOccurrence >= 1
         ? Math.trunc(rawOccurrence)
         : 1;
+    const resolvedRoute = typeof data['routePath'] === 'string' && data['routePath']
+        ? data['routePath']
+        : typeof data['route'] === 'string'
+            ? data['route']
+            : 'unknown';
+    const resolvedMessage = typeof data['errorMessage'] === 'string' && data['errorMessage']
+        ? data['errorMessage']
+        : typeof data['message'] === 'string'
+            ? data['message']
+            : '';
+    const resolvedStack = typeof data['errorStack'] === 'string'
+        ? data['errorStack']
+        : typeof data['stack'] === 'string'
+            ? data['stack']
+            : null;
+    const resolvedUserUid = typeof data['userId'] === 'string'
+        ? data['userId']
+        : typeof data['userUid'] === 'string'
+            ? data['userUid']
+            : null;
     return {
         id: docId,
         fingerprint: typeof data['fingerprint'] === 'string' ? data['fingerprint'] : '',
         source,
         severity,
         status,
-        route: typeof data['route'] === 'string' ? data['route'] : 'unknown',
-        message: typeof data['message'] === 'string' ? data['message'] : '',
-        stack: typeof data['stack'] === 'string' ? data['stack'] : null,
+        route: resolvedRoute,
+        message: resolvedMessage,
+        stack: resolvedStack,
         componentStack: typeof data['componentStack'] === 'string'
             ? data['componentStack']
             : null,
         metadata: isPlainRecord(data['metadata']) ? data['metadata'] : null,
-        userUid: typeof data['userUid'] === 'string' ? data['userUid'] : null,
+        userUid: resolvedUserUid,
         userRoleId: typeof data['userRoleId'] === 'string' ? data['userRoleId'] : null,
         userAgent: typeof data['userAgent'] === 'string' ? data['userAgent'] : null,
         appVersion: typeof data['appVersion'] === 'string' ? data['appVersion'] : null,
         occurrenceCount,
-        firstOccurredAtIso: timestampToIsoOrNull(data['firstOccurredAt']),
-        lastOccurredAtIso: timestampToIsoOrNull(data['lastOccurredAt']),
+        firstOccurredAtIso: timestampToIsoOrNull(data['firstOccurredAt'] ?? data['createdAt']),
+        lastOccurredAtIso: timestampToIsoOrNull(data['lastOccurredAt'] ?? data['updatedAt'] ?? data['createdAt']),
         resolutionNote: typeof data['resolutionNote'] === 'string'
             ? data['resolutionNote']
             : null,
@@ -492,12 +512,12 @@ function mapDocToDto(docId, data) {
         resolvedAtIso: timestampToIsoOrNull(data['resolvedAt']),
         isDeleted: data['isDeleted'] === true,
         createdAtIso: timestampToIsoOrNull(data['createdAt']),
-        updatedAtIso: timestampToIsoOrNull(data['updatedAt']),
+        updatedAtIso: timestampToIsoOrNull(data['updatedAt'] ?? data['createdAt']),
     };
 }
 /**
  * 1) logSystemError — İstemci/Sunucu hata kayıtlarını PII maskelemesi, hız sınırı
- * ve 10 dakikalık SHA-256 parmak izi tekilleştirmesiyle kaydeder.
+ * ve 10 dakikalık SHA-256 parmak izi tekilleştirmesiyle `error_logs` koleksiyonuna kaydeder.
  */
 exports.logSystemError = (0, https_1.onCall)({ region: REGION, cors: true, maxInstances: 20 }, async (request) => {
     const actorKey = resolveRateLimitActorKey(request);
@@ -527,7 +547,10 @@ exports.logSystemError = (0, https_1.onCall)({ region: REGION, cors: true, maxIn
     const appVersion = typeof data['appVersion'] === 'string' && data['appVersion'].trim()
         ? data['appVersion'].trim().slice(0, 64)
         : null;
-    const metadata = sanitizeMetadata(data['metadata']);
+    const errorCode = typeof data['errorCode'] === 'string' && data['errorCode'].trim()
+        ? data['errorCode'].trim().slice(0, 64)
+        : source.toUpperCase();
+    const metadata = sanitizeMetadata(data['metadata']) ?? {};
     const fingerprint = buildErrorFingerprint(source, route, message);
     const token = (request.auth?.token ?? {});
     const rawRoleId = token['roleId'] ?? token['role'] ?? '';
@@ -567,9 +590,11 @@ exports.logSystemError = (0, https_1.onCall)({ region: REGION, cors: true, maxIn
             lastOccurredAt: firebase_admin_js_1.FieldValue.serverTimestamp(),
             updatedAt: firebase_admin_js_1.FieldValue.serverTimestamp(),
         };
-        const existingStack = typeof existingData['stack'] === 'string' && existingData['stack'].trim();
+        const existingStack = (typeof existingData['errorStack'] === 'string' && existingData['errorStack'].trim()) ||
+            (typeof existingData['stack'] === 'string' && existingData['stack'].trim());
         if (!existingStack && stack) {
             updatePayload['stack'] = stack;
+            updatePayload['errorStack'] = stack;
         }
         const existingComponentStack = typeof existingData['componentStack'] === 'string' &&
             existingData['componentStack'].trim();
@@ -587,16 +612,21 @@ exports.logSystemError = (0, https_1.onCall)({ region: REGION, cors: true, maxIn
     const nowTs = firebase_admin_js_1.FieldValue.serverTimestamp();
     const newDocPayload = {
         id: newRef.id,
+        userId: userUid,
+        userUid,
         fingerprint,
         source,
         severity,
+        errorCode,
+        errorMessage: message,
+        errorStack: stack,
+        routePath: route,
         status: 'open',
         route,
         message,
         stack,
         componentStack,
         metadata,
-        userUid,
         userRoleId,
         userAgent,
         appVersion,
@@ -619,8 +649,8 @@ exports.logSystemError = (0, https_1.onCall)({ region: REGION, cors: true, maxIn
     };
 });
 /**
- * 2) listSystemErrorLogs — Bileşik indeks gerektirmeden tek alanlı orderBy ile
- * son sistem hata günlüklerini özet istatistikler ve filtrelerle listeler.
+ * 2) listSystemErrorLogs — Bileşik indeks gerektirmeden tek alanlı orderBy('createdAt') ile
+ * tüm `error_logs` kayıtlarını özet istatistikler ve filtrelerle listeler.
  */
 exports.listSystemErrorLogs = (0, https_1.onCall)({ region: REGION, cors: true }, async (request) => {
     await assertCanManageSystemErrorLogs(request);
@@ -646,10 +676,16 @@ exports.listSystemErrorLogs = (0, https_1.onCall)({ region: REGION, cors: true }
     const safeLimit = Math.max(1, Math.min(100, Math.trunc(Number.isFinite(rawLimit) ? rawLimit : 40)));
     const snapshot = await firebase_admin_js_1.db
         .collection(exports.SYSTEM_ERROR_LOGS_COLLECTION)
-        .orderBy('lastOccurredAt', 'desc')
+        .orderBy('createdAt', 'desc')
         .limit(200)
         .get();
-    const allDtos = snapshot.docs.map((docSnap) => mapDocToDto(docSnap.id, docSnap.data()));
+    const allDtos = snapshot.docs
+        .map((docSnap) => mapDocToDto(docSnap.id, docSnap.data()))
+        .sort((a, b) => {
+        const aMs = safeTimestampToMs(a.lastOccurredAtIso ?? a.createdAtIso) ?? 0;
+        const bMs = safeTimestampToMs(b.lastOccurredAtIso ?? b.createdAtIso) ?? 0;
+        return bMs - aMs;
+    });
     const counts = {
         open: 0,
         investigating: 0,

@@ -134,6 +134,32 @@ export const ONBOARDING_TOURS_REGISTRY: Record<PanelContextKey, OnboardingTourDe
       step('admin-profile', 'topbar-profile-menu', 'admin.profile', 'bottom'),
     ],
   },
+  hq: {
+    tourKey: 'hq',
+    version: 1,
+    steps: [
+      step('hq-welcome', null, 'hq.welcome', 'center'),
+      step('hq-notifications', 'topbar-notification-bell', 'hq.notifications', 'bottom'),
+      step('hq-profile', 'topbar-profile-menu', 'hq.profile', 'bottom'),
+    ],
+  },
+  turnstile: {
+    tourKey: 'turnstile',
+    version: 1,
+    steps: [
+      step('turnstile-welcome', null, 'turnstile.welcome', 'center'),
+      step('turnstile-notifications', 'topbar-notification-bell', 'turnstile.notifications', 'bottom'),
+      step('turnstile-profile', 'topbar-profile-menu', 'turnstile.profile', 'bottom'),
+    ],
+  },
+  demo: {
+    tourKey: 'demo',
+    version: 1,
+    steps: [
+      step('demo-welcome', null, 'demo.welcome', 'center'),
+      step('demo-profile', 'topbar-profile-menu', 'demo.profile', 'bottom'),
+    ],
+  },
 };
 
 export const ONBOARDING_TOUR_STORAGE_PREFIX = 'focuson_tour_v_' as const;

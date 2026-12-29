@@ -20,10 +20,13 @@ const ERROR_REASON_LABELS = {
 };
 const PDR_CLINICAL_BOUNDARY_RULE = 'KESİN PEDAGOJİK VE PDR GÜVENLİK SINIRI: Tıbbi, psikiyatrik veya klinik teşhis koyma; ilaç, tedavi veya psikopatolojik etiketleme önerme. Yalnızca eğitsel rehberlik, öğrenme stratejisi, motivasyon ve çalışma alışkanlığı önerileri sun. Yanıtı Türkçe, destekleyici, net başlıklarla ve 250-450 kelime aralığında yapılandır.';
 function hasSuperAdminClaim(claims) {
+    const bootstrapEmail = process.env.BOOTSTRAP_SUPER_ADMIN_EMAIL?.trim().toLowerCase() ?? '';
+    const email = typeof claims.email === 'string' ? claims.email.trim().toLowerCase() : '';
     return (claims.isSuperAdmin === true ||
         claims.role === 'super_admin' ||
         claims.super_admin === true ||
-        (claims.email === 'omernasuhagir2@gmail.com' &&
+        (bootstrapEmail.length > 0 &&
+            email === bootstrapEmail &&
             claims.email_verified === true));
 }
 function neutralizeUntrustedText(rawText, maxLen = 320) {

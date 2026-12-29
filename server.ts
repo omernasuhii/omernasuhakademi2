@@ -48,7 +48,8 @@ function loadFirebaseProjectId(): string | null {
 }
 
 const FIREBASE_PROJECT_ID = loadFirebaseProjectId();
-const SUPER_ADMIN_EMAIL = 'omernasuhagir2@gmail.com';
+const BOOTSTRAP_SUPER_ADMIN_EMAIL =
+  process.env.BOOTSTRAP_SUPER_ADMIN_EMAIL?.trim().toLowerCase() ?? '';
 
 function getFirebaseAdminAuth() {
   if (!FIREBASE_PROJECT_ID) {
@@ -100,7 +101,9 @@ function isDecodedTokenHqAdmin(decoded: DecodedIdToken): boolean {
     rec.isHqAdmin === true ||
     role === 'super_admin' ||
     role === 'hq_admin' ||
-    (email === SUPER_ADMIN_EMAIL && decoded.email_verified === true)
+    (BOOTSTRAP_SUPER_ADMIN_EMAIL.length > 0 &&
+      email === BOOTSTRAP_SUPER_ADMIN_EMAIL &&
+      decoded.email_verified === true)
   );
 }
 

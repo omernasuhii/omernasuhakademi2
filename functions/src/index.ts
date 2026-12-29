@@ -12,7 +12,10 @@ export { topUpWalletSandbox } from './coaching/wallet-sandbox.function.js';
 
 export { processExpiredCoachingCycles } from './coaching/cycle-scheduler.function.js';
 
-export { generatePeriodicReportPdf } from './reports/periodic-report.functions.js';
+export {
+  generatePeriodicReportPdf,
+  getSharedPeriodicReport,
+} from './reports/periodic-report.functions.js';
 
 export { completeUserOnboarding } from './auth/onboarding.functions.js';
 export { syncStorageAuthClaims } from './auth/storage-claims.functions.js';

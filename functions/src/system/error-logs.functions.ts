@@ -15,7 +15,7 @@ import { buildTtlTimestamp } from '../utils/link-guards.js';
 
 const REGION = 'europe-west1' as const;
 
-export const SYSTEM_ERROR_LOGS_COLLECTION = 'system_error_logs' as const;
+export const SYSTEM_ERROR_LOGS_COLLECTION = 'error_logs' as const;
 export const AUDIT_LOGS_COLLECTION = 'audit_logs' as const;
 
 export type SystemErrorSource =
@@ -626,6 +626,31 @@ function mapDocToDto(
       ? Math.trunc(rawOccurrence)
       : 1;
 
+  const resolvedRoute =
+    typeof data['routePath'] === 'string' && data['routePath']
+      ? data['routePath']
+      : typeof data['route'] === 'string'
+        ? data['route']
+        : 'unknown';
+  const resolvedMessage =
+    typeof data['errorMessage'] === 'string' && data['errorMessage']
+      ? data['errorMessage']
+      : typeof data['message'] === 'string'
+        ? data['message']
+        : '';
+  const resolvedStack =
+    typeof data['errorStack'] === 'string'
+      ? data['errorStack']
+      : typeof data['stack'] === 'string'
+        ? data['stack']
+        : null;
+  const resolvedUserUid =
+    typeof data['userId'] === 'string'
+      ? data['userId']
+      : typeof data['userUid'] === 'string'
+        ? data['userUid']
+        : null;
+
   return {
     id: docId,
     fingerprint:
@@ -633,23 +658,27 @@ function mapDocToDto(
     source,
     severity,
     status,
-    route: typeof data['route'] === 'string' ? data['route'] : 'unknown',
-    message: typeof data['message'] === 'string' ? data['message'] : '',
-    stack: typeof data['stack'] === 'string' ? data['stack'] : null,
+    route: resolvedRoute,
+    message: resolvedMessage,
+    stack: resolvedStack,
     componentStack:
       typeof data['componentStack'] === 'string'
         ? data['componentStack']
         : null,
     metadata: isPlainRecord(data['metadata']) ? data['metadata'] : null,
-    userUid: typeof data['userUid'] === 'string' ? data['userUid'] : null,
+    userUid: resolvedUserUid,
     userRoleId:
       typeof data['userRoleId'] === 'string' ? data['userRoleId'] : null,
     userAgent: typeof data['userAgent'] === 'string' ? data['userAgent'] : null,
     appVersion:
       typeof data['appVersion'] === 'string' ? data['appVersion'] : null,
     occurrenceCount,
-    firstOccurredAtIso: timestampToIsoOrNull(data['firstOccurredAt']),
-    lastOccurredAtIso: timestampToIsoOrNull(data['lastOccurredAt']),
+    firstOccurredAtIso: timestampToIsoOrNull(
+      data['firstOccurredAt'] ?? data['createdAt']
+    ),
+    lastOccurredAtIso: timestampToIsoOrNull(
+      data['lastOccurredAt'] ?? data['updatedAt'] ?? data['createdAt']
+    ),
     resolutionNote:
       typeof data['resolutionNote'] === 'string'
         ? data['resolutionNote']
@@ -659,13 +688,13 @@ function mapDocToDto(
     resolvedAtIso: timestampToIsoOrNull(data['resolvedAt']),
     isDeleted: data['isDeleted'] === true,
     createdAtIso: timestampToIsoOrNull(data['createdAt']),
-    updatedAtIso: timestampToIsoOrNull(data['updatedAt']),
+    updatedAtIso: timestampToIsoOrNull(data['updatedAt'] ?? data['createdAt']),
   };
 }
 
 /**
  * 1) logSystemError — İstemci/Sunucu hata kayıtlarını PII maskelemesi, hız sınırı
- * ve 10 dakikalık SHA-256 parmak izi tekilleştirmesiyle kaydeder.
+ * ve 10 dakikalık SHA-256 parmak izi tekilleştirmesiyle `error_logs` koleksiyonuna kaydeder.
  */
 export const logSystemError = onCall(
   { region: REGION, cors: true, maxInstances: 20 },
@@ -716,7 +745,12 @@ export const logSystemError = onCall(
         ? data['appVersion'].trim().slice(0, 64)
         : null;
 
-    const metadata = sanitizeMetadata(data['metadata']);
+    const errorCode =
+      typeof data['errorCode'] === 'string' && data['errorCode'].trim()
+        ? data['errorCode'].trim().slice(0, 64)
+        : source.toUpperCase();
+
+    const metadata = sanitizeMetadata(data['metadata']) ?? {};
     const fingerprint = buildErrorFingerprint(source, route, message);
 
     const token = (request.auth?.token ?? {}) as Record<string, unknown>;
@@ -766,9 +800,11 @@ export const logSystemError = onCall(
       };
 
       const existingStack =
-        typeof existingData['stack'] === 'string' && existingData['stack'].trim();
+        (typeof existingData['errorStack'] === 'string' && existingData['errorStack'].trim()) ||
+        (typeof existingData['stack'] === 'string' && existingData['stack'].trim());
       if (!existingStack && stack) {
         updatePayload['stack'] = stack;
+        updatePayload['errorStack'] = stack;
       }
 
       const existingComponentStack =
@@ -792,16 +828,21 @@ export const logSystemError = onCall(
 
     const newDocPayload: Record<string, unknown> = {
       id: newRef.id,
+      userId: userUid,
+      userUid,
       fingerprint,
       source,
       severity,
+      errorCode,
+      errorMessage: message,
+      errorStack: stack,
+      routePath: route,
       status: 'open',
       route,
       message,
       stack,
       componentStack,
       metadata,
-      userUid,
       userRoleId,
       userAgent,
       appVersion,
@@ -828,8 +869,8 @@ export const logSystemError = onCall(
 );
 
 /**
- * 2) listSystemErrorLogs — Bileşik indeks gerektirmeden tek alanlı orderBy ile
- * son sistem hata günlüklerini özet istatistikler ve filtrelerle listeler.
+ * 2) listSystemErrorLogs — Bileşik indeks gerektirmeden tek alanlı orderBy('createdAt') ile
+ * tüm `error_logs` kayıtlarını özet istatistikler ve filtrelerle listeler.
  */
 export const listSystemErrorLogs = onCall(
   { region: REGION, cors: true },
@@ -872,13 +913,19 @@ export const listSystemErrorLogs = onCall(
 
     const snapshot = await db
       .collection(SYSTEM_ERROR_LOGS_COLLECTION)
-      .orderBy('lastOccurredAt', 'desc')
+      .orderBy('createdAt', 'desc')
       .limit(200)
       .get();
 
-    const allDtos: SystemErrorLogDto[] = snapshot.docs.map((docSnap) =>
-      mapDocToDto(docSnap.id, docSnap.data() as Record<string, unknown>)
-    );
+    const allDtos: SystemErrorLogDto[] = snapshot.docs
+      .map((docSnap) =>
+        mapDocToDto(docSnap.id, docSnap.data() as Record<string, unknown>)
+      )
+      .sort((a, b) => {
+        const aMs = safeTimestampToMs(a.lastOccurredAtIso ?? a.createdAtIso) ?? 0;
+        const bMs = safeTimestampToMs(b.lastOccurredAtIso ?? b.createdAtIso) ?? 0;
+        return bMs - aMs;
+      });
 
     const counts: ListSystemErrorLogsCounts = {
       open: 0,

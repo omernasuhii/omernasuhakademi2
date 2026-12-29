@@ -187,10 +187,23 @@ export const sendWhatsAppOtp = onCall(
     const expiresAtMs = nowMs + OTP_TTL_MS;
     const expiresTs = Timestamp.fromMillis(expiresAtMs);
 
+    const rawOrigin =
+      typeof data.origin === 'string' ? data.origin.trim() : '';
+    const appOrigin =
+      /^https?:\/\/[a-zA-Z0-9.-]+(?::\d+)?$/.test(rawOrigin)
+        ? rawOrigin
+        : process.env.PUBLIC_APP_ORIGIN?.trim() || '';
+    const oneClickLink = appOrigin
+      ? `${appOrigin.replace(/\/+$/, '')}/v?ch=${encodeURIComponent(challengeId)}&c=${encodeURIComponent(otpCode)}`
+      : '';
+    const bodyText = oneClickLink
+      ? `FocusON Akademi doğrulama kodunuz: ${otpCode}. Bu kod 5 dakika geçerlidir.\nTek tıkla doğrulamak için: ${oneClickLink}`
+      : `FocusON Akademi doğrulama kodunuz: ${otpCode}. Bu kod 5 dakika geçerlidir.`;
+
     const delivery = await sendWhatsAppMessage({
       provider: 'twilio',
       toPhoneRaw: norm.e164,
-      bodyText: `FocusON Akademi doğrulama kodunuz: ${otpCode}. Bu kod 5 dakika geçerlidir.`,
+      bodyText,
       templateName: 'otp_verification_6digit',
     });
 
@@ -237,9 +250,29 @@ export const verifyWhatsAppOtp = onCall(
   },
   async (request) => {
     const data = (request.data ?? {}) as Record<string, unknown>;
-    const challengeId =
+    let challengeId =
       typeof data.challengeId === 'string' ? data.challengeId.trim() : '';
+    const lookupUid =
+      typeof data.uid === 'string' ? data.uid.trim() : '';
     const code = typeof data.code === 'string' ? data.code.trim() : '';
+
+    if (!challengeId && lookupUid && /^[0-9]{6}$/.test(code)) {
+      const byUidSnap = await db
+        .collection('otp_challenges')
+        .where('uid', '==', lookupUid)
+        .limit(10)
+        .get();
+      const latestDoc = byUidSnap.docs
+        .slice()
+        .sort(
+          (a, b) =>
+            (b.data().createdAt?.toMillis?.() ?? 0) -
+            (a.data().createdAt?.toMillis?.() ?? 0)
+        )[0];
+      if (latestDoc) {
+        challengeId = latestDoc.id;
+      }
+    }
 
     if (!challengeId || !/^[0-9]{6}$/.test(code)) {
       throw new HttpsError(
@@ -306,8 +339,14 @@ export const verifyWhatsAppOtp = onCall(
       verifiedAt: Timestamp.now(),
     });
 
-    if (request.auth?.uid) {
-      const userRef = db.collection('users').doc(request.auth.uid);
+    const targetUid =
+      request.auth?.uid ||
+      (typeof record.uid === 'string' && record.uid.trim()
+        ? record.uid.trim()
+        : '');
+
+    if (targetUid) {
+      const userRef = db.collection('users').doc(targetUid);
       const userSnap = await userRef.get();
       if (userSnap.exists) {
         batch.update(userRef, {

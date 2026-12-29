@@ -134,18 +134,11 @@ export function computeDemoSandboxState(
   };
 }
 
-const BOOTSTRAP_SUPER_ADMIN_EMAIL = 'omernasuhagir2@gmail.com';
-
 async function extractCustomClaims(user: User): Promise<CustomClaimsState> {
-  const isBootstrapSuperAdmin =
-    user.email?.toLowerCase() === BOOTSTRAP_SUPER_ADMIN_EMAIL &&
-    user.emailVerified === true;
-
   try {
     const tokenResult = await user.getIdTokenResult();
     const rawClaims = tokenResult.claims as Record<string, unknown>;
     const isSuperAdmin =
-      isBootstrapSuperAdmin ||
       rawClaims.isSuperAdmin === true ||
       rawClaims.role === 'super_admin' ||
       rawClaims.super_admin === true;
@@ -159,8 +152,8 @@ async function extractCustomClaims(user: User): Promise<CustomClaimsState> {
     };
   } catch {
     return {
-      isSuperAdmin: isBootstrapSuperAdmin,
-      isHqAdmin: isBootstrapSuperAdmin,
+      isSuperAdmin: false,
+      isHqAdmin: false,
     };
   }
 }

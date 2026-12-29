@@ -31,10 +31,14 @@ function requireAuthUid(auth) {
 function isSuperAdminToken(token) {
     if (!token)
         return false;
+    const bootstrapEmail = process.env.BOOTSTRAP_SUPER_ADMIN_EMAIL?.trim().toLowerCase() ?? '';
+    const email = typeof token.email === 'string' ? token.email.trim().toLowerCase() : '';
     return (token.isSuperAdmin === true ||
         token.role === 'super_admin' ||
         token.super_admin === true ||
-        (token.email === 'omernasuhagir2@gmail.com' && token.email_verified === true));
+        (bootstrapEmail.length > 0 &&
+            email === bootstrapEmail &&
+            token.email_verified === true));
 }
 function resolveFullName(userData, fallback) {
     const first = typeof userData.firstName === 'string' ? userData.firstName.trim() : '';

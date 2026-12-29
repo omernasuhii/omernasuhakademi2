@@ -134,24 +134,16 @@ export function PublicB2bApplicationPage({
             type="button"
             variant="ghost"
             size="sm"
-            onClick={() => onNavigate('/')}
+            onClick={() => onNavigate('/kayit')}
           >
-            {t('publicLegal.backToHome')}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => onNavigate('/kariyer')}
-          >
-            {t('publicIntake.navCareerLink')}
+            {t('auth.registerLinkCta')}
           </Button>
           <Button
             type="button"
             variant="secondary"
             size="sm"
             leftIcon={<ArrowLeft className="h-4 w-4" />}
-            onClick={() => onNavigate('/giris')}
+            onClick={() => onNavigate('/')}
           >
             {t('publicIntake.backToLogin')}
           </Button>
@@ -205,7 +197,7 @@ export function PublicB2bApplicationPage({
               <Button
                 type="button"
                 variant="primary"
-                onClick={() => onNavigate('/giris')}
+                onClick={() => onNavigate('/')}
               >
                 {t('publicIntake.backToLogin')}
               </Button>

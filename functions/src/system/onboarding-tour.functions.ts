@@ -16,6 +16,7 @@ export interface MarkOnboardingTourCompletedResult {
 
 export const ALLOWED_ONBOARDING_TOUR_KEYS = new Set<string>([
   'admin',
+  'hq',
   'student',
   'parent',
   'coach_general',
@@ -25,6 +26,8 @@ export const ALLOWED_ONBOARDING_TOUR_KEYS = new Set<string>([
   'library',
   'store',
   'publisher',
+  'turnstile',
+  'demo',
 ]);
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {

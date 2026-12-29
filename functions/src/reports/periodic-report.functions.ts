@@ -1,7 +1,8 @@
 // FILE: functions/src/reports/periodic-report.functions.ts
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { getStorage } from 'firebase-admin/storage';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { getServerSecret } from '../config/server-secrets.js';
 import { adminApp, db, Timestamp } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
 import {
@@ -13,6 +14,70 @@ const FUNCTION_OPTIONS = {
   region: 'europe-west1' as const,
   cors: true,
 };
+
+const REPORT_SHARE_TTL_MS = 30 * 86_400_000;
+
+function readReportShareHmacKey(): string {
+  const custom = process.env.REPORT_SHARE_HMAC_SECRET?.trim();
+  if (custom && custom.length >= 16) {
+    return custom;
+  }
+  return (
+    getServerSecret('TWILIO_AUTH_TOKEN') ??
+    'focuson-periodic-report-share-hmac-2026'
+  );
+}
+
+export function createPeriodicReportShareToken(
+  reportId: string,
+  expiresAtMs = Date.now() + REPORT_SHARE_TTL_MS
+): string {
+  const payload = Buffer.from(
+    JSON.stringify({ r: reportId, exp: expiresAtMs }),
+    'utf8'
+  ).toString('base64url');
+  const sig = createHmac('sha256', readReportShareHmacKey())
+    .update(payload)
+    .digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+export function verifyPeriodicReportShareToken(
+  token: string | null | undefined,
+  expectedReportId?: string | null
+): { valid: boolean; reportId: string | null } {
+  if (!token || typeof token !== 'string') {
+    return { valid: false, reportId: null };
+  }
+  const parts = token.split('.');
+  if (parts.length !== 2 || !parts[0] || !parts[1]) {
+    return { valid: false, reportId: null };
+  }
+  const expectedSig = createHmac('sha256', readReportShareHmacKey())
+    .update(parts[0])
+    .digest('base64url');
+  const sigBuf = Buffer.from(parts[1], 'utf8');
+  const expBuf = Buffer.from(expectedSig, 'utf8');
+  if (sigBuf.length !== expBuf.length || !timingSafeEqual(sigBuf, expBuf)) {
+    return { valid: false, reportId: null };
+  }
+  try {
+    const decoded = JSON.parse(
+      Buffer.from(parts[0], 'base64url').toString('utf8')
+    ) as { r?: unknown; exp?: unknown };
+    const reportId = typeof decoded.r === 'string' ? decoded.r.trim() : '';
+    const exp = typeof decoded.exp === 'number' ? decoded.exp : 0;
+    if (!reportId || exp <= Date.now()) {
+      return { valid: false, reportId: null };
+    }
+    if (expectedReportId && expectedReportId !== reportId) {
+      return { valid: false, reportId: null };
+    }
+    return { valid: true, reportId };
+  } catch {
+    return { valid: false, reportId: null };
+  }
+}
 
 const TARGETS_MARKER = '[Gelecek Dönem Hedefleri]';
 
@@ -251,6 +316,148 @@ export const generatePeriodicReportPdf = onCall(
     return {
       pdfStoragePath,
       pdfDownloadUrl,
+      shareToken: createPeriodicReportShareToken(reportId),
+    };
+  }
+);
+
+export const getSharedPeriodicReport = onCall(
+  FUNCTION_OPTIONS,
+  async (request) => {
+    const raw = (request.data ?? {}) as {
+      reportId?: unknown;
+      shareToken?: unknown;
+    };
+    const rawReportId =
+      typeof raw.reportId === 'string' ? raw.reportId.trim() : '';
+    const rawToken =
+      typeof raw.shareToken === 'string' ? raw.shareToken.trim() : '';
+
+    // Eğer URL /rapor/:token şeklinde tek parametrede imzalı token taşıyorsa doğrudan çöz
+    const inlineTokenCheck =
+      rawReportId.includes('.') && !rawToken
+        ? verifyPeriodicReportShareToken(rawReportId, null)
+        : null;
+    const resolvedReportId = inlineTokenCheck?.valid
+      ? inlineTokenCheck.reportId ?? ''
+      : rawReportId;
+    const effectiveToken = inlineTokenCheck?.valid ? rawReportId : rawToken;
+
+    if (!resolvedReportId || resolvedReportId.includes('/')) {
+      throw new HttpsError(
+        'invalid-argument',
+        'Geçerli bir rapor kimliği veya paylaşım bağlantısı gereklidir.'
+      );
+    }
+
+    const reportSnap = await db
+      .collection('periodic_reports')
+      .doc(resolvedReportId)
+      .get();
+    if (!reportSnap.exists) {
+      throw new HttpsError('not-found', 'Paylaşılan rapor kaydı bulunamadı.');
+    }
+
+    const reportData = (reportSnap.data() ?? {}) as Record<string, unknown>;
+    const tokenVerification = effectiveToken
+      ? verifyPeriodicReportShareToken(effectiveToken, resolvedReportId)
+      : { valid: false, reportId: null };
+
+    if (!tokenVerification.valid) {
+      // İmzalı paylaşım token'ı yoksa yalnızca yetkili oturum sahibi (öğrenci, koç, onaylı veli veya HQ admin) okuyabilir
+      const callerUid = request.auth?.uid?.trim();
+      if (!callerUid) {
+        throw new HttpsError(
+          'permission-denied',
+          'Bu raporu görüntülemek için geçerli bir paylaşım bağlantısı veya yetkili oturum gereklidir.'
+        );
+      }
+
+      const claims = (request.auth?.token ?? {}) as Record<string, unknown>;
+      const isPrivileged =
+        claims.isSuperAdmin === true ||
+        claims.isHqAdmin === true ||
+        claims.role === 'super_admin' ||
+        claims.role === 'hq_admin';
+      const studentId =
+        typeof reportData.studentId === 'string' ? reportData.studentId : '';
+      const coachId =
+        typeof reportData.coachId === 'string' ? reportData.coachId : '';
+
+      let isApprovedParent = false;
+      if (!isPrivileged && callerUid !== studentId && callerUid !== coachId && studentId) {
+        const famSnap = await db
+          .collection('family_links')
+          .doc(`${callerUid}_${studentId}`)
+          .get();
+        const famData = famSnap.data() ?? {};
+        isApprovedParent =
+          famSnap.exists &&
+          famData.status === 'active' &&
+          famData.kvkkConsentGiven === true &&
+          famData.isDeleted !== true;
+      }
+
+      if (
+        !isPrivileged &&
+        callerUid !== studentId &&
+        callerUid !== coachId &&
+        !isApprovedParent
+      ) {
+        throw new HttpsError(
+          'permission-denied',
+          'Bu raporu görüntüleme yetkiniz bulunmuyor.'
+        );
+      }
+    }
+
+    const studentId =
+      typeof reportData.studentId === 'string' ? reportData.studentId : '';
+    const coachId =
+      typeof reportData.coachId === 'string' ? reportData.coachId : '';
+
+    const [studentSnap, coachSnap] = await Promise.all([
+      studentId ? db.collection('users').doc(studentId).get() : Promise.resolve(null),
+      coachId ? db.collection('users').doc(coachId).get() : Promise.resolve(null),
+    ]);
+
+    const parsedEval = parseEvaluationAndTargets(reportData.coachEvaluation);
+    const metricsSnapshot =
+      reportData.metricsSnapshot && typeof reportData.metricsSnapshot === 'object'
+        ? (reportData.metricsSnapshot as Record<string, unknown>)
+        : {};
+
+    return {
+      id: resolvedReportId,
+      periodType:
+        typeof reportData.periodType === 'string'
+          ? reportData.periodType
+          : 'weekly',
+      periodStart:
+        typeof reportData.periodStart === 'string' ? reportData.periodStart : '',
+      periodEnd:
+        typeof reportData.periodEnd === 'string' ? reportData.periodEnd : '',
+      studentDisplayName: buildUserDisplayName(
+        studentSnap?.data() as Record<string, unknown> | undefined,
+        'Öğrenci'
+      ),
+      coachDisplayName: coachId
+        ? buildUserDisplayName(
+            coachSnap?.data() as Record<string, unknown> | undefined,
+            'Eğitim Koçu'
+          )
+        : null,
+      metricsRows: buildMetricsList(metricsSnapshot),
+      coachComment: parsedEval.comment,
+      nextTargets: parsedEval.targets,
+      aiAnalysisText:
+        typeof reportData.aiAnalysisText === 'string'
+          ? reportData.aiAnalysisText
+          : null,
+      pdfDownloadUrl:
+        typeof reportData.pdfDownloadUrl === 'string'
+          ? reportData.pdfDownloadUrl
+          : null,
     };
   }
 );

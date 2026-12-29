@@ -215,15 +215,23 @@ export const I18N_FALLBACK_DICTIONARY: Record<
       sessionChecking: 'Oturum doğrulanıyor...',
       unauthenticatedWarning: 'Devam etmek için lütfen giriş yapın.',
       noAccountPrompt: 'Henüz hesabın yok mu?',
-      registerLinkCta: 'Öğrenci Kaydı Ol',
-      educatorRegisterLinkCta: 'Koç / Özel Ders Başvurusu',
+      registerLinkCta: 'Hesap Oluştur',
+      b2bLeadLinkCta: 'Kurumsal İş Birliği Başvurusu',
       parentLoginHint:
-        'Veliler, öğrenci kaydı sırasında tanımlanan e-posta ve şifreyle doğrudan giriş yapabilir.',
+        'Veliler, kendi hesaplarıyla veya öğrenci kaydı sırasında tanımlanan e-posta ve şifreyle giriş yapabilir.',
       hasAccountPrompt: 'Zaten hesabın var mı?',
       loginLinkCta: 'Giriş Yap',
-      registerTitle: 'Öğrenci Hesabı Oluştur',
+      registerTitle: 'Hesap Oluştur',
       registerSubtitle:
-        'Yalnızca öğrenciler içindir. Kaydolduktan sonra 3 adımlı kurulumla velini ve koçunu/kurumunu bağla.',
+        'Rolünü seçerek kaydol. Eğitmen ve kurumsal hesaplar yönetici onayının ardından otomatik açılır.',
+      registerRoleLabel: 'Hesap Rolü',
+      registerApprovalBadge: 'Yönetici Onaylı',
+      registerApprovalHint:
+        'Seçtiğiniz rol yönetici onayı gerektirir. Kayıt sonrası hesabınız oluşturulur ve onay tamamlandığında paneliniz açılır.',
+      registerCoachGiftHint:
+        'Koç ve Özel Ders Öğretmeni hesaplarına kayıt sonrası +1.500 TL Hoş Geldin Sistem Bakiyesi tanımlanır.',
+      registerHeadlineLabel: 'Uzmanlık / Kurum Başlığı (Opsiyonel)',
+      registerHeadlinePlaceholder: 'Örn: YKS Sayısal Koçu veya Kurum Adı',
       registerCta: 'Kayıt Ol ve Doğrula',
       firstNameLabel: 'Ad',
       lastNameLabel: 'Soyad',
@@ -255,7 +263,7 @@ export const I18N_FALLBACK_DICTIONARY: Record<
         'Şifreniz en az 6 karakter uzunluğunda olmalıdır.',
       passwords_mismatch: 'Girdiğiniz şifreler birbiriyle eşleşmiyor.',
       google_account_not_registered:
-        'Bu Google hesabına ait kayıt bulunamadı; önce rolünüze uygun kayıt sayfasından hesap oluşturun.',
+        'Bu Google hesabına ait kayıt bulunamadı; önce kayıt ekranından rolünüzü seçerek hesap oluşturun.',
       too_many_requests:
         'Çok fazla deneme yapıldı. Lütfen birkaç dakika bekleyip tekrar deneyin.',
       user_disabled:
@@ -268,7 +276,7 @@ export const I18N_FALLBACK_DICTIONARY: Record<
       operation_not_allowed:
         'Bu giriş yöntemi şu anda aktif değil. Lütfen yönetici ile iletişime geçin.',
       role_not_allowed:
-        'Seçilen rol bireysel kurulum ile atanamaz. Kurumsal roller yetkili davetle tanımlanır.',
+        'Seçilen rol bu kurulum adımıyla atanamaz.',
       functions_unavailable:
         'Kurulum sunucusuna şu anda ulaşılamıyor. Lütfen kısa süre sonra tekrar deneyin.',
       unknown:
@@ -282,7 +290,7 @@ export const I18N_FALLBACK_DICTIONARY: Record<
         'Sana en uygun çalışma alanını hazırlayabilmemiz için platformu hangi rolle kullanacağını seç.',
       roleStudentTitle: 'Öğrenci',
       roleStudentDesc:
-        'Haftalık program, kitap takibi, deneme & hata analizi ve yerel koç keşfi.',
+        'Günlük/haftalık program, kitap takibi, deneme & hata analizi, rehberlik ve yerel koç keşfi.',
       roleStudentFreeNote: 'Temel Araçlar %100 Ücretsiz',
       roleCoachTitle: 'Öğrenci Koçu',
       roleCoachDesc:
@@ -293,6 +301,19 @@ export const I18N_FALLBACK_DICTIONARY: Record<
       roleParentTitle: 'Veli',
       roleParentDesc:
         'KVKK onaylı şeffaf öğrenci gelişim takibi, deneme grafikleri ve koç raporları.',
+      roleInstitutionTitle: 'Kurum Yöneticisi',
+      roleInstitutionDesc:
+        'Dershane, kurs merkezi veya okul öğrenci/koç/sınıf operasyonu (Yönetici onayıyla açılır).',
+      roleLibraryTitle: 'Çalışma Salonu / Kütüphane',
+      roleLibraryDesc:
+        'Masa-koltuk rezervasyonu, sessiz salon üyeliği ve turnike yönetimi (Yönetici onayıyla açılır).',
+      roleStoreTitle: 'Mağaza / Kırtasiye',
+      roleStoreDesc:
+        'Kitap, deneme ve kırtasiye ürün vitrini ile sipariş yönetimi (Yönetici onayıyla açılır).',
+      rolePublisherTitle: 'Yayıncı & Yazar',
+      rolePublisherDesc:
+        'Soru bankası üretimi, dizgi/taslak stüdyosu ve telif takibi (Yönetici onayıyla açılır).',
+      roleApprovalRequiredNote: 'Yönetici Onayı Gerektirir',
       roleDemoTitle: 'Demo Keşfi (48 Saat)',
       roleDemoDesc:
         'Sistemi örnek verilerle öğrenci, koç ve kurum perspektifinden risksiz incele.',
@@ -300,7 +321,7 @@ export const I18N_FALLBACK_DICTIONARY: Record<
       roleSuperAdminDesc:
         'Yetkili yönetici hesabı olarak sistem kurulumunu ve 12 panel yönetimini başlat.',
       institutionalRoleNote:
-        'Kurum Yöneticisi, Kütüphane, Mağaza, Yayıncı ve Turnike hesapları yalnızca kurum daveti veya Süper Admin onayı ile tanımlanır.',
+        'Eğitmen ve kurumsal roller kayıt sonrasında onay kuyruğuna alınır; yönetici onayladığında ilgili panel otomatik açılır.',
       continueToStep2: 'Devam Et',
       step2Title: 'Profil ve Başlangıç Bilgilerin',
       step2Subtitle:
@@ -6889,6 +6910,7 @@ export const I18N_FALLBACK_DICTIONARY: Record<
       'pages.student_etkinlikler': 'Etkinlikler',
       'pages.student_masa_rezervasyonu': 'Masa Rezervasyonu',
       'pages.student_denemeler': 'Denemeler',
+      'pages.student_rehberlik': 'Rehberlik & Tercih Robotu',
       'pages.student_zaman_yonetimi': 'Zaman Yönetimi',
       'pages.student_yapay_zeka_asistan': 'Yapay Zeka Asistan & Soru Çözümcü',
       'pages.student_kisilik_analizleri': 'Kişilik Analizleri',
@@ -7566,16 +7588,19 @@ export const I18N_FALLBACK_DICTIONARY: Record<
       goHomeButton: 'Panele Dön',
     },
     panelShell: {
-      'context.admin': 'Yönetici & Genel Merkez',
+      'context.admin': 'Sistem Yöneticisi',
+      'context.hq': 'Genel Merkez (HQ)',
       'context.student': 'Öğrenci Paneli',
       'context.parent': 'Veli Paneli',
       'context.coachGeneral': 'Koçluk Merkezi',
       'context.coachStudentContext': 'Koç • Öğrenci Yönetimi',
       'context.privateTutor': 'Özel Ders Hocası',
       'context.institution': 'Kurum Yönetimi',
-      'context.library': 'Kütüphane & Turnike',
+      'context.library': 'Kütüphane Yönetimi',
       'context.store': 'Mağaza & Kırtasiye',
       'context.publisher': 'Yayıncı Paneli',
+      'context.turnstile': 'Turnike & Danışma',
+      'context.demo': 'Demo Deneyim Merkezi',
       openSidebar: 'Menüyü Aç',
       closeSidebar: 'Menüyü Kapat',
       collapseSidebar: 'Menüyü Daralt',
@@ -7667,14 +7692,18 @@ export const I18N_FALLBACK_DICTIONARY: Record<
       'group.adminCrm': 'Operasyon & CRM',
       'group.adminFinance': 'Finans & Ticaret',
       'group.adminSystem': 'İletişim & Sistem',
+      'group.hqExecutive': 'Genel Merkez Yönetimi',
+      'group.turnstileOps': 'Turnike & Danışma Operasyonu',
+      'group.demoSandbox': 'Demo Sandbox',
       'student.overview': 'Özet',
       'student.program': 'Haftalık Program',
       'student.exams': 'Denemeler & Analiz',
       'student.books': 'Kitap Takibi',
       'student.focus': 'Sınav Metronomu & Odak',
       'student.personality': 'Kişilik Analizleri & ÇABA',
+      'student.guidanceHub': 'Rehberlik & Tercih Robotu',
       'student.aiAssistant': 'AI Asistan',
-      'student.discovery': 'Yerel Keşif & Rehberlik',
+      'student.discovery': 'Yerel Keşif (Koç & Kurum)',
       'student.community': 'Topluluk',
       'student.appointments': 'Randevularım',
       'student.courses': 'Online Kurslar',
@@ -7781,6 +7810,68 @@ export const I18N_FALLBACK_DICTIONARY: Record<
       'admin.settings': 'Sistem Ayarları',
       'admin.errorLogs': 'Sistem Hata Günlükleri',
       'admin.blueprint': 'Site Planı & Geliştirici Notları',
+      'hq.overview': 'Genel Merkez Özeti',
+      'hq.organizations': 'Kurumlar & Şube Ağı',
+      'hq.finance': 'Finans Merkezi',
+      'hq.aiCosts': 'Abonelik & AI Maliyetleri',
+      'hq.riskGrowth': 'Risk & Büyüme Analitiği',
+      'turnstile.live': 'Canlı Geçiş & QR Terminal',
+      'turnstile.attendance': 'Yoklama & Gecikme Takibi',
+      'turnstile.reservations': 'Masa Rezervasyon Kontrolü',
+      'turnstile.events': 'Etkinlik Bilet Kontrolü',
+      'turnstile.visitors': 'Ziyaretçi Defteri',
+      'demo.start': 'Demo Deneyimini Başlat',
+      'demo.upgrade': 'Tam Pakete Geçiş',
+      'demo.studentPreview': 'Öğrenci Deneyimini Keşfet',
+    },
+    studentGuidance: {
+      title: 'Rehberlik & Tercih Robotu',
+      subtitle:
+        'Üniversite ve bölüm tercih arama motoru, dinamik puan hesaplayıcı, küratörlü ders kanalları ve resmi sınav platformları.',
+      tabsAria: 'Rehberlik ve Tercih Araçları Sekmeleri',
+      'tab.tercih': 'Tercih Robotu',
+      'tab.calculator': 'Puan Hesaplama',
+      'tab.channels': 'Kanal & Kaynak Önerileri',
+      'tab.topics': 'Konular & Soru Dağılımı',
+      'tab.careers': 'Meslek Rehberi',
+      'tab.platforms': 'MEB / ÖSYM Köprüleri',
+      searchPlaceholder: 'Üniversite, bölüm, şehir veya program kodu ara...',
+      scoreAll: 'Tüm Puan Türleri',
+      emptyTercihTitle: 'Eşleşen Bölüm Kaydı Bulunamadı',
+      emptyTercihDesc:
+        'Arama filtresini değiştirebilir veya katalog içe aktarımı tamamlandığında güncel YÖK bölümlerini inceleyebilirsiniz.',
+      rankLabel: 'Taban Sıralama',
+      scoreLabel: 'Taban Puan',
+      levelLabel: 'Sınav Kademesi',
+      obpLabel: 'Ortaöğretim Başarı Puanı (OBP: 50-100)',
+      emptyCurriculumTitle: 'Henüz Aktif Ders Tanımı Yok',
+      emptyCurriculumDesc:
+        'Müfredat dersleri yüklendiğinde dinamik puan hesaplama ve soru dağılımı otomatik olarak açılır.',
+      totalNetLabel: 'Toplam Net',
+      rawScoreLabel: 'Tahmini Ham Puan',
+      placementScoreLabel: 'Tahmini Yerleştirme Puanı',
+      emptyChannelsTitle: 'Henüz Küratörlü Kanal Eklenmemiş',
+      emptyChannelsDesc:
+        'Ders bazlı önerilen YouTube kanalları ve oynatma listeleri katalogdan otomatik yüklenir.',
+      openResourceLink: 'Kaynağı Aç',
+      questionUnit: 'Soru',
+      careersReadyTitle: 'Kişilik ve İlgi Alanı Odaklı Meslek Rehberi',
+      careersReadyDesc:
+        'Kişilik ve kariyer envanterlerinizi çözdükçe size en uygun meslek grupları ve bölüm eşleşmeleri burada listelenir.',
+      goToPersonalityCta: 'Kişilik Analizlerine Git',
+      openOfficialPlatform: 'Resmi Platforma Git',
+      'platform.yokAtlasTitle': 'YÖK Atlas',
+      'platform.yokAtlasDesc': 'Üniversite, lisans ve önlisans yerleşen son kişi net ve sıralama verileri.',
+      'platform.ogmTitle': 'MEB OGM Materyal',
+      'platform.ogmDesc': 'Ortaöğretim Genel Müdürlüğü soru bankası, konu özetleri ve üç adım testleri.',
+      'platform.mebiTitle': 'MEBİ Bireysel Öğrenme',
+      'platform.mebiDesc': 'MEB bireysel çalışma ve sınava hazırlık dijital eğitim platformu.',
+      'platform.ebaTitle': 'EBA Akademik Destek',
+      'platform.ebaDesc': 'Eğitim Bilişim Ağı ders anlatımları, denemeler ve çalışma içerikleri.',
+      'platform.mufredatTitle': 'MEB Öğretim Programları',
+      'platform.mufredatDesc': 'Güncel sınıf ve ders bazlı resmi MEB kazanım ve müfredat dokümanları.',
+      'platform.kykTitle': 'KYK Yurt & Burs Rehberi',
+      'platform.kykDesc': 'Gençlik ve Spor Bakanlığı yurt, burs ve öğrenim kredisi başvuru bilgileri.',
     },
     notificationsUi: {
       bellAriaLabel: 'Bildirimler',
@@ -7918,12 +8009,12 @@ export const I18N_FALLBACK_DICTIONARY: Record<
       'institution.notifications.title': 'Bildirim ve Uyarı Merkezi',
       'institution.notifications.desc':
         'Kurumsal turnike, öğrenci kaydı ve önemli sistem bildirimlerini buradan takip edebilirsiniz.',
-      'library.welcome.title': 'Kütüphane ve Turnike Paneline Hoş Geldiniz',
+      'library.welcome.title': 'Kütüphane Paneline Hoş Geldiniz',
       'library.welcome.desc':
         'Salon doluluk durumu, masa rezervasyonları ve ödünç kitap süreçlerini bu panelden yönetebilirsiniz.',
       'library.notifications.title': 'Canlı Bildirimler',
       'library.notifications.desc':
-        'Yeni masa rezervasyonları ve turnike uyarıları anlık olarak bildirim zilinde listelenir.',
+        'Yeni masa rezervasyonları ve geciken kitap uyarıları anlık olarak bildirim zilinde listelenir.',
       'library.profile.title': 'Tema ve Hesap Menüsü',
       'library.profile.desc':
         'Hesap ayarlarınıza erişebilir, tema geçişi yapabilir veya bu rehber turunu istediğiniz zaman yeniden başlatabilirsiniz.',
@@ -7947,7 +8038,7 @@ export const I18N_FALLBACK_DICTIONARY: Record<
         'Yayıncı profil ayarlarınıza ulaşabilir ve rehber turunu dilediğiniz zaman tekrar açabilirsiniz.',
       'admin.welcome.title': 'Yönetici Kokpitine Hoş Geldiniz',
       'admin.welcome.desc':
-        'Ekosistem genelindeki 8 paneli, RBAC yetkilerini, CRM akışlarını ve sistem sağlığını buradan yönetebilirsiniz.',
+        'Ekosistem genelindeki 12 paneli, RBAC yetkilerini, CRM akışlarını ve sistem sağlığını buradan yönetebilirsiniz.',
       'admin.overview.title': 'Yönetici Özeti ve Sağlık Durumu',
       'admin.overview.desc':
         'Açık sistem hataları, risk uyarıları, duyurular ve özet sayaçlar ilk bakışta burada sunulur.',
@@ -7960,6 +8051,30 @@ export const I18N_FALLBACK_DICTIONARY: Record<
       'admin.profile.title': 'Tema ve Profil Menüsü',
       'admin.profile.desc':
         'Ayarlara geçebilir, güvenli çıkış yapabilir veya bu rehber turunu dilediğiniz zaman yeniden başlatabilirsiniz.',
+      'hq.welcome.title': 'Genel Merkez (HQ) Paneline Hoş Geldiniz',
+      'hq.welcome.desc':
+        'Tüm kurum ağının finansal performansını, abonelik/AI maliyetlerini ve büyüme metriklerini buradan izleyin.',
+      'hq.notifications.title': 'Üst Yönetim Bildirimleri',
+      'hq.notifications.desc':
+        'Kurumsal risk ve büyüme uyarıları anlık olarak bildirim merkezinde listelenir.',
+      'hq.profile.title': 'Hesap ve Çalışma Alanı',
+      'hq.profile.desc':
+        'Profil menüsünden tema geçişi yapabilir veya rehber turunu istediğiniz zaman yeniden açabilirsiniz.',
+      'turnstile.welcome.title': 'Turnike ve Danışma Paneline Hoş Geldiniz',
+      'turnstile.welcome.desc':
+        'QR kod ve kartlı geçiş doğrulama, yoklama, masa rezervasyon ve etkinlik bileti kontrollerini tek ekrandan yürütün.',
+      'turnstile.notifications.title': 'Geçiş Uyarıları',
+      'turnstile.notifications.desc':
+        'Danışma ve güvenlik bildirimleri gerçek zamanlı olarak burada görünür.',
+      'turnstile.profile.title': 'Görevli Menüsü',
+      'turnstile.profile.desc':
+        'Tema değiştirebilir veya oturumunuzu güvenli biçimde kapatabilirsiniz.',
+      'demo.welcome.title': 'Demo Deneyim Merkezine Hoş Geldiniz',
+      'demo.welcome.desc':
+        'FocusON Akademi özelliklerini izole demo ortamında güvenle inceleyebilir ve dilediğiniz an tam pakete geçebilirsiniz.',
+      'demo.profile.title': 'Hesap ve Paket Geçişi',
+      'demo.profile.desc':
+        'Sağ üst menüden tema değiştirebilir veya tam sürüme yükseltme adımlarına ulaşabilirsiniz.',
     },
     catalogImport: {
       tabBulkImport: 'Toplu İçe Aktarım (CSV / JSON)',
@@ -8033,8 +8148,10 @@ export const I18N_FALLBACK_DICTIONARY: Record<
       'collection.curriculum_subjects': 'Müfredat Dersleri',
       'collection.curriculum_topics': 'Müfredat Konuları & Alt Konular',
       'collection.curated_resources': 'Kürasyon Kaynakları (YouTube)',
+      'collection.resources_catalog': 'Kaynak Kataloğu (YouTube & Kaynaklar)',
       'collection.guidance_departments': 'Tercih Robotu Bölümleri',
       'collection.rag_knowledge_chunks': 'AI Bilgi Tabanı Parçaları (RAG)',
+      'collection.ai_knowledge_index': 'AI Bilgi Tabanı İndeksi (RAG)',
       'samples.title': 'Örnek Değişiklik Önizlemesi ({count})',
       'samples.createBadge': 'Yeni',
       'samples.updateBadge': 'Güncelleme',
@@ -8500,6 +8617,67 @@ export const I18N_FALLBACK_DICTIONARY: Record<
       'print.evaluationBoxTitle': 'Haftalık Değerlendirme & İmza',
       'print.studentSignLabel': 'Öğrenci Notu & İmza',
       'print.guardianCoachSignLabel': 'Veli / Koç Onayı',
+    },
+    authAction: {
+      pageTitle: 'Hesap Doğrulama & Güvenlik',
+      pageSubtitle: 'E-posta bağlantınız güvenli bir şekilde doğrulanıyor.',
+      verifyEmailHeading: 'E-posta Adresi Doğrulama',
+      resetPasswordHeading: 'Yeni Şifre Belirle',
+      resetForAccountSubtitle: '{email} hesabınız için yeni şifrenizi belirleyin.',
+      newPasswordLabel: 'Yeni Şifre',
+      savePasswordCta: 'Yeni Şifreyi Kaydet',
+      savingPasswordCta: 'Şifre güncelleniyor...',
+      emailVerifiedSuccess:
+        'E-posta adresiniz başarıyla doğrulandı. Artık hesabınıza güvenle devam edebilirsiniz.',
+      passwordResetSuccess:
+        'Şifreniz başarıyla güncellendi. Yeni şifrenizle giriş yapabilirsiniz.',
+      invalidLinkError:
+        'Doğrulama bağlantısı eksik veya geçersiz. Lütfen e-postanızdaki bağlantıyı kontrol edin.',
+      unsupportedModeError:
+        'Bu doğrulama işlemi türü desteklenmiyor.',
+      expiredOrUsedLinkError:
+        'Bu bağlantının süresi dolmuş veya daha önce kullanılmış. Lütfen giriş ekranından yeni bir bağlantı talep edin.',
+      backToLoginCta: 'Giriş Ekranına Dön',
+      continueToAppCta: 'Platforma Devam Et',
+    },
+    whatsappLink: {
+      pageTitle: 'WhatsApp Tek Tık Doğrulama',
+      pageSubtitle: 'Telefon numaranız güvenli doğrulama sunucusu üzerinden onaylanıyor.',
+      successHeading: 'Telefon Doğrulaması Tamamlandı',
+      successWithPhoneDesc:
+        '{phone} numaralı cep telefonunuz hesabınızla başarıyla eşleştirildi ve onaylandı.',
+      successDesc:
+        'Cep telefonunuz hesabınızla başarıyla eşleştirildi ve onaylandı.',
+      verifiedToast: 'WhatsApp telefon doğrulaması tamamlandı.',
+      invalidParamsError:
+        'Doğrulama bağlantısı eksik veya hatalı. Lütfen WhatsApp mesajındaki bağlantıyı tekrar kontrol edin veya 6 haneli kodu uygulama ekranına girin.',
+      failedError:
+        'Doğrulama oturumu bulunamadı veya süresi doldu. Lütfen yeni bir doğrulama kodu isteyin.',
+      continueToPanelCta: 'Panelime Devam Et',
+      goToLoginCta: 'Giriş Ekranına Geç',
+    },
+    sharedReport: {
+      pageTitle: 'Öğrenci Dönemsel Gelişim Raporu',
+      pageSubtitle:
+        'FocusON Akademi tarafından paylaşılan doğrulanmış akademik gelişim ve koçluk raporu.',
+      goToPortalCta: 'Portala Geç',
+      emptyTitle: 'Rapor Bağlantısı Bulunamadı',
+      emptyDesc:
+        'Görüntülemek istediğiniz rapor kimliği bağlantıda yer almıyor.',
+      lockedTitle: 'Yetkili Paylaşım Bağlantısı Gerekiyor',
+      lockedDesc:
+        'Bu rapor bağlantısının süresi dolmuş veya oturum yetkiniz bulunmuyor. Veli ya da öğrenci hesabınızla giriş yaparak raporu görüntüleyebilirsiniz.',
+      signInToViewCta: 'Giriş Yaparak Görüntüle',
+      loadErrorTitle: 'Rapor Yüklenemedi',
+      loadErrorDesc:
+        'Rapor verileri alınırken geçici bir bağlantı sorunu oluştu. Lütfen tekrar deneyin.',
+      periodWeekly: 'Haftalık Rapor',
+      periodMonthly: 'Aylık Rapor',
+      preparedByCoach: 'Hazırlayan: {coach}',
+      downloadPdfCta: 'PDF Raporu İndir',
+      coachEvaluationHeading: 'Eğitim Koçu Değerlendirmesi',
+      nextTargetsHeading: 'Gelecek Dönem Hedefleri',
+      aiInsightHeading: 'Yapay Zeka Akademik İçgörüsü',
     },
   },
 };

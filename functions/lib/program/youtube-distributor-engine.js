@@ -7,46 +7,32 @@ exports.parseIso8601YoutubeDurationToSeconds = parseIso8601YoutubeDurationToSeco
 exports.distributeYoutubeVideosAcrossDays = distributeYoutubeVideosAcrossDays;
 exports.MAX_FETCHED_PLAYLIST_VIDEOS = 100;
 exports.DEFAULT_FALLBACK_VIDEO_MINUTES = 15;
-const YOUTUBE_ALLOWED_HOSTS = new Set([
-    'youtube.com',
-    'www.youtube.com',
-    'm.youtube.com',
-    'music.youtube.com',
-    'youtu.be',
-]);
+const YOUTUBE_ALLOWED_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be']);
 const SAFE_PLAYLIST_ID_RE = /^[A-Za-z0-9_-]{10,64}$/;
 const BARE_PLAYLIST_ID_RE = /^(?:PL|UU|LL|FL|RD|OLAK5uy_)[A-Za-z0-9_-]{8,60}$/;
 const ISO_8601_DURATION_RE = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/;
 const MAX_SINGLE_DAY_MINUTES = 480;
 function clampInt(value, min, max, fallback) {
-    if (!Number.isFinite(value))
-        return fallback;
-    return Math.min(max, Math.max(min, Math.trunc(value)));
+    return Number.isFinite(value) ? Math.min(max, Math.max(min, Math.trunc(value))) : fallback;
 }
 function truncateText(raw, maxLen) {
     const cleaned = raw.replace(/\s+/g, ' ').trim();
-    if (cleaned.length <= maxLen)
-        return cleaned;
-    return `${cleaned.slice(0, Math.max(1, maxLen - 1)).trimEnd()}…`;
+    return cleaned.length <= maxLen ? cleaned : `${cleaned.slice(0, Math.max(1, maxLen - 1)).trimEnd()}…`;
 }
 /** YouTube oynatma listesi URL'sinden veya yalın ID'den SSRF/injection-güvenli `list` kimliğini çıkarır. */
 function extractValidatedYoutubePlaylistId(rawUrlOrId) {
     if (typeof rawUrlOrId !== 'string')
         return null;
     const trimmed = rawUrlOrId.trim();
-    if (!trimmed || trimmed.length > 2048)
-        return null;
-    if (/[\u0000-\u001F\u007F\s]/.test(trimmed))
+    if (!trimmed || trimmed.length > 2048 || /[\u0000-\u001F\u007F\s]/.test(trimmed))
         return null;
     if (/^(?:javascript|data|vbscript|file):/i.test(trimmed))
         return null;
-    if (BARE_PLAYLIST_ID_RE.test(trimmed) && SAFE_PLAYLIST_ID_RE.test(trimmed)) {
+    if (BARE_PLAYLIST_ID_RE.test(trimmed) && SAFE_PLAYLIST_ID_RE.test(trimmed))
         return trimmed;
-    }
-    let candidateUrl = trimmed;
-    if (/^(?:www\.|m\.|music\.)?(?:youtube\.com|youtu\.be)\//i.test(trimmed)) {
-        candidateUrl = `https://${trimmed}`;
-    }
+    const candidateUrl = /^(?:www\.|m\.|music\.)?(?:youtube\.com|youtu\.be)\//i.test(trimmed)
+        ? `https://${trimmed}`
+        : trimmed;
     try {
         const parsed = new URL(candidateUrl);
         if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')
@@ -71,10 +57,7 @@ function parseIso8601YoutubeDurationToSeconds(isoDuration) {
     const match = ISO_8601_DURATION_RE.exec(trimmed);
     if (!match || (!match[1] && !match[2] && !match[3] && !match[4]))
         return 0;
-    const days = match[1] ? Number.parseInt(match[1], 10) : 0;
-    const hours = match[2] ? Number.parseInt(match[2], 10) : 0;
-    const minutes = match[3] ? Number.parseInt(match[3], 10) : 0;
-    const seconds = match[4] ? Number.parseInt(match[4], 10) : 0;
+    const [days, hours, minutes, seconds] = [1, 2, 3, 4].map((i) => (match[i] ? Number.parseInt(match[i], 10) : 0));
     if (![days, hours, minutes, seconds].every(Number.isFinite))
         return 0;
     return Math.max(0, days * 86400 + hours * 3600 + minutes * 60 + seconds);
@@ -84,15 +67,11 @@ function buildBlockTitle(sourceTitle, subjectTitle, chunk) {
     const firstPos = chunk[0].position;
     const lastPos = chunk[chunk.length - 1].position;
     const rangePart = firstPos === lastPos ? `Video ${firstPos}` : `Video ${firstPos}–${lastPos}`;
-    const firstVideoLabel = truncateText(chunk[0].title, 54);
-    return truncateText(`${prefix} — ${rangePart} (${firstVideoLabel})`, 140);
+    return truncateText(`${prefix} — ${rangePart} (${truncateText(chunk[0].title, 54)})`, 140);
 }
 function buildBlockCoachNote(chunk) {
-    const lines = chunk.map((v) => `${v.position}. ${truncateText(v.title, 76)} (${v.durationMinutes} dk)`);
-    const joined = lines.join('\n');
-    if (joined.length <= 540)
-        return joined;
-    return `${joined.slice(0, 537).trimEnd()}...`;
+    const joined = chunk.map((v) => `${v.position}. ${truncateText(v.title, 76)} (${v.durationMinutes} dk)`).join('\n');
+    return joined.length <= 540 ? joined : `${joined.slice(0, 537).trimEnd()}...`;
 }
 /** Videoları orijinal sırasını asla bozmadan seçili günlere 3 modda deterministik dağıtır. */
 function distributeYoutubeVideosAcrossDays(input) {
@@ -109,13 +88,13 @@ function distributeYoutubeVideosAcrossDays(input) {
     const maxVideosPerDay = clampInt(input.maxVideosPerDay, 1, 20, 3);
     const existingLoads = input.existingDayLoadMinutes ?? {};
     if (sortedVideos.length === 0 || days.length === 0) {
-        const overflowMinutes = sortedVideos.reduce((sum, v) => sum + v.durationMinutes, 0);
+        const overflowMinutesTotal = sortedVideos.reduce((sum, v) => sum + v.durationMinutes, 0);
         return {
             blocks: [],
             assignedVideoCount: 0,
             assignedMinutesTotal: 0,
             overflowVideoCount: sortedVideos.length,
-            overflowMinutesTotal: overflowMinutes,
+            overflowMinutesTotal,
             overflowStartPosition: sortedVideos[0]?.position ?? null,
             estimatedWeeksNeeded: sortedVideos.length > 0 ? 1 : 0,
         };
@@ -125,8 +104,7 @@ function distributeYoutubeVideosAcrossDays(input) {
     for (let dayIdx = 0; dayIdx < days.length && cursor < sortedVideos.length; dayIdx += 1) {
         const dayOfWeek = days[dayIdx];
         const remainingDaysCount = days.length - dayIdx;
-        const remainingVideos = sortedVideos.slice(cursor);
-        const remainingMinutes = remainingVideos.reduce((sum, v) => sum + v.durationMinutes, 0);
+        const remainingMinutes = sortedVideos.slice(cursor).reduce((sum, v) => sum + v.durationMinutes, 0);
         let effectiveCap = maxMinutesPerDay;
         let targetMinutes = maxMinutesPerDay;
         if (input.mode === 'balanced_ai') {
@@ -165,9 +143,7 @@ function distributeYoutubeVideosAcrossDays(input) {
                 if (daysLeftAfterThis > 0) {
                     if (videosLeftAfterThis < daysLeftAfterThis)
                         break;
-                    const overTarget = projected - targetMinutes;
-                    const underTarget = targetMinutes - dayMinutes;
-                    if (projected > targetMinutes && overTarget > underTarget)
+                    if (projected > targetMinutes && projected - targetMinutes > targetMinutes - dayMinutes)
                         break;
                 }
             }
@@ -191,20 +167,15 @@ function distributeYoutubeVideosAcrossDays(input) {
         }
     }
     const assignedVideoCount = cursor;
-    const assignedMinutesTotal = blocks.reduce((sum, b) => sum + b.plannedMinutes, 0);
     const overflowSlice = sortedVideos.slice(cursor);
-    const overflowVideoCount = overflowSlice.length;
-    const overflowMinutesTotal = overflowSlice.reduce((sum, v) => sum + v.durationMinutes, 0);
-    const overflowStartPosition = overflowSlice[0]?.position ?? null;
-    const estimatedWeeksNeeded = Math.max(1, Math.ceil(sortedVideos.length / Math.max(1, assignedVideoCount)));
     return {
         blocks,
         assignedVideoCount,
-        assignedMinutesTotal,
-        overflowVideoCount,
-        overflowMinutesTotal,
-        overflowStartPosition,
-        estimatedWeeksNeeded,
+        assignedMinutesTotal: blocks.reduce((sum, b) => sum + b.plannedMinutes, 0),
+        overflowVideoCount: overflowSlice.length,
+        overflowMinutesTotal: overflowSlice.reduce((sum, v) => sum + v.durationMinutes, 0),
+        overflowStartPosition: overflowSlice[0]?.position ?? null,
+        estimatedWeeksNeeded: Math.max(1, Math.ceil(sortedVideos.length / Math.max(1, assignedVideoCount))),
     };
 }
 //# sourceMappingURL=youtube-distributor-engine.js.map

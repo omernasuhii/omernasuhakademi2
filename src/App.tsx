@@ -36,14 +36,27 @@ import { useI18nStore } from '@/lib/stores/i18n.store';
 import { themeStore } from '@/lib/stores/theme.store';
 import { AuthAccessGate } from '@/components/auth/AuthAccessGate';
 import {
-  EducatorRegisterPage,
+  AuthActionPage,
   LoginPage,
   RegisterPage,
+  VerifyWhatsAppLinkPage,
 } from '@/pages/auth';
 
 const LazyWorkspaceHub = lazy(() =>
   import('@/components/WorkspaceHub').then((mod) => ({
     default: mod.WorkspaceHub,
+  }))
+);
+
+const LazyPublicB2bApplicationPage = lazy(() =>
+  import('@/pages/public/PublicB2bApplicationPage').then((mod) => ({
+    default: mod.PublicB2bApplicationPage,
+  }))
+);
+
+const LazyPublicReportViewerPage = lazy(() =>
+  import('@/pages/public/PublicReportViewerPage').then((mod) => ({
+    default: mod.PublicReportViewerPage,
   }))
 );
 
@@ -301,7 +314,7 @@ export default function App() {
     );
   }
 
-  // Kimlik doğrulama kapıları (/, /kayit, /egitimci-kayit)
+  // Kimlik doğrulama ve dış bağlantı kapıları (/, /kayit, /auth-action, /v, /kurumsal-basvuru, /rapor/:reportId)
   const cleanAuthPath = locationState.pathname.replace(/\/+$/, '') || '/';
   return wrapWithResilience(
     <>
@@ -309,10 +322,46 @@ export default function App() {
         <RegisterPage
           onNavigate={(path, options) => navigate(path, options)}
         />
-      ) : cleanAuthPath === '/egitimci-kayit' ? (
-        <EducatorRegisterPage
+      ) : cleanAuthPath === '/auth-action' ? (
+        <AuthActionPage
+          search={locationState.search}
           onNavigate={(path, options) => navigate(path, options)}
         />
+      ) : cleanAuthPath === '/v' ? (
+        <VerifyWhatsAppLinkPage
+          search={locationState.search}
+          onNavigate={(path, options) => navigate(path, options)}
+        />
+      ) : cleanAuthPath === '/kurumsal-basvuru' ? (
+        <Suspense
+          fallback={
+            <main className="min-h-dvh w-full bg-[var(--bg-canvas)] p-[var(--space-6)] flex items-center justify-center">
+              <div className="w-full max-w-2xl">
+                <SkeletonLoader variant="card" count={2} />
+              </div>
+            </main>
+          }
+        >
+          <LazyPublicB2bApplicationPage
+            onNavigate={(path) => navigate(path)}
+          />
+        </Suspense>
+      ) : cleanAuthPath === '/rapor' || cleanAuthPath.startsWith('/rapor/') ? (
+        <Suspense
+          fallback={
+            <main className="min-h-dvh w-full bg-[var(--bg-canvas)] p-[var(--space-6)] flex items-center justify-center">
+              <div className="w-full max-w-4xl">
+                <SkeletonLoader variant="card" count={2} />
+              </div>
+            </main>
+          }
+        >
+          <LazyPublicReportViewerPage
+            pathname={cleanAuthPath}
+            search={locationState.search}
+            onNavigate={(path, options) => navigate(path, options)}
+          />
+        </Suspense>
       ) : (
         <LoginPage onNavigate={(path) => navigate(path)} />
       )}

@@ -8,6 +8,7 @@ const REGION = 'europe-west1';
 const USERS_COLLECTION = 'users';
 exports.ALLOWED_ONBOARDING_TOUR_KEYS = new Set([
     'admin',
+    'hq',
     'student',
     'parent',
     'coach_general',
@@ -17,6 +18,8 @@ exports.ALLOWED_ONBOARDING_TOUR_KEYS = new Set([
     'library',
     'store',
     'publisher',
+    'turnstile',
+    'demo',
 ]);
 function isPlainRecord(value) {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) {

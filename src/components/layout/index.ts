@@ -6,8 +6,7 @@ export * from './PanelTopbar';
 export * from './PanelMobileBottomBar';
 export * from './PanelNavIcon';
 export * from './PageTitleUpdater';
-export * from './Sidebar';
-export * from './Topbar';
 export * from './ContextSwitcher';
 export * from './DemoBanner';
 export * from './DevNotesDrawer';
+

@@ -49,7 +49,10 @@ const PROFILE_PATH_BY_CONTEXT: Record<PanelContextKey, string> = {
   library: '/kutuphane/profil-ayarlari',
   store: '/magaza/profil-ayarlari',
   publisher: '/yayinci/profil-ayarlari',
+  turnstile: '/danisma/canli-gecis',
+  hq: '/genel-merkez/ozet',
   admin: '/yonetici/sistem-ayarlari',
+  demo: '/demo/paket-gecis',
 };
 
 export interface PanelShellLayoutProps {

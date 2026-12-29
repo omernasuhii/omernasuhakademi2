@@ -33,7 +33,20 @@ const PUBLIC_ALLOWED_ROLES: ReadonlySet<SelfOnboardingRoleId> = new Set([
   'coach',
   'private_tutor',
   'parent',
+  'institution_admin',
+  'library_admin',
+  'store_admin',
+  'publisher',
   'demo_user',
+]);
+
+const APPROVAL_GATED_ROLES: ReadonlySet<SelfOnboardingRoleId> = new Set([
+  'coach',
+  'private_tutor',
+  'institution_admin',
+  'library_admin',
+  'store_admin',
+  'publisher',
 ]);
 
 const ROLE_DEFAULT_ROUTES: Record<string, string> = {
@@ -41,6 +54,12 @@ const ROLE_DEFAULT_ROUTES: Record<string, string> = {
   coach: '/koc/ozet',
   private_tutor: '/ogretmen/ozet',
   parent: '/veli/genel-bakis',
+  institution_admin: '/kurum/ozet',
+  library_admin: '/kutuphane/katalog-envanter',
+  store_admin: '/magaza/urunler-envanter',
+  publisher: '/yayinci/ozet',
+  turnstile_desk: '/danisma/canli-gecis',
+  hq_admin: '/genel-merkez/ozet',
   demo_user: '/demo/baslat',
   super_admin: '/yonetici/ozet',
 };
@@ -355,6 +374,7 @@ export async function completeOnboardingViaRulesEnforcedBatch(
   const isDemo = input.selectedRole === 'demo_user';
   const isProvider =
     input.selectedRole === 'coach' || input.selectedRole === 'private_tutor';
+  const requiresApproval = APPROVAL_GATED_ROLES.has(input.selectedRole);
   const referralCode = generateClientReferralCode();
   const cleanFirst = input.firstName.trim().slice(0, 60);
   const cleanLast = input.lastName.trim().slice(0, 60);
@@ -382,7 +402,10 @@ export async function completeOnboardingViaRulesEnforcedBatch(
     email: (currentUser.email || `${uid}@focuson.local`).toLowerCase().slice(0, 254),
     emailVerified: Boolean(currentUser.emailVerified),
     phone: cleanPhone,
-    phoneVerified: false,
+    phoneVerified: Boolean(input.otpProofToken && cleanPhone),
+    phoneVerificationDeferred: Boolean(input.phoneVerificationDeferred),
+    onboardingCompleted: true,
+    onboardingStep: 3,
     username: null,
     firstName: cleanFirst,
     lastName: cleanLast,
@@ -390,8 +413,8 @@ export async function completeOnboardingViaRulesEnforcedBatch(
     city: cleanCity,
     district: cleanDistrict,
     locale: 'tr',
-    status: isProvider ? 'pending_approval' : 'active',
-    approvalStatus: isProvider ? 'pending' : 'approved',
+    status: requiresApproval ? 'pending_approval' : 'active',
+    approvalStatus: requiresApproval ? 'pending' : 'approved',
     isDemo,
     demoExpiresAt: isDemo
       ? Timestamp.fromMillis(now.toMillis() + demoHours * 3_600_000)

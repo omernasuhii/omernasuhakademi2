@@ -10,12 +10,16 @@ import {
   Lock,
   Mail,
   Phone,
+  ShieldAlert,
   User,
 } from 'lucide-react';
 import { WhatsAppOtpModal } from '@/components/auth/WhatsAppOtpModal';
 import { SeoHead } from '@/components/seo/SeoHead';
-import { Button, Input } from '@/components/ui';
+import { Button, CitySelect, Input, Select, toast } from '@/components/ui';
+import { auth } from '@/lib/infra/firebase';
+import type { LegalDocumentSlug } from '@/lib/config/legal-documents';
 import {
+  completeOnboardingAndHydrate,
   evaluatePasswordStrength,
   getCapturedReferral,
   mapFirebaseAuthErrorToKey,
@@ -26,9 +30,10 @@ import {
 import { firestoreService } from '@/lib/services/firestore.service';
 import {
   callCheckRegistrationAvailability,
+  callRegisterEducatorApplication,
   callRegisterStudentAccount,
+  type SelfOnboardingRoleId,
 } from '@/lib/services/functions-client.service';
-import type { LegalDocumentSlug } from '@/lib/config/legal-documents';
 import { authStore } from '@/lib/stores/auth.store';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import { AuthShellLayout } from './AuthShellLayout';
@@ -38,12 +43,27 @@ export interface RegisterPageProps {
   onNavigate: (path: string, options?: { replace?: boolean }) => void;
 }
 
+type RegisterSelectableRole = Exclude<SelfOnboardingRoleId, 'super_admin'>;
+
+const APPROVAL_REQUIRED_ROLES: ReadonlySet<RegisterSelectableRole> = new Set([
+  'coach',
+  'private_tutor',
+  'institution_admin',
+  'library_admin',
+  'store_admin',
+  'publisher',
+]);
+
 export function RegisterPage({ onNavigate }: RegisterPageProps) {
   const { t } = useI18nStore();
+  const [selectedRole, setSelectedRole] =
+    useState<RegisterSelectableRole>('student');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const [city, setCity] = useState('Aksaray');
+  const [headline, setHeadline] = useState('');
   const [referralCode, setReferralCode] = useState(
     () => getCapturedReferral() ?? ''
   );
@@ -62,6 +82,42 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
   const capturedReferral = useMemo(() => getCapturedReferral(), []);
   const strength = useMemo(() => evaluatePasswordStrength(password), [password]);
   const isBusy = isSubmitting || isGoogleSubmitting;
+  const isEducatorRole =
+    selectedRole === 'coach' || selectedRole === 'private_tutor';
+  const requiresAdminApproval = APPROVAL_REQUIRED_ROLES.has(selectedRole);
+
+  const roleOptions = useMemo(
+    () => [
+      { value: 'student', label: t('onboarding.roleStudentTitle') },
+      { value: 'parent', label: t('onboarding.roleParentTitle') },
+      {
+        value: 'coach',
+        label: `${t('onboarding.roleCoachTitle')} (${t('auth.registerApprovalBadge')})`,
+      },
+      {
+        value: 'private_tutor',
+        label: `${t('onboarding.roleTutorTitle')} (${t('auth.registerApprovalBadge')})`,
+      },
+      {
+        value: 'institution_admin',
+        label: `${t('onboarding.roleInstitutionTitle')} (${t('auth.registerApprovalBadge')})`,
+      },
+      {
+        value: 'library_admin',
+        label: `${t('onboarding.roleLibraryTitle')} (${t('auth.registerApprovalBadge')})`,
+      },
+      {
+        value: 'store_admin',
+        label: `${t('onboarding.roleStoreTitle')} (${t('auth.registerApprovalBadge')})`,
+      },
+      {
+        value: 'publisher',
+        label: `${t('onboarding.rolePublisherTitle')} (${t('auth.registerApprovalBadge')})`,
+      },
+      { value: 'demo_user', label: t('onboarding.roleDemoTitle') },
+    ],
+    [t]
+  );
 
   const strengthLabel =
     strength.level === 'strong'
@@ -77,7 +133,76 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
         ? 'bg-[var(--status-warning)]'
         : 'bg-[var(--status-danger)]';
 
-  const finalizeStudentEmailAccount = async (params: {
+  const provisionAccountByRole = async (params: {
+    firstNameVal: string;
+    lastNameVal: string;
+    phoneToSave: string | null;
+    otpProofToken: string | null;
+    phoneVerificationDeferred: boolean;
+    isGoogleFlow: boolean;
+  }) => {
+    const cleanReferral = referralCode.trim().toUpperCase() || null;
+
+    if (selectedRole === 'student') {
+      await callRegisterStudentAccount({
+        firstName: params.firstNameVal,
+        lastName: params.lastNameVal,
+        phone: params.phoneToSave,
+        otpProofToken: params.otpProofToken,
+        phoneVerificationDeferred: params.phoneVerificationDeferred,
+        isGoogleFlow: params.isGoogleFlow,
+        referredByCode: cleanReferral,
+      });
+      await authStore.reloadProfile();
+      onNavigate('/kayit-tamamla', { replace: true });
+      return;
+    }
+
+    if (selectedRole === 'coach' || selectedRole === 'private_tutor') {
+      const res = await callRegisterEducatorApplication({
+        selectedRole,
+        firstName: params.firstNameVal,
+        lastName: params.lastNameVal,
+        phone: params.phoneToSave,
+        otpProofToken: params.otpProofToken,
+        phoneVerificationDeferred: params.phoneVerificationDeferred,
+        city: city.trim() || 'Aksaray',
+        headline: headline.trim() || null,
+        deliveryModes: ['online'],
+        referredByCoachCode: cleanReferral,
+      });
+      await authStore.reloadProfile();
+      toast.success(t('onboarding.completedToast'));
+      if (res.approvalStatus === 'approved') {
+        onNavigate(selectedRole === 'coach' ? '/koc/ozet' : '/ogretmen/ozet', {
+          replace: true,
+        });
+      } else {
+        onNavigate('/onay-bekleniyor', { replace: true });
+      }
+      return;
+    }
+
+    const onboardRes = await completeOnboardingAndHydrate({
+      selectedRole,
+      firstName: params.firstNameVal,
+      lastName: params.lastNameVal,
+      city: city.trim() || 'Aksaray',
+      phone: params.phoneToSave,
+      otpProofToken: params.otpProofToken,
+      phoneVerificationDeferred: params.phoneVerificationDeferred,
+      referredByCode: cleanReferral,
+      headline: headline.trim() || null,
+    });
+    toast.success(t('onboarding.completedToast'));
+    if (requiresAdminApproval) {
+      onNavigate('/onay-bekleniyor', { replace: true });
+    } else {
+      onNavigate(onboardRes.defaultRoute, { replace: true });
+    }
+  };
+
+  const finalizeEmailAccount = async (params: {
     otpProofToken: string | null;
     phoneVerificationDeferred: boolean;
     phoneToSave: string;
@@ -85,18 +210,20 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
     setIsSubmitting(true);
     setErrorMsg(null);
     try {
-      await registerWithEmailPassword(email.trim(), password);
-      await callRegisterStudentAccount({
-        firstName: firstName.trim(),
-        lastName: lastName.trim(),
-        phone: params.phoneToSave,
+      const normalizedEmail = email.trim().toLowerCase();
+      const signedInEmail =
+        auth.currentUser?.email?.trim().toLowerCase() ?? '';
+      if (!auth.currentUser || signedInEmail !== normalizedEmail) {
+        await registerWithEmailPassword(normalizedEmail, password);
+      }
+      await provisionAccountByRole({
+        firstNameVal: firstName.trim(),
+        lastNameVal: lastName.trim(),
+        phoneToSave: params.phoneToSave,
         otpProofToken: params.otpProofToken,
         phoneVerificationDeferred: params.phoneVerificationDeferred,
         isGoogleFlow: false,
-        referredByCode: referralCode.trim().toUpperCase() || null,
       });
-      await authStore.reloadProfile();
-      onNavigate('/kayit-tamamla', { replace: true });
     } catch (err) {
       const key = mapFirebaseAuthErrorToKey(err);
       setErrorMsg(
@@ -176,15 +303,14 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
         return;
       }
       const split = splitDisplayName(cred.user.displayName);
-      await callRegisterStudentAccount({
-        firstName: firstName.trim() || split.firstName || 'Öğrenci',
-        lastName: lastName.trim() || split.lastName || 'Üye',
-        phone: null,
+      await provisionAccountByRole({
+        firstNameVal: firstName.trim() || split.firstName || 'FocusON',
+        lastNameVal: lastName.trim() || split.lastName || 'Üye',
+        phoneToSave: phone.trim() || null,
+        otpProofToken: null,
+        phoneVerificationDeferred: false,
         isGoogleFlow: true,
-        referredByCode: referralCode.trim().toUpperCase() || null,
       });
-      await authStore.reloadProfile();
-      onNavigate('/kayit-tamamla', { replace: true });
     } catch (err) {
       const key = mapFirebaseAuthErrorToKey(err);
       setErrorMsg(
@@ -202,8 +328,8 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
   return (
     <AuthShellLayout>
       <SeoHead
-        title="Öğrenci Hesabı Oluştur | FocusON Akademi"
-        description="Öğrenci olarak FocusON Akademi’ye ücretsiz kayıt olun."
+        title={`${t('auth.registerTitle')} | FocusON Akademi`}
+        description={t('auth.registerSubtitle')}
         pathname="/kayit"
         noIndex
       />
@@ -229,6 +355,26 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
           </div>
         )}
 
+        {isEducatorRole && (
+          <div className="rounded-[var(--radius-md)] border border-[var(--status-success)]/30 bg-[var(--status-success-soft)] px-3.5 py-2.5 flex items-start gap-2.5 text-[length:var(--text-xs)] text-[var(--text-primary)]">
+            <Gift
+              className="h-4 w-4 text-[var(--status-success)] shrink-0 mt-0.5"
+              aria-hidden="true"
+            />
+            <span>{t('auth.registerCoachGiftHint')}</span>
+          </div>
+        )}
+
+        {requiresAdminApproval && (
+          <div className="rounded-[var(--radius-md)] border border-[var(--status-warning)]/35 bg-[var(--status-warning-soft)] px-3.5 py-2.5 flex items-start gap-2.5 text-[length:var(--text-xs)] text-[var(--text-primary)]">
+            <ShieldAlert
+              className="h-4 w-4 text-[var(--status-warning)] shrink-0 mt-0.5"
+              aria-hidden="true"
+            />
+            <span>{t('auth.registerApprovalHint')}</span>
+          </div>
+        )}
+
         {errorMsg && (
           <div
             role="alert"
@@ -240,6 +386,17 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
         )}
 
         <form onSubmit={handleRegister} className="flex flex-col gap-3.5" noValidate>
+          <Select
+            id="register-role"
+            label={t('auth.registerRoleLabel')}
+            value={selectedRole}
+            options={roleOptions}
+            onChange={(e) =>
+              setSelectedRole(e.target.value as RegisterSelectableRole)
+            }
+            disabled={isBusy}
+          />
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <Input
               id="register-first-name"
@@ -260,6 +417,27 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
               required
             />
           </div>
+
+          {selectedRole !== 'student' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <CitySelect
+                id="register-city"
+                label={t('onboarding.cityLabel')}
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                disabled={isBusy}
+                required
+              />
+              <Input
+                id="register-headline"
+                label={t('auth.registerHeadlineLabel')}
+                placeholder={t('auth.registerHeadlinePlaceholder')}
+                value={headline}
+                onChange={(e) => setHeadline(e.target.value)}
+                disabled={isBusy}
+              />
+            </div>
+          )}
 
           <Input
             id="register-email"
@@ -503,11 +681,11 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
           </span>
           <button
             type="button"
-            onClick={() => onNavigate('/egitimci-kayit')}
+            onClick={() => onNavigate('/kurumsal-basvuru')}
             disabled={isBusy}
-            className="font-semibold text-[var(--accent-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)] rounded cursor-pointer"
+            className="font-medium text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)] rounded cursor-pointer"
           >
-            {t('auth.educatorRegisterLinkCta')}
+            {t('auth.b2bLeadLinkCta')}
           </button>
         </div>
       </div>
@@ -515,12 +693,12 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
       <WhatsAppOtpModal
         open={otpModalOpen}
         phone={verifiedPhone || phone}
-        purpose="student_registration"
+        purpose={`${selectedRole}_registration`}
         allowDefer
         onClose={() => setOtpModalOpen(false)}
         onVerified={async (res) => {
           setOtpModalOpen(false);
-          await finalizeStudentEmailAccount({
+          await finalizeEmailAccount({
             otpProofToken: res.otpProofToken,
             phoneVerificationDeferred: false,
             phoneToSave: res.normalizedPhone,
@@ -528,7 +706,7 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
         }}
         onDeferred={async () => {
           setOtpModalOpen(false);
-          await finalizeStudentEmailAccount({
+          await finalizeEmailAccount({
             otpProofToken: null,
             phoneVerificationDeferred: true,
             phoneToSave: verifiedPhone || phone,

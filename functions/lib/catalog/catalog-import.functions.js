@@ -169,8 +169,8 @@ exports.commitCatalogImportBatch = (0, https_1.onCall)({ region: REGION, memory:
                 const clean = (0, catalog_import_sanitizer_js_1.stripUndefinedDeepServer)(record);
                 const ragExtras = parsed.domain === 'rag'
                     ? isCreate
-                        ? { embeddingStatus: 'pending', embeddingModel: null, embeddingVector: null, embeddingUpdatedAt: null }
-                        : { embeddingStatus: 'pending', embeddingUpdatedAt: null }
+                        ? { embeddingStatus: 'pending', embeddingModel: null, embeddingVector: null, vectorRefId: null, embeddingUpdatedAt: null, lastIndexedAt: firebase_admin_js_1.FieldValue.serverTimestamp(), expiresAt: (0, link_guards_js_1.buildTtlTimestamp)(365) }
+                        : { embeddingStatus: 'pending', embeddingUpdatedAt: null, lastIndexedAt: firebase_admin_js_1.FieldValue.serverTimestamp(), expiresAt: (0, link_guards_js_1.buildTtlTimestamp)(365) }
                     : {};
                 const payload = isCreate
                     ? { ...clean, ...ragExtras, importSourceLabel: parsed.sourceLabel, updatedByUid: actor.actorUid, createdAt: firebase_admin_js_1.FieldValue.serverTimestamp(), updatedAt: firebase_admin_js_1.FieldValue.serverTimestamp() }

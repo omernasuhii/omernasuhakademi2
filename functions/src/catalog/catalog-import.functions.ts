@@ -233,8 +233,8 @@ export const commitCatalogImportBatch = onCall(
           const ragExtras =
             parsed.domain === 'rag'
               ? isCreate
-                ? { embeddingStatus: 'pending', embeddingModel: null, embeddingVector: null, embeddingUpdatedAt: null }
-                : { embeddingStatus: 'pending', embeddingUpdatedAt: null }
+                ? { embeddingStatus: 'pending', embeddingModel: null, embeddingVector: null, vectorRefId: null, embeddingUpdatedAt: null, lastIndexedAt: FieldValue.serverTimestamp(), expiresAt: buildTtlTimestamp(365) }
+                : { embeddingStatus: 'pending', embeddingUpdatedAt: null, lastIndexedAt: FieldValue.serverTimestamp(), expiresAt: buildTtlTimestamp(365) }
               : {};
           const payload = isCreate
             ? { ...clean, ...ragExtras, importSourceLabel: parsed.sourceLabel, updatedByUid: actor.actorUid, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() }

@@ -165,5 +165,19 @@ export interface ErrorLogDoc extends TTLExpirable {
   routePath: string | null;
   metadata: Record<string, unknown>;
   status: string;
+  fingerprint?: string;
+  componentStack?: string | null;
+  userRoleId?: string | null;
+  userAgent?: string | null;
+  appVersion?: string | null;
+  occurrenceCount?: number;
+  firstOccurredAt?: FirestoreTimestamp;
+  lastOccurredAt?: FirestoreTimestamp;
+  resolutionNote?: string | null;
+  resolvedByUid?: string | null;
+  resolvedAt?: FirestoreTimestamp | null;
+  isDeleted?: boolean;
+  updatedAt?: FirestoreTimestamp;
   createdAt: FirestoreTimestamp;
 }
+

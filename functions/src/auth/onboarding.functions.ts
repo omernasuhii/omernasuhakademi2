@@ -4,11 +4,17 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { db, Timestamp } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
 
+import { verifyOtpProofToken } from './whatsapp-otp.functions.js';
+
 export type SelfOnboardingRole =
   | 'student'
   | 'coach'
   | 'private_tutor'
   | 'parent'
+  | 'institution_admin'
+  | 'library_admin'
+  | 'store_admin'
+  | 'publisher'
   | 'demo_user'
   | 'super_admin';
 
@@ -21,6 +27,8 @@ export interface CompleteUserOnboardingPayload {
   city?: unknown;
   district?: unknown;
   phone?: unknown;
+  otpProofToken?: unknown;
+  phoneVerificationDeferred?: unknown;
   referredByCode?: unknown;
   gradeId?: unknown;
   trackId?: unknown;
@@ -45,7 +53,20 @@ const PUBLIC_ALLOWED_ROLES: ReadonlySet<string> = new Set([
   'coach',
   'private_tutor',
   'parent',
+  'institution_admin',
+  'library_admin',
+  'store_admin',
+  'publisher',
   'demo_user',
+]);
+
+const APPROVAL_GATED_ROLES: ReadonlySet<string> = new Set([
+  'coach',
+  'private_tutor',
+  'institution_admin',
+  'library_admin',
+  'store_admin',
+  'publisher',
 ]);
 
 const ROLE_DEFAULT_ROUTES: Record<string, string> = {
@@ -57,10 +78,10 @@ const ROLE_DEFAULT_ROUTES: Record<string, string> = {
   super_admin: '/yonetici/ozet',
   hq_admin: '/genel-merkez/ozet',
   institution_admin: '/kurum/ozet',
-  library_admin: '/kutuphane/ozet',
-  store_admin: '/magaza/ozet',
+  library_admin: '/kutuphane/katalog-envanter',
+  store_admin: '/magaza/urunler-envanter',
   publisher: '/yayinci/ozet',
-  turnstile_desk: '/turnike/panel',
+  turnstile_desk: '/danisma/canli-gecis',
 };
 
 const REFERRAL_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -264,6 +285,12 @@ export const completeUserOnboarding = onCall(
     const city = sanitizeOptionalString(payload.city, 60) ?? DEFAULT_CITY;
     const district = sanitizeOptionalString(payload.district, 60);
     const phone = normalizeOptionalPhone(payload.phone);
+    const otpProofToken = sanitizeOptionalString(payload.otpProofToken, 512);
+    const phoneVerified = Boolean(
+      phone && verifyOtpProofToken(otpProofToken, phone)
+    );
+    const phoneVerificationDeferred =
+      !phoneVerified && payload.phoneVerificationDeferred === true;
 
     const rawReferral = sanitizeOptionalString(payload.referredByCode, 32);
     const normalizedReferralInput = rawReferral
@@ -327,6 +354,7 @@ export const completeUserOnboarding = onCall(
     const isDemo = selectedRole === 'demo_user';
     const isProvider =
       selectedRole === 'coach' || selectedRole === 'private_tutor';
+    const requiresApproval = APPROVAL_GATED_ROLES.has(selectedRole);
 
     const result = await db.runTransaction(async (tx) => {
       const latestSnap = await tx.get(userRef);
@@ -380,7 +408,11 @@ export const completeUserOnboarding = onCall(
         email,
         emailVerified,
         phone,
-        phoneVerified: false,
+        phoneVerified,
+        phoneVerificationDeferred,
+        onboardingCompleted: true,
+        onboardingStep: 3,
+        approvalStatus: requiresApproval ? 'pending' : 'approved',
         username: null,
         firstName,
         lastName,
@@ -388,7 +420,7 @@ export const completeUserOnboarding = onCall(
         city,
         district,
         locale: 'tr',
-        status: 'active',
+        status: requiresApproval ? 'pending_approval' : 'active',
         isDemo,
         demoExpiresAt,
         defaultOrgId: null,

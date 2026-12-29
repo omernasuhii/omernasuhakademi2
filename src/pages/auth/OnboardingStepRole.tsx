@@ -2,12 +2,16 @@
 import {
   ArrowRight,
   BookOpen,
+  Building2,
   Check,
   Compass,
   GraduationCap,
   HeartHandshake,
+  Library,
+  PenTool,
   ShieldCheck,
   Sparkles,
+  Store,
 } from 'lucide-react';
 import { Button } from '@/components/ui';
 import type { SelfOnboardingRoleId } from '@/lib/services/functions-client.service';
@@ -25,6 +29,7 @@ interface RoleCardConfig {
   titleKey: string;
   descKey: string;
   noteKey?: string;
+  noteTone?: 'success' | 'warning';
   icon: typeof GraduationCap;
 }
 
@@ -34,25 +39,62 @@ const PUBLIC_ROLE_CARDS: RoleCardConfig[] = [
     titleKey: 'onboarding.roleStudentTitle',
     descKey: 'onboarding.roleStudentDesc',
     noteKey: 'onboarding.roleStudentFreeNote',
+    noteTone: 'success',
     icon: GraduationCap,
-  },
-  {
-    id: 'coach',
-    titleKey: 'onboarding.roleCoachTitle',
-    descKey: 'onboarding.roleCoachDesc',
-    icon: Compass,
-  },
-  {
-    id: 'private_tutor',
-    titleKey: 'onboarding.roleTutorTitle',
-    descKey: 'onboarding.roleTutorDesc',
-    icon: BookOpen,
   },
   {
     id: 'parent',
     titleKey: 'onboarding.roleParentTitle',
     descKey: 'onboarding.roleParentDesc',
     icon: HeartHandshake,
+  },
+  {
+    id: 'coach',
+    titleKey: 'onboarding.roleCoachTitle',
+    descKey: 'onboarding.roleCoachDesc',
+    noteKey: 'onboarding.roleApprovalRequiredNote',
+    noteTone: 'warning',
+    icon: Compass,
+  },
+  {
+    id: 'private_tutor',
+    titleKey: 'onboarding.roleTutorTitle',
+    descKey: 'onboarding.roleTutorDesc',
+    noteKey: 'onboarding.roleApprovalRequiredNote',
+    noteTone: 'warning',
+    icon: BookOpen,
+  },
+  {
+    id: 'institution_admin',
+    titleKey: 'onboarding.roleInstitutionTitle',
+    descKey: 'onboarding.roleInstitutionDesc',
+    noteKey: 'onboarding.roleApprovalRequiredNote',
+    noteTone: 'warning',
+    icon: Building2,
+  },
+  {
+    id: 'library_admin',
+    titleKey: 'onboarding.roleLibraryTitle',
+    descKey: 'onboarding.roleLibraryDesc',
+    noteKey: 'onboarding.roleApprovalRequiredNote',
+    noteTone: 'warning',
+    icon: Library,
+  },
+  {
+    id: 'store_admin',
+    titleKey: 'onboarding.roleStoreTitle',
+    descKey: 'onboarding.roleStoreDesc',
+    noteKey: 'onboarding.roleApprovalRequiredNote',
+    noteTone: 'warning',
+    icon: Store,
+  },
+  {
+    id: 'publisher',
+    titleKey: 'onboarding.rolePublisherTitle',
+    descKey: 'onboarding.rolePublisherDesc',
+    noteKey: 'onboarding.roleApprovalRequiredNote',
+    noteTone: 'warning',
+    icon: PenTool,
   },
   {
     id: 'demo_user',
@@ -144,7 +186,13 @@ export function OnboardingStepRole({
               </p>
 
               {card.noteKey && (
-                <p className="mt-2.5 text-[length:var(--text-xs)] font-semibold text-[var(--status-success)]">
+                <p
+                  className={`mt-2.5 text-[length:var(--text-xs)] font-semibold ${
+                    card.noteTone === 'warning'
+                      ? 'text-[var(--status-warning)]'
+                      : 'text-[var(--status-success)]'
+                  }`}
+                >
                   {t(card.noteKey)}
                 </p>
               )}

@@ -18,11 +18,15 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 function isAdminAuthToken(token) {
     if (!token)
         return false;
+    const bootstrapEmail = process.env.BOOTSTRAP_SUPER_ADMIN_EMAIL?.trim().toLowerCase() ?? '';
+    const email = typeof token.email === 'string' ? token.email.trim().toLowerCase() : '';
     return (token.isSuperAdmin === true ||
         token.isHqAdmin === true ||
         token.role === 'super_admin' ||
         token.role === 'hq_admin' ||
-        (token.email === 'omernasuhagir2@gmail.com' && token.email_verified === true));
+        (bootstrapEmail.length > 0 &&
+            email === bootstrapEmail &&
+            token.email_verified === true));
 }
 async function loadGlobalFinancialPolicy(database, tx) {
     const ref = database.collection('system_settings').doc('financial');

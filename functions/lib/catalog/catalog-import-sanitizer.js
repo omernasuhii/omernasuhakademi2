@@ -15,12 +15,28 @@ exports.computePreviewDigest = computePreviewDigest;
 const node_crypto_1 = require("node:crypto");
 exports.CATALOG_COLLECTIONS = {
     curriculumLevels: 'curriculum_levels', curriculumSubjects: 'curriculum_subjects', curriculumTopics: 'curriculum_topics',
-    curatedResources: 'curated_resources', guidanceDepartments: 'guidance_departments', ragKnowledgeChunks: 'rag_knowledge_chunks', auditLogs: 'audit_logs',
+    curatedResources: 'resources_catalog', guidanceDepartments: 'guidance_departments', ragKnowledgeChunks: 'ai_knowledge_index', auditLogs: 'audit_logs',
 };
 exports.MAX_RECORDS_PER_REQUEST = 1500;
 exports.MAX_BATCH_SIZE = 400;
 exports.MAX_RETURNED_ISSUES = 50;
 exports.MAX_SAMPLE_DIFF_IDS = 20;
+const ALL_AUTHENTICATED_RAG_ROLES = [
+    'student', 'coach', 'private_tutor', 'parent', 'institution_admin',
+    'library_admin', 'store_admin', 'publisher', 'turnstile_desk',
+    'hq_admin', 'super_admin', 'demo_user',
+];
+function resolveAllowedRagRoles(audienceRoles) {
+    if (audienceRoles.some((r) => r === 'all_authenticated' || r === 'all' || r === '*')) {
+        return [...ALL_AUTHENTICATED_RAG_ROLES];
+    }
+    const set = new Set(['super_admin', 'hq_admin']);
+    for (const r of audienceRoles) {
+        if (r && !PUBLIC_ONLY_ROLES.has(r.toLowerCase()))
+            set.add(r);
+    }
+    return Array.from(set);
+}
 const MARKETING_KEYS = ['marketing', 'landing', 'public-home', 'vitrin', 'promo', 'pricing-public', 'seo', 'ad-copy', 'social-media', 'contact-public', 'hero-banner'];
 const PUBLIC_ONLY_ROLES = new Set(['public_visitor', 'anonymous']);
 const EXAM_CATS = new Set(['YKS', 'LGS', 'KPSS', 'SCHOOL', 'OTHER']);
@@ -137,14 +153,20 @@ function sanitizeCurriculumBatch(payload) {
     const subjects = [];
     const topics = [];
     const issues = [];
-    const addIssue = (index, collectionName, code, message, rawId) => issues.push({ index, collectionName, code, message, ...(typeof rawId === 'string' ? { recordId: rawId.slice(0, 120) } : {}) });
+    const addIssue = (index, collectionName, code, message, rawId) => {
+        issues.push({ index, collectionName, code, message, ...(typeof rawId === 'string' ? { recordId: rawId.slice(0, 120) } : {}) });
+    };
     (payload.levels ?? []).forEach((item, idx) => {
-        if (!isPlainObj(item) || !(0, exports.isValidCatalogDocId)(item['id']))
-            return addIssue(idx, exports.CATALOG_COLLECTIONS.curriculumLevels, 'INVALID_DOC_ID', 'Geçersiz seviye ID.', isPlainObj(item) ? item['id'] : undefined);
+        if (!isPlainObj(item) || !(0, exports.isValidCatalogDocId)(item['id'])) {
+            addIssue(idx, exports.CATALOG_COLLECTIONS.curriculumLevels, 'INVALID_DOC_ID', 'Geçersiz seviye ID.', isPlainObj(item) ? item['id'] : undefined);
+            return;
+        }
         const code = cleanStr(item['code'], 32);
         const title = cleanStr(item['title'], 120);
-        if (!code || !title)
-            return addIssue(idx, exports.CATALOG_COLLECTIONS.curriculumLevels, 'MISSING_LEVEL_FIELDS', 'Seviye kodu veya başlığı eksik.', item['id']);
+        if (!code || !title) {
+            addIssue(idx, exports.CATALOG_COLLECTIONS.curriculumLevels, 'MISSING_LEVEL_FIELDS', 'Seviye kodu veya başlığı eksik.', item['id']);
+            return;
+        }
         const bps = [];
         for (const bp of (Array.isArray(item['subjectBlueprints']) ? item['subjectBlueprints'] : []).slice(0, 40)) {
             if (!isPlainObj(bp) || !(0, exports.isValidCatalogDocId)(bp['subjectId']))
@@ -161,12 +183,16 @@ function sanitizeCurriculumBatch(payload) {
         }));
     });
     (payload.subjects ?? []).forEach((item, idx) => {
-        if (!isPlainObj(item) || !(0, exports.isValidCatalogDocId)(item['id']) || !(0, exports.isValidCatalogDocId)(item['levelId']))
-            return addIssue(idx, exports.CATALOG_COLLECTIONS.curriculumSubjects, 'INVALID_DOC_ID', 'Geçersiz ders veya seviye ID.', isPlainObj(item) ? item['id'] : undefined);
+        if (!isPlainObj(item) || !(0, exports.isValidCatalogDocId)(item['id']) || !(0, exports.isValidCatalogDocId)(item['levelId'])) {
+            addIssue(idx, exports.CATALOG_COLLECTIONS.curriculumSubjects, 'INVALID_DOC_ID', 'Geçersiz ders veya seviye ID.', isPlainObj(item) ? item['id'] : undefined);
+            return;
+        }
         const title = cleanStr(item['title'], 120);
         const normalizedTitle = cleanStr(item['normalizedTitle'], 120);
-        if (!title || !normalizedTitle)
-            return addIssue(idx, exports.CATALOG_COLLECTIONS.curriculumSubjects, 'MISSING_SUBJECT_FIELDS', 'Ders başlığı eksik.', item['id']);
+        if (!title || !normalizedTitle) {
+            addIssue(idx, exports.CATALOG_COLLECTIONS.curriculumSubjects, 'MISSING_SUBJECT_FIELDS', 'Ders başlığı eksik.', item['id']);
+            return;
+        }
         subjects.push(sealServer({
             id: item['id'], levelId: item['levelId'], title, normalizedTitle, orderIndex: intRange(item['orderIndex'], 1, 500, idx + 1),
             questionCount: intRange(item['questionCount'], 0, 500, 0), applicableTrackIds: strArr(item['applicableTrackIds'], 16, 32),
@@ -175,12 +201,15 @@ function sanitizeCurriculumBatch(payload) {
     });
     (payload.topics ?? []).forEach((item, idx) => {
         if (!isPlainObj(item) || !(0, exports.isValidCatalogDocId)(item['id']) || !(0, exports.isValidCatalogDocId)(item['levelId']) || !(0, exports.isValidCatalogDocId)(item['subjectId'])) {
-            return addIssue(idx, exports.CATALOG_COLLECTIONS.curriculumTopics, 'INVALID_DOC_ID', 'Geçersiz konu/seviye/ders ID.', isPlainObj(item) ? item['id'] : undefined);
+            addIssue(idx, exports.CATALOG_COLLECTIONS.curriculumTopics, 'INVALID_DOC_ID', 'Geçersiz konu/seviye/ders ID.', isPlainObj(item) ? item['id'] : undefined);
+            return;
         }
         const title = cleanStr(item['title'], 180);
         const normalizedTitle = cleanStr(item['normalizedTitle'], 180);
-        if (!title || !normalizedTitle)
-            return addIssue(idx, exports.CATALOG_COLLECTIONS.curriculumTopics, 'MISSING_TOPIC_FIELDS', 'Konu başlığı eksik.', item['id']);
+        if (!title || !normalizedTitle) {
+            addIssue(idx, exports.CATALOG_COLLECTIONS.curriculumTopics, 'MISSING_TOPIC_FIELDS', 'Konu başlığı eksik.', item['id']);
+            return;
+        }
         const subtopics = [];
         for (const s of (Array.isArray(item['subtopics']) ? item['subtopics'] : []).slice(0, 120)) {
             if (!isPlainObj(s) || !(0, exports.isValidCatalogDocId)(s['id']))
@@ -202,23 +231,46 @@ function sanitizeYoutubeBatch(rawItems) {
     const items = [];
     const issues = [];
     rawItems.forEach((item, idx) => {
-        if (!isPlainObj(item) || !(0, exports.isValidCatalogDocId)(item['id']))
-            return issues.push({ index: idx, collectionName: exports.CATALOG_COLLECTIONS.curatedResources, code: 'INVALID_DOC_ID', message: 'Geçersiz kaynak ID.' });
+        if (!isPlainObj(item) || !(0, exports.isValidCatalogDocId)(item['id'])) {
+            issues.push({ index: idx, collectionName: exports.CATALOG_COLLECTIONS.curatedResources, code: 'INVALID_DOC_ID', message: 'Geçersiz kaynak ID.' });
+            return;
+        }
         const rt = item['resourceType'] === 'youtube_channel' || item['resourceType'] === 'youtube_playlist' ? item['resourceType'] : null;
         const title = cleanStr(item['title'], 200);
         const channelName = cleanStr(item['channelName'], 160);
-        if (!rt || !title || !channelName)
-            return issues.push({ index: idx, collectionName: exports.CATALOG_COLLECTIONS.curatedResources, code: 'MISSING_YOUTUBE_FIELDS', message: 'YouTube tür/başlık/kanal bilgisi eksik.', recordId: item['id'] });
-        if (!isSafeHttpUrlServer(item['url']))
-            return issues.push({ index: idx, collectionName: exports.CATALOG_COLLECTIONS.curatedResources, code: 'UNSAFE_URL', message: 'Yalnızca güvenli http/https URL kabul edilir.', recordId: item['id'] });
-        const rec = {
+        if (!rt || !title || !channelName) {
+            issues.push({ index: idx, collectionName: exports.CATALOG_COLLECTIONS.curatedResources, code: 'MISSING_YOUTUBE_FIELDS', message: 'YouTube tür/başlık/kanal bilgisi eksik.', recordId: item['id'] });
+            return;
+        }
+        if (!isSafeHttpUrlServer(item['url'])) {
+            issues.push({ index: idx, collectionName: exports.CATALOG_COLLECTIONS.curatedResources, code: 'UNSAFE_URL', message: 'Yalnızca güvenli http/https URL kabul edilir.', recordId: item['id'] });
+            return;
+        }
+        const cleanUrl = new URL(item['url'].trim()).toString();
+        const levelIds = strArr(item['levelIds'], 16, 64);
+        const subjectId = optStr(item['subjectId'], 80);
+        const hashPayload = {
             id: item['id'], resourceType: rt, title, channelName, channelHandle: optStr(item['channelHandle'], 64), channelId: optStr(item['channelId'], 64),
-            playlistId: optStr(item['playlistId'], 80), url: new URL(item['url'].trim()).toString(), subjectId: optStr(item['subjectId'], 80), subjectTitle: optStr(item['subjectTitle'], 120),
-            levelIds: strArr(item['levelIds'], 16, 64), levelCodes: strArr(item['levelCodes'], 16, 32), videoCount: optInt(item['videoCount'], 0, 50000),
+            playlistId: optStr(item['playlistId'], 80), url: cleanUrl, subjectId, subjectTitle: optStr(item['subjectTitle'], 120),
+            levelIds, levelCodes: strArr(item['levelCodes'], 16, 32), videoCount: optInt(item['videoCount'], 0, 50000),
             totalDurationMinutes: optInt(item['totalDurationMinutes'], 0, 500000), tags: strArr(item['tags'], 30, 48), description: optStr(item['description'], 1000),
             searchTokens: strArr(item['searchTokens'], 40, 48), orderIndex: intRange(item['orderIndex'], 0, 100000, idx + 1), isActive: item['isActive'] !== false, isDeleted: false,
         };
-        items.push(sealServer(rec));
+        const rec = {
+            ...hashPayload,
+            publisherOrgId: null,
+            isbn: null,
+            levelId: levelIds[0] ?? null,
+            difficulty: null,
+            coveredTopicIds: [],
+            topicQuestionCounts: {},
+            videos: [],
+            digitalFileUrl: cleanUrl,
+            coverImageUrl: null,
+            verificationStatus: 'verified',
+            isDefault: true,
+        };
+        items.push(sealServer(rec, hashPayload));
     });
     return { items, issues };
 }
@@ -226,13 +278,17 @@ function sanitizeTercihBatch(rawItems) {
     const items = [];
     const issues = [];
     rawItems.forEach((item, idx) => {
-        if (!isPlainObj(item) || !(0, exports.isValidCatalogDocId)(item['id']))
-            return issues.push({ index: idx, collectionName: exports.CATALOG_COLLECTIONS.guidanceDepartments, code: 'INVALID_DOC_ID', message: 'Geçersiz bölüm ID.' });
+        if (!isPlainObj(item) || !(0, exports.isValidCatalogDocId)(item['id'])) {
+            issues.push({ index: idx, collectionName: exports.CATALOG_COLLECTIONS.guidanceDepartments, code: 'INVALID_DOC_ID', message: 'Geçersiz bölüm ID.' });
+            return;
+        }
         const universityName = cleanStr(item['universityName'], 180);
         const departmentName = cleanStr(item['departmentName'], 200);
         const city = cleanStr(item['city'], 80);
-        if (!universityName || !departmentName || !city)
-            return issues.push({ index: idx, collectionName: exports.CATALOG_COLLECTIONS.guidanceDepartments, code: 'MISSING_DEPARTMENT_FIELDS', message: 'Üniversite, bölüm veya şehir eksik.', recordId: item['id'] });
+        if (!universityName || !departmentName || !city) {
+            issues.push({ index: idx, collectionName: exports.CATALOG_COLLECTIONS.guidanceDepartments, code: 'MISSING_DEPARTMENT_FIELDS', message: 'Üniversite, bölüm veya şehir eksik.', recordId: item['id'] });
+            return;
+        }
         items.push(sealServer({
             id: item['id'], programCode: optStr(item['programCode'], 32), universityName, universityType: UNI_TYPES.has(item['universityType']) ? item['universityType'] : 'other',
             city, citySlug: cleanStr(item['citySlug'], 80) ?? 'belirtilmedi', facultyName: optStr(item['facultyName'], 180), departmentName,
@@ -248,22 +304,41 @@ function sanitizeRagBatch(rawChunks) {
     const items = [];
     const issues = [];
     rawChunks.forEach((item, idx) => {
-        if (!isPlainObj(item) || !(0, exports.isValidCatalogDocId)(item['id']))
-            return issues.push({ index: idx, collectionName: exports.CATALOG_COLLECTIONS.ragKnowledgeChunks, code: 'INVALID_DOC_ID', message: 'Geçersiz RAG parça ID.' });
+        if (!isPlainObj(item) || !(0, exports.isValidCatalogDocId)(item['id'])) {
+            issues.push({ index: idx, collectionName: exports.CATALOG_COLLECTIONS.ragKnowledgeChunks, code: 'INVALID_DOC_ID', message: 'Geçersiz RAG parça ID.' });
+            return;
+        }
         if (isBlockedMarketingRagChunk({ sourceKey: item['sourceKey'], category: item['category'], audienceRoles: item['audienceRoles'], isPublicMarketing: item['isPublicMarketing'] })) {
-            return issues.push({ index: idx, collectionName: exports.CATALOG_COLLECTIONS.ragKnowledgeChunks, code: 'BLOCKED_MARKETING_RAG_CHUNK', message: 'Halka açık pazarlama veya anonim içerik RAG havuzuna alınamaz.', recordId: item['id'] });
+            issues.push({ index: idx, collectionName: exports.CATALOG_COLLECTIONS.ragKnowledgeChunks, code: 'BLOCKED_MARKETING_RAG_CHUNK', message: 'Halka açık pazarlama veya anonim içerik RAG havuzuna alınamaz.', recordId: item['id'] });
+            return;
         }
         const sourceKey = cleanStr(item['sourceKey'], 120);
         const title = cleanStr(item['title'], 200);
         const category = cleanStr(item['category'], 80) ?? 'general';
         const rawContent = typeof item['content'] === 'string' ? item['content'].replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim() : '';
-        if (!sourceKey || !title || !rawContent || rawContent.length > 2500)
-            return issues.push({ index: idx, collectionName: exports.CATALOG_COLLECTIONS.ragKnowledgeChunks, code: 'INVALID_RAG_CONTENT', message: 'RAG kaynağı, başlığı veya içerik uzunluğu (1..2500) geçersiz.', recordId: item['id'] });
+        if (!sourceKey || !title || !rawContent || rawContent.length > 2500) {
+            issues.push({ index: idx, collectionName: exports.CATALOG_COLLECTIONS.ragKnowledgeChunks, code: 'INVALID_RAG_CONTENT', message: 'RAG kaynağı, başlığı veya içerik uzunluğu (1..2500) geçersiz.', recordId: item['id'] });
+            return;
+        }
         const roles = strArr(item['audienceRoles'], 20, 48);
         const audienceRoles = roles.length > 0 ? roles : ['all_authenticated'];
         const chunkIndex = intRange(item['chunkIndex'], 0, 5000, 0);
         items.push(sealServer({
-            id: item['id'], sourceKey, title, category, audienceRoles, chunkIndex, totalChunks: intRange(item['totalChunks'], 1, 5000, 1),
+            id: item['id'],
+            sourceCollection: 'knowledge_base',
+            sourceDocId: sourceKey,
+            entityType: 'blueprint_doc',
+            entityId: sourceKey,
+            visibilityScope: 'system_shared',
+            allowedRoles: resolveAllowedRagRoles(audienceRoles),
+            allowedUserIds: [],
+            orgId: null,
+            studentId: null,
+            subjectId: null,
+            city: null,
+            structuredSummary: `${title}\n${rawContent}`,
+            tokenCount: Math.max(1, Math.ceil(rawContent.length / 4)),
+            sourceKey, title, category, audienceRoles, chunkIndex, totalChunks: intRange(item['totalChunks'], 1, 5000, 1),
             content: rawContent, charLength: rawContent.length, searchTokens: strArr(item['searchTokens'], 36, 48), isActive: item['isActive'] !== false, isDeleted: false,
         }, { sourceKey, title, category, audienceRoles, chunkIndex, content: rawContent }));
     });

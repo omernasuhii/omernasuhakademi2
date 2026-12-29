@@ -8,12 +8,25 @@ const node_crypto_1 = require("node:crypto");
 const https_1 = require("firebase-functions/v2/https");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
+const whatsapp_otp_functions_js_1 = require("./whatsapp-otp.functions.js");
 const PUBLIC_ALLOWED_ROLES = new Set([
     'student',
     'coach',
     'private_tutor',
     'parent',
+    'institution_admin',
+    'library_admin',
+    'store_admin',
+    'publisher',
     'demo_user',
+]);
+const APPROVAL_GATED_ROLES = new Set([
+    'coach',
+    'private_tutor',
+    'institution_admin',
+    'library_admin',
+    'store_admin',
+    'publisher',
 ]);
 const ROLE_DEFAULT_ROUTES = {
     student: '/ogrenci/ozet',
@@ -24,10 +37,10 @@ const ROLE_DEFAULT_ROUTES = {
     super_admin: '/yonetici/ozet',
     hq_admin: '/genel-merkez/ozet',
     institution_admin: '/kurum/ozet',
-    library_admin: '/kutuphane/ozet',
-    store_admin: '/magaza/ozet',
+    library_admin: '/kutuphane/katalog-envanter',
+    store_admin: '/magaza/urunler-envanter',
     publisher: '/yayinci/ozet',
-    turnstile_desk: '/turnike/panel',
+    turnstile_desk: '/danisma/canli-gecis',
 };
 const REFERRAL_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const DEFAULT_CITY = 'Aksaray';
@@ -172,6 +185,9 @@ exports.completeUserOnboarding = (0, https_1.onCall)({
     const city = sanitizeOptionalString(payload.city, 60) ?? DEFAULT_CITY;
     const district = sanitizeOptionalString(payload.district, 60);
     const phone = normalizeOptionalPhone(payload.phone);
+    const otpProofToken = sanitizeOptionalString(payload.otpProofToken, 512);
+    const phoneVerified = Boolean(phone && (0, whatsapp_otp_functions_js_1.verifyOtpProofToken)(otpProofToken, phone));
+    const phoneVerificationDeferred = !phoneVerified && payload.phoneVerificationDeferred === true;
     const rawReferral = sanitizeOptionalString(payload.referredByCode, 32);
     const normalizedReferralInput = rawReferral
         ? rawReferral.toUpperCase()
@@ -216,6 +232,7 @@ exports.completeUserOnboarding = (0, https_1.onCall)({
         : null;
     const isDemo = selectedRole === 'demo_user';
     const isProvider = selectedRole === 'coach' || selectedRole === 'private_tutor';
+    const requiresApproval = APPROVAL_GATED_ROLES.has(selectedRole);
     const result = await firebase_admin_js_1.db.runTransaction(async (tx) => {
         const latestSnap = await tx.get(userRef);
         if (latestSnap.exists && latestSnap.data()?.isDeleted !== true) {
@@ -257,7 +274,11 @@ exports.completeUserOnboarding = (0, https_1.onCall)({
             email,
             emailVerified,
             phone,
-            phoneVerified: false,
+            phoneVerified,
+            phoneVerificationDeferred,
+            onboardingCompleted: true,
+            onboardingStep: 3,
+            approvalStatus: requiresApproval ? 'pending' : 'approved',
             username: null,
             firstName,
             lastName,
@@ -265,7 +286,7 @@ exports.completeUserOnboarding = (0, https_1.onCall)({
             city,
             district,
             locale: 'tr',
-            status: 'active',
+            status: requiresApproval ? 'pending_approval' : 'active',
             isDemo,
             demoExpiresAt,
             defaultOrgId: null,
