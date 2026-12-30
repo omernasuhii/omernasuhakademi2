@@ -249,3 +249,6 @@ export {
 } from './appointments/calendar-ics.functions.js';
 
 export { weeklyMondayPeriodicReportCron } from './reports/weekly-report.cron.js';
+
+export { nightlyAnalyticsRollupAndRiskCron } from './analytics/rollups-and-risk.cron.js';
+export { handleWhatsAppInboundWebhook } from './comms/whatsapp-inbound.functions.js';

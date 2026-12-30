@@ -685,17 +685,52 @@ async function invokeCallable<TReq, TRes>(
   }
 }
 
+/**
+ * Üretim (`PROD === true`) derlemelerinde istemci tarafı fallback yazımlarını
+ * sıfır-güven (Zero-Trust) gereği varsayılan olarak kapatır.
+ * Yalnızca geliştirme ortamında veya açıkça `VITE_ALLOW_CLIENT_FALLBACK === 'true'`
+ * tanımlandığında yerel fallback çalışır.
+ */
+export function isClientFallbackAllowed(envOverride?: {
+  PROD?: boolean;
+  VITE_ALLOW_CLIENT_FALLBACK?: string;
+}): boolean {
+  const env =
+    envOverride ??
+    ((import.meta as unknown as { env?: { PROD?: boolean; VITE_ALLOW_CLIENT_FALLBACK?: string } }).env ?? {});
+  if (env.PROD === true) {
+    return env.VITE_ALLOW_CLIENT_FALLBACK === 'true';
+  }
+  return env.VITE_ALLOW_CLIENT_FALLBACK !== 'false';
+}
+
 async function invokeWithFallback<TReq, TRes>(
   name: string,
   payload: TReq,
   fallback: (req: TReq) => Promise<TRes>
 ): Promise<TRes> {
+  const allowFallback = isClientFallbackAllowed();
   try {
     return await invokeCallable<TReq, TRes>(name, payload, {
-      silentOnUnavailable: true,
+      silentOnUnavailable: allowFallback,
     });
   } catch (err) {
     if (err instanceof AppError && err.code === 'FUNCTIONS_UNAVAILABLE') {
+      if (!allowFallback) {
+        const prodError = new AppError(
+          'FUNCTIONS_UNAVAILABLE',
+          'Sunucu servisine şu anda ulaşılamıyor. Lütfen birkaç saniye sonra tekrar deneyin.',
+          'error',
+          { operation: name, productionFallbackDisabled: true }
+        );
+        void errorService.capture(prodError, {
+          source: 'client',
+          severity: 'error',
+          operation: `${name}:prod_strict`,
+          metadata: { callable: name },
+        });
+        throw prodError;
+      }
       try {
         return await fallback(payload);
       } catch (fallbackErr) {
