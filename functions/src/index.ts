@@ -237,3 +237,8 @@ export {
 } from './program/youtube-distributor.functions.js';
 
 export { onExamResultCreatedAutoCloseTask } from './program/exam-program-autoclose.trigger.js';
+
+export {
+  searchDepartments,
+  getTercihAiRecommendation,
+} from './guidance/tercih.functions.js';

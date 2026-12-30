@@ -4658,3 +4658,98 @@ export async function callAiDistributeWeeklyTasks(
     sanitized
   );
 }
+
+// ============================================================================
+// AŞAMA 4: TERCİH ROBOTU & REHBERLİK CALLABLES
+// ============================================================================
+
+export interface SearchDepartmentsInput {
+  scoreType?: string | null;
+  city?: string | null;
+  universityType?: string | null;
+  scholarshipType?: string | null;
+  minRank?: number | null;
+  maxRank?: number | null;
+  minScore?: number | null;
+  maxScore?: number | null;
+  queryText?: string | null;
+  sortBy?: 'minRank_asc' | 'minScore_desc' | 'university_asc';
+  limit?: number;
+}
+
+export interface GuidanceDepartmentDto {
+  id: string;
+  programCode: string | null;
+  universityName: string;
+  universityType: 'devlet' | 'vakif' | 'kktc' | 'yurtdisi' | 'other';
+  city: string;
+  citySlug: string;
+  facultyName: string | null;
+  departmentName: string;
+  departmentSlug: string;
+  scoreType: 'SAY' | 'EA' | 'SOZ' | 'DIL' | 'TYT' | 'OTHER';
+  scholarshipType: string | null;
+  educationType: string | null;
+  durationYears: number | null;
+  year: number | null;
+  quota: number | null;
+  minScore: number | null;
+  minRank: number | null;
+}
+
+export interface SearchDepartmentsResult {
+  items: GuidanceDepartmentDto[];
+  totalMatched: number;
+  facets: {
+    cities: string[];
+    universityTypes: string[];
+    scholarshipTypes: string[];
+  };
+  stats: {
+    minRank: number | null;
+    maxRank: number | null;
+    avgMinScore: number | null;
+    totalQuota: number;
+  };
+}
+
+export interface GetTercihAiRecommendationInput {
+  scoreType: string;
+  studentRank: number;
+  studentScore?: number | null;
+  preferredCities?: string[];
+  preferredKeywords?: string | null;
+  orgId?: string | null;
+}
+
+export interface GetTercihAiRecommendationResult {
+  reach: GuidanceDepartmentDto[];
+  target: GuidanceDepartmentDto[];
+  safe: GuidanceDepartmentDto[];
+  coachSummary: string;
+  strategicTips: string[];
+  modelUsed: string;
+  providerMode: string;
+  remainingQuota: number | null;
+}
+
+export async function callSearchDepartments(
+  input: SearchDepartmentsInput
+): Promise<SearchDepartmentsResult> {
+  const sanitized = stripUndefinedDeep(input);
+  return invokeCallable<SearchDepartmentsInput, SearchDepartmentsResult>(
+    'searchDepartments',
+    sanitized
+  );
+}
+
+export async function callGetTercihAiRecommendation(
+  input: GetTercihAiRecommendationInput
+): Promise<GetTercihAiRecommendationResult> {
+  const sanitized = stripUndefinedDeep(input);
+  return invokeCallable<GetTercihAiRecommendationInput, GetTercihAiRecommendationResult>(
+    'getTercihAiRecommendation',
+    sanitized
+  );
+}
+

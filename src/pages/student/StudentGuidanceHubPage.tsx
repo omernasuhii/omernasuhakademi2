@@ -1,5 +1,5 @@
 // FILE: src/pages/student/StudentGuidanceHubPage.tsx
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   BookOpen,
   Briefcase,
@@ -8,18 +8,13 @@ import {
   ExternalLink,
   GraduationCap,
   RefreshCw,
-  Search,
   Youtube,
 } from 'lucide-react';
 import {
-  Badge,
   Button,
   Card,
   DataStateBoundary,
-  EmptyState,
-  Input,
   LockedState,
-  Select,
   Tabs,
   type TabItem,
 } from '@/components/ui';
@@ -28,19 +23,20 @@ import {
   getDynamicCurriculumLevels,
   getDynamicCurriculumSubjects,
   listDynamicYoutubeResources,
-  searchDynamicGuidanceDepartments,
 } from '@/lib/services/dynamic-catalog.service';
 import { useAuthStore } from '@/lib/stores/auth.store';
+import { useContextStore } from '@/lib/stores/context.store';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import type {
   NormalizedCurriculumLevel,
   NormalizedCurriculumSubject,
 } from '@/lib/utils/legacy-curriculum-normalizer';
-import type {
-  GuidanceScoreType,
-  NormalizedCuratedYoutubeResource,
-  NormalizedGuidanceDepartment,
-} from '@/lib/utils/legacy-youtube-tercih-normalizer';
+import type { NormalizedCuratedYoutubeResource } from '@/lib/utils/legacy-youtube-tercih-normalizer';
+import { CareerGuideTab } from './guidance/CareerGuideTab';
+import { ChannelsResourcesTab } from './guidance/ChannelsResourcesTab';
+import { ScoreCalculatorTab } from './guidance/ScoreCalculatorTab';
+import { TercihRobotTab, type TercihTransferFilter } from './guidance/TercihRobotTab';
+import { TopicsDistributionTab } from './guidance/TopicsDistributionTab';
 
 type GuidanceTabKey =
   | 'tercih'
@@ -56,6 +52,12 @@ const OFFICIAL_PLATFORMS = [
     titleKey: 'studentGuidance.platform.yokAtlasTitle',
     descKey: 'studentGuidance.platform.yokAtlasDesc',
     url: 'https://yokatlas.yok.gov.tr',
+  },
+  {
+    id: 'osym_ais',
+    titleKey: 'studentGuidance.platform.osymAisTitle',
+    descKey: 'studentGuidance.platform.osymAisDesc',
+    url: 'https://ais.osym.gov.tr',
   },
   {
     id: 'ogm_materyal',
@@ -92,37 +94,30 @@ const OFFICIAL_PLATFORMS = [
 export const StudentGuidanceHubPage: React.FC<PageComponentProps> = ({
   onNavigate,
 }) => {
-  const { t, formatNumber } = useI18nStore();
+  const { t } = useI18nStore();
   const { firebaseUser } = useAuthStore();
+  const { activeOrgId } = useContextStore();
 
   const [activeTab, setActiveTab] = useState<GuidanceTabKey>('tercih');
-  const [scoreType, setScoreType] = useState<GuidanceScoreType | 'ALL'>('ALL');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [departments, setDepartments] = useState<NormalizedGuidanceDepartment[]>([]);
+  const [tercihBadgeCount, setTercihBadgeCount] = useState<number>(0);
+  const [tercihTransfer, setTercihTransfer] = useState<TercihTransferFilter | null>(null);
+
   const [youtubeItems, setYoutubeItems] = useState<NormalizedCuratedYoutubeResource[]>([]);
   const [levels, setLevels] = useState<NormalizedCurriculumLevel[]>([]);
   const [subjects, setSubjects] = useState<NormalizedCurriculumSubject[]>([]);
   const [selectedLevelId, setSelectedLevelId] = useState<string>('');
-  const [obpScore, setObpScore] = useState<string>('85');
-  const [netBySubject, setNetBySubject] = useState<Record<string, string>>({});
 
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<unknown | null>(null);
 
-  const loadInitialCatalog = useCallback(async () => {
+  const loadSharedCatalog = useCallback(async () => {
     setIsLoading(true);
     setLoadError(null);
     try {
-      const [depts, yt, lvls] = await Promise.all([
-        searchDynamicGuidanceDepartments({
-          scoreType: scoreType === 'ALL' ? null : scoreType,
-          queryText: searchQuery || null,
-          limit: 60,
-        }),
-        listDynamicYoutubeResources({ limit: 60 }),
+      const [yt, lvls] = await Promise.all([
+        listDynamicYoutubeResources({ limit: 80 }),
         getDynamicCurriculumLevels(),
       ]);
-      setDepartments(depts);
       setYoutubeItems(yt);
       setLevels(lvls);
       const initialLevel = lvls[0]?.id ?? '';
@@ -136,12 +131,12 @@ export const StudentGuidanceHubPage: React.FC<PageComponentProps> = ({
     } finally {
       setIsLoading(false);
     }
-  }, [scoreType, searchQuery]);
+  }, []);
 
   useEffect(() => {
     if (!firebaseUser?.uid) return;
-    void loadInitialCatalog();
-  }, [firebaseUser?.uid, loadInitialCatalog]);
+    void loadSharedCatalog();
+  }, [firebaseUser?.uid, loadSharedCatalog]);
 
   const handleLevelChange = async (nextLevelId: string) => {
     setSelectedLevelId(nextLevelId);
@@ -153,23 +148,10 @@ export const StudentGuidanceHubPage: React.FC<PageComponentProps> = ({
     }
   };
 
-  const calculatedEstimate = useMemo(() => {
-    let totalNet = 0;
-    for (const sub of subjects) {
-      const val = Number(netBySubject[sub.id] ?? '0');
-      if (Number.isFinite(val) && val > 0) {
-        totalNet += Math.min(val, sub.questionCount || 120);
-      }
-    }
-    const obp = Math.min(100, Math.max(50, Number(obpScore) || 80));
-    const baseScore = 100 + totalNet * 3.3;
-    const placementScore = baseScore + obp * 0.6;
-    return {
-      totalNet: Math.round(totalNet * 100) / 100,
-      rawScore: Math.round(baseScore * 100) / 100,
-      placementScore: Math.round(placementScore * 100) / 100,
-    };
-  }, [subjects, netBySubject, obpScore]);
+  const handleTransferToTercih = useCallback((filter: TercihTransferFilter) => {
+    setTercihTransfer({ ...filter });
+    setActiveTab('tercih');
+  }, []);
 
   if (!firebaseUser?.uid) {
     return (
@@ -185,7 +167,7 @@ export const StudentGuidanceHubPage: React.FC<PageComponentProps> = ({
       key: 'tercih',
       label: t('studentGuidance.tab.tercih'),
       icon: <GraduationCap className="h-4 w-4" />,
-      badgeCount: departments.length,
+      badgeCount: tercihBadgeCount > 0 ? tercihBadgeCount : undefined,
     },
     {
       key: 'calculator',
@@ -196,7 +178,7 @@ export const StudentGuidanceHubPage: React.FC<PageComponentProps> = ({
       key: 'channels',
       label: t('studentGuidance.tab.channels'),
       icon: <Youtube className="h-4 w-4" />,
-      badgeCount: youtubeItems.length,
+      badgeCount: youtubeItems.length > 0 ? youtubeItems.length : undefined,
     },
     {
       key: 'topics',
@@ -217,7 +199,7 @@ export const StudentGuidanceHubPage: React.FC<PageComponentProps> = ({
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-start justify-between gap-4">
+      <header className="flex flex-wrap items-start justify-between gap-4 print:hidden">
         <div className="space-y-1">
           <h1 className="text-[length:var(--text-2xl)] font-bold text-[var(--text-primary)]">
             {t('studentGuidance.title')}
@@ -231,269 +213,58 @@ export const StudentGuidanceHubPage: React.FC<PageComponentProps> = ({
           size="sm"
           leftIcon={<RefreshCw className="h-4 w-4" />}
           loading={isLoading}
-          onClick={() => void loadInitialCatalog()}
+          onClick={() => void loadSharedCatalog()}
         >
           {t('common.refresh')}
         </Button>
       </header>
 
-      <Tabs<GuidanceTabKey>
-        items={tabItems}
-        activeKey={activeTab}
-        onChange={setActiveTab}
-        ariaLabel={t('studentGuidance.tabsAria')}
-      />
+      <div className="print:hidden">
+        <Tabs<GuidanceTabKey>
+          items={tabItems}
+          activeKey={activeTab}
+          onChange={setActiveTab}
+          ariaLabel={t('studentGuidance.tabsAria')}
+        />
+      </div>
 
       <DataStateBoundary
-        loading={isLoading}
+        loading={isLoading && activeTab !== 'tercih'}
         error={loadError}
-        onRetry={() => void loadInitialCatalog()}
+        onRetry={() => void loadSharedCatalog()}
         isEmpty={false}
       >
         {activeTab === 'tercih' && (
-          <section className="space-y-4">
-            <Card padding="md">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div className="md:col-span-2">
-                  <Input
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={t('studentGuidance.searchPlaceholder')}
-                    leftAddon={<Search className="h-4 w-4" />}
-                  />
-                </div>
-                <Select
-                  value={scoreType}
-                  onChange={(e) =>
-                    setScoreType(e.target.value as GuidanceScoreType | 'ALL')
-                  }
-                  options={[
-                    { value: 'ALL', label: t('studentGuidance.scoreAll') },
-                    { value: 'SAY', label: 'SAY' },
-                    { value: 'EA', label: 'EA' },
-                    { value: 'SOZ', label: 'SÖZ' },
-                    { value: 'DIL', label: 'DİL' },
-                    { value: 'TYT', label: 'TYT' },
-                  ]}
-                />
-              </div>
-            </Card>
-
-            {departments.length === 0 ? (
-              <EmptyState
-                title={t('studentGuidance.emptyTercihTitle')}
-                description={t('studentGuidance.emptyTercihDesc')}
-                actionLabel={t('common.refresh')}
-                onAction={() => void loadInitialCatalog()}
-              />
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {departments.map((dept) => (
-                  <Card key={dept.id} padding="md">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-[length:var(--text-sm)] font-bold text-[var(--text-primary)]">
-                          {dept.universityName}
-                        </p>
-                        <p className="text-[length:var(--text-xs)] text-[var(--text-secondary)] mt-0.5">
-                          {dept.departmentName}
-                        </p>
-                      </div>
-                      <Badge tone="accent" size="sm">
-                        {dept.scoreType}
-                      </Badge>
-                    </div>
-                    <div className="mt-3 flex flex-wrap items-center gap-2 text-[length:var(--text-xs)] text-[var(--text-muted)]">
-                      <span>{dept.city}</span>
-                      {dept.minRank !== null && (
-                        <span>
-                          • {t('studentGuidance.rankLabel')}:{' '}
-                          <strong className="text-[var(--text-primary)]">
-                            {formatNumber(dept.minRank)}
-                          </strong>
-                        </span>
-                      )}
-                      {dept.minScore !== null && (
-                        <span>
-                          • {t('studentGuidance.scoreLabel')}:{' '}
-                          <strong className="text-[var(--text-primary)]">
-                            {formatNumber(dept.minScore)}
-                          </strong>
-                        </span>
-                      )}
-                    </div>
-                  </Card>
-                ))}
-              </div>
-            )}
-          </section>
+          <TercihRobotTab
+            studentUid={firebaseUser.uid}
+            orgId={activeOrgId ?? null}
+            initialFilter={tercihTransfer}
+            onResultCountChange={setTercihBadgeCount}
+          />
         )}
 
         {activeTab === 'calculator' && (
-          <Card padding="lg">
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <Select
-                  label={t('studentGuidance.levelLabel')}
-                  value={selectedLevelId}
-                  onChange={(e) => void handleLevelChange(e.target.value)}
-                  options={levels.map((lvl) => ({
-                    value: lvl.id,
-                    label: lvl.title,
-                  }))}
-                />
-                <Input
-                  label={t('studentGuidance.obpLabel')}
-                  type="number"
-                  min={50}
-                  max={100}
-                  value={obpScore}
-                  onChange={(e) => setObpScore(e.target.value)}
-                />
-              </div>
-
-              {subjects.length === 0 ? (
-                <EmptyState
-                  title={t('studentGuidance.emptyCurriculumTitle')}
-                  description={t('studentGuidance.emptyCurriculumDesc')}
-                />
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {subjects.map((sub) => (
-                    <Input
-                      key={sub.id}
-                      label={`${sub.title} (${sub.questionCount || '—'})`}
-                      type="number"
-                      min={0}
-                      max={sub.questionCount || 120}
-                      step="0.25"
-                      value={netBySubject[sub.id] ?? ''}
-                      onChange={(e) =>
-                        setNetBySubject((prev) => ({
-                          ...prev,
-                          [sub.id]: e.target.value,
-                        }))
-                      }
-                    />
-                  ))}
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-[var(--border-subtle)]">
-                <Card variant="glass" padding="sm">
-                  <p className="text-[length:var(--text-xs)] text-[var(--text-muted)]">
-                    {t('studentGuidance.totalNetLabel')}
-                  </p>
-                  <p className="text-[length:var(--text-xl)] font-bold text-[var(--text-primary)] mt-1">
-                    {formatNumber(calculatedEstimate.totalNet)}
-                  </p>
-                </Card>
-                <Card variant="glass" padding="sm">
-                  <p className="text-[length:var(--text-xs)] text-[var(--text-muted)]">
-                    {t('studentGuidance.rawScoreLabel')}
-                  </p>
-                  <p className="text-[length:var(--text-xl)] font-bold text-[var(--text-primary)] mt-1">
-                    {formatNumber(calculatedEstimate.rawScore)}
-                  </p>
-                </Card>
-                <Card variant="glass" padding="sm">
-                  <p className="text-[length:var(--text-xs)] text-[var(--text-muted)]">
-                    {t('studentGuidance.placementScoreLabel')}
-                  </p>
-                  <p className="text-[length:var(--text-xl)] font-bold text-[var(--accent-primary)] mt-1">
-                    {formatNumber(calculatedEstimate.placementScore)}
-                  </p>
-                </Card>
-              </div>
-            </div>
-          </Card>
+          <ScoreCalculatorTab
+            studentUid={firebaseUser.uid}
+            onTransferToTercih={handleTransferToTercih}
+          />
         )}
 
-        {activeTab === 'channels' && (
-          <section>
-            {youtubeItems.length === 0 ? (
-              <EmptyState
-                title={t('studentGuidance.emptyChannelsTitle')}
-                description={t('studentGuidance.emptyChannelsDesc')}
-              />
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                {youtubeItems.map((yt) => (
-                  <Card key={yt.id} padding="md">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-[length:var(--text-sm)] font-bold text-[var(--text-primary)]">
-                          {yt.title}
-                        </p>
-                        <p className="text-[length:var(--text-xs)] text-[var(--text-secondary)]">
-                          {yt.channelName}
-                        </p>
-                      </div>
-                      <Badge tone="neutral" size="sm">
-                        {yt.subjectTitle ?? yt.resourceType}
-                      </Badge>
-                    </div>
-                    <div className="mt-3 flex justify-end">
-                      <a
-                        href={yt.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 text-[length:var(--text-xs)] font-semibold text-[var(--accent-primary)] hover:underline"
-                      >
-                        {t('studentGuidance.openResourceLink')}
-                        <ExternalLink className="h-3.5 w-3.5" />
-                      </a>
-                    </div>
-                  </Card>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
+        {activeTab === 'channels' && <ChannelsResourcesTab items={youtubeItems} />}
 
         {activeTab === 'topics' && (
-          <Card padding="md">
-            <div className="space-y-4">
-              <Select
-                label={t('studentGuidance.levelLabel')}
-                value={selectedLevelId}
-                onChange={(e) => void handleLevelChange(e.target.value)}
-                options={levels.map((lvl) => ({
-                  value: lvl.id,
-                  label: lvl.title,
-                }))}
-              />
-              {subjects.length === 0 ? (
-                <EmptyState
-                  title={t('studentGuidance.emptyCurriculumTitle')}
-                  description={t('studentGuidance.emptyCurriculumDesc')}
-                />
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {subjects.map((sub) => (
-                    <Card key={sub.id} variant="glass" padding="sm">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[length:var(--text-sm)] font-semibold text-[var(--text-primary)]">
-                          {sub.title}
-                        </span>
-                        <Badge tone="accent" size="sm">
-                          {sub.questionCount} {t('studentGuidance.questionUnit')}
-                        </Badge>
-                      </div>
-                    </Card>
-                  ))}
-                </div>
-              )}
-            </div>
-          </Card>
+          <TopicsDistributionTab
+            levels={levels}
+            subjects={subjects}
+            selectedLevelId={selectedLevelId}
+            onLevelChange={(lvlId) => void handleLevelChange(lvlId)}
+          />
         )}
 
         {activeTab === 'careers' && (
-          <EmptyState
-            title={t('studentGuidance.careersReadyTitle')}
-            description={t('studentGuidance.careersReadyDesc')}
-            actionLabel={t('studentGuidance.goToPersonalityCta')}
-            onAction={() => onNavigate('/ogrenci/kisilik-analizleri')}
+          <CareerGuideTab
+            onExploreDepartments={handleTransferToTercih}
+            onGoToPersonality={() => onNavigate('/ogrenci/kisilik-analizleri')}
           />
         )}
 
@@ -515,7 +286,7 @@ export const StudentGuidanceHubPage: React.FC<PageComponentProps> = ({
                     className="inline-flex items-center gap-1.5 text-[length:var(--text-xs)] font-semibold text-[var(--accent-primary)] hover:underline"
                   >
                     {t('studentGuidance.openOfficialPlatform')}
-                    <ExternalLink className="h-3.5 w-3.5" />
+                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                   </a>
                 </div>
               </Card>
