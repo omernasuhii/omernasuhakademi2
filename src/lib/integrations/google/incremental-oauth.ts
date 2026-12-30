@@ -6,7 +6,10 @@ import {
   setMemoryAccessToken,
   setSigningInFlag,
 } from '@/lib/infra/firebase';
-import { httpRequest } from '@/lib/infra/http';
+import {
+  callGetManualOAuthUrl,
+  getCloudFunctionHttpUrl,
+} from '@/lib/services/functions-client.service';
 
 export interface IncrementalOAuthResult {
   user: User;
@@ -93,9 +96,7 @@ export async function requestIncrementalGoogleScopes(
 }
 
 export async function fetchManualOAuthUrl(): Promise<ManualOAuthUrlResponse> {
-  return httpRequest<ManualOAuthUrlResponse>('/api/oauth/manual/url', {
-    method: 'GET',
-  });
+  return callGetManualOAuthUrl();
 }
 
 export async function startManualOAuthFlow(): Promise<{
@@ -130,9 +131,23 @@ export async function startManualOAuthFlow(): Promise<{
 export function subscribeManualOAuthMessages(
   onResult: (event: ManualOAuthCallbackEvent) => void
 ): () => void {
+  const expectedCallbackOrigin = (() => {
+    try {
+      return new URL(getCloudFunctionHttpUrl('handleManualOAuthCallback')).origin;
+    } catch {
+      return '';
+    }
+  })();
+
   const handleMessage = (event: MessageEvent<unknown>) => {
     const origin = event.origin;
-    if (!origin.endsWith('.run.app') && !origin.includes('localhost')) {
+    const isAllowedOrigin =
+      (expectedCallbackOrigin && origin === expectedCallbackOrigin) ||
+      origin.endsWith('.cloudfunctions.net') ||
+      origin.endsWith('.run.app') ||
+      origin.includes('localhost') ||
+      origin.includes('127.0.0.1');
+    if (!isAllowedOrigin) {
       return;
     }
 

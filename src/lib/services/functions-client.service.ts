@@ -46,6 +46,19 @@ function getFunctionsClient(): Functions {
   return functionsInstance;
 }
 
+export function getCloudFunctionHttpUrl(functionName: string): string {
+  const projectId =
+    (typeof app.options.projectId === 'string' && app.options.projectId.trim()) ||
+    'gen-lang-client-0140076974';
+  const metaEnv = (import.meta.env ?? {}) as Record<string, string | undefined>;
+  if (metaEnv.VITE_USE_FIREBASE_EMULATOR === 'true') {
+    const port = Number(metaEnv.VITE_FUNCTIONS_EMULATOR_PORT || '5001');
+    const safePort = Number.isFinite(port) && port > 0 ? port : 5001;
+    return `http://127.0.0.1:${safePort}/${projectId}/${FUNCTIONS_REGION}/${functionName}`;
+  }
+  return `https://${FUNCTIONS_REGION}-${projectId}.cloudfunctions.net/${functionName}`;
+}
+
 function mapFunctionsError(err: unknown, operation: string): AppError {
   const rawMessage = err instanceof Error ? err.message : String(err);
   const rawCode =
@@ -2959,44 +2972,27 @@ export interface UpdateCoachCustomCodeResult {
 export async function callCheckRegistrationAvailability(
   input: CheckRegistrationAvailabilityInput
 ): Promise<CheckRegistrationAvailabilityResult> {
-  return invokeWithFallback<
+  return invokeCallable<
     CheckRegistrationAvailabilityInput,
     CheckRegistrationAvailabilityResult
-  >('checkRegistrationAvailability', input, async (req) => {
-    const { fallbackCheckRegistrationAvailability } = await import(
-      './fallback-auth-registration.service'
-    );
-    return fallbackCheckRegistrationAvailability(req);
-  });
+  >('checkRegistrationAvailability', stripUndefinedDeep(input));
 }
 
 export async function callSendWhatsAppOtp(
   input: SendWhatsAppOtpInput
 ): Promise<SendWhatsAppOtpResult> {
-  return invokeWithFallback<SendWhatsAppOtpInput, SendWhatsAppOtpResult>(
+  return invokeCallable<SendWhatsAppOtpInput, SendWhatsAppOtpResult>(
     'sendWhatsAppOtp',
-    input,
-    async (req) => {
-      const { fallbackSendWhatsAppOtp } = await import(
-        './fallback-auth-registration.service'
-      );
-      return fallbackSendWhatsAppOtp(req);
-    }
+    stripUndefinedDeep(input)
   );
 }
 
 export async function callVerifyWhatsAppOtp(
   input: VerifyWhatsAppOtpInput
 ): Promise<VerifyWhatsAppOtpResult> {
-  return invokeWithFallback<VerifyWhatsAppOtpInput, VerifyWhatsAppOtpResult>(
+  return invokeCallable<VerifyWhatsAppOtpInput, VerifyWhatsAppOtpResult>(
     'verifyWhatsAppOtp',
-    input,
-    async (req) => {
-      const { fallbackVerifyWhatsAppOtp } = await import(
-        './fallback-auth-registration.service'
-      );
-      return fallbackVerifyWhatsAppOtp(req);
-    }
+    stripUndefinedDeep(input)
   );
 }
 
@@ -4807,6 +4803,7 @@ export interface GetTercihAiRecommendationInput {
   preferredCities?: string[];
   preferredKeywords?: string | null;
   orgId?: string | null;
+  basket?: GuidanceDepartmentDto[];
 }
 
 export interface GetTercihAiRecommendationResult {
@@ -4864,4 +4861,115 @@ export async function callIssueCalendarFeedToken(): Promise<IssueCalendarFeedTok
     {}
   );
 }
+
+// ============================================================================
+// TAŞINAN SUNUCU UÇ NOKTALARI (CLOUD FUNCTIONS CALLABLES)
+// ============================================================================
+
+export interface AiDistributeTaskPoolInput {
+  studentLabel: string;
+  selectedDays: readonly number[];
+  dayLabels: Record<number, string>;
+  existingDayLoadMinutes: Record<number, number>;
+  idealTasksPerDay: number;
+  preserveVideoOrder: boolean;
+  prioritizeMockExams: boolean;
+  coachInstruction: string;
+  items: Array<{
+    id: string;
+    title: string;
+    taskTypeId: string;
+    subjectTitle: string;
+    plannedMinutes: number;
+    targetQuestions: number;
+    splitMode: 'auto' | 'manual';
+    splitDays: number;
+    isVideo: boolean;
+    isExam: boolean;
+  }>;
+}
+
+export interface AiDistributeTaskPoolResult {
+  strategySummary: string;
+  assignments: Array<{
+    itemId: string;
+    dayOfWeek: number;
+    partIndex: number;
+    totalParts: number;
+    plannedMinutes: number;
+    targetQuestions: number;
+    note: string | null;
+  }>;
+  modelUsed: string;
+}
+
+export async function callAiDistributeTaskPool(
+  input: AiDistributeTaskPoolInput
+): Promise<AiDistributeTaskPoolResult> {
+  return invokeCallable<AiDistributeTaskPoolInput, AiDistributeTaskPoolResult>(
+    'aiDistributeTaskPool',
+    stripUndefinedDeep(input)
+  );
+}
+
+export interface GenerateAiTextProxyInput {
+  prompt: string;
+  systemInstruction?: string;
+  model?: string;
+  maxOutputTokens?: number;
+  temperature?: number;
+  imageBase64?: string;
+  imageMimeType?: string;
+}
+
+export interface GenerateAiTextProxyResult {
+  text: string;
+  modelUsed: GeminiModelOption;
+  tokenUsage: {
+    promptTokens: number;
+    completionTokens: number;
+    totalTokens: number;
+  };
+  latencyMs: number;
+}
+
+export async function callGenerateAiTextProxy(
+  input: GenerateAiTextProxyInput
+): Promise<GenerateAiTextProxyResult> {
+  return invokeCallable<GenerateAiTextProxyInput, GenerateAiTextProxyResult>(
+    'generateAiTextProxy',
+    stripUndefinedDeep(input)
+  );
+}
+
+export async function callGetServerSecretsStatus(): Promise<{
+  secrets: GoLiveReadinessReport['secrets'];
+}> {
+  return invokeCallable<
+    Record<string, never>,
+    { secrets: GoLiveReadinessReport['secrets'] }
+  >('getServerSecretsStatus', {});
+}
+
+export async function callGetGoogleMapsConfig(): Promise<{ apiKey: string }> {
+  return invokeCallable<Record<string, never>, { apiKey: string }>(
+    'getGoogleMapsConfig',
+    {}
+  );
+}
+
+export interface ManualOAuthUrlCallableResult {
+  configured: boolean;
+  redirectUri: string;
+  url?: string;
+  missing?: string[];
+}
+
+export async function callGetManualOAuthUrl(): Promise<ManualOAuthUrlCallableResult> {
+  return invokeCallable<Record<string, never>, ManualOAuthUrlCallableResult>(
+    'getManualOAuthUrl',
+    {}
+  );
+}
+
 

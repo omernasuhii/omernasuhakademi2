@@ -12,7 +12,6 @@ import {
   X,
 } from 'lucide-react';
 import { Badge, Button, Card, EmptyState, Input, Select, toast } from '@/components/ui';
-import { auth } from '@/lib/infra/firebase';
 import { searchDynamicGuidanceDepartments } from '@/lib/services/dynamic-catalog.service';
 import { errorService } from '@/lib/services/error.service';
 import {
@@ -251,74 +250,17 @@ export const TercihRobotTab: React.FC<TercihRobotTabProps> = ({
         preferredCities: cityFilter !== 'ALL' ? [cityFilter] : [],
         preferredKeywords: queryText.trim() || null,
         orgId,
+        basket,
       });
       setAiRecommendation(res);
       toast.success(t('studentGuidance.tercih.aiReadyToast'));
-    } catch {
-      try {
-        const idToken = await auth.currentUser?.getIdToken();
-        if (!idToken) {
-          throw new Error('Oturum doğrulaması gerekli.');
-        }
-        const candidatePool = items.slice(0, 36);
-        const resp = await fetch('/api/tercih/ai-recommend', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${idToken}`,
-          },
-          body: JSON.stringify({
-            scoreType: scoreType === 'ALL' ? 'SAY' : scoreType,
-            studentRank: parsedStudentRank,
-            preferredCities: cityFilter !== 'ALL' ? [cityFilter] : [],
-            preferredKeywords: queryText.trim() || null,
-            candidates: candidatePool,
-            basket,
-          }),
-        });
-        const data = (await resp.json()) as {
-          message?: string;
-          coachSummary?: string;
-          strategicTips?: string[];
-          reachIds?: string[];
-          targetIds?: string[];
-          safeIds?: string[];
-          modelUsed?: string;
-          providerMode?: 'live' | 'emulator_stub';
-        };
-        if (!resp.ok) {
-          throw new Error(data.message || t('studentGuidance.tercih.aiFailed'));
-        }
-
-        const byId = new Map(candidatePool.map((d) => [d.id, d]));
-        const mapIds = (ids?: string[]): GuidanceDepartmentDto[] =>
-          (ids ?? [])
-            .map((id) => byId.get(id))
-            .filter((d): d is NormalizedGuidanceDepartment => Boolean(d));
-
-        const reach = mapIds(data.reachIds);
-        const target = mapIds(data.targetIds);
-        const safe = mapIds(data.safeIds);
-
-        setAiRecommendation({
-          reach,
-          target,
-          safe,
-          coachSummary: data.coachSummary || '',
-          strategicTips: data.strategicTips ?? [],
-          modelUsed: data.modelUsed ?? 'gemini-helium',
-          providerMode: data.providerMode ?? 'live',
-          remainingQuota: null,
-        });
-        toast.success(t('studentGuidance.tercih.aiReadyToast'));
-      } catch (err) {
-        errorService.capture(err, {
-          source: 'client',
-          collection: 'guidance_departments',
-          operation: 'TercihRobotTab.getAiRecommendation',
-        });
-        toast.error(err instanceof Error ? err.message : t('studentGuidance.tercih.aiFailed'));
-      }
+    } catch (err) {
+      errorService.capture(err, {
+        source: 'client',
+        collection: 'guidance_departments',
+        operation: 'TercihRobotTab.getAiRecommendation',
+      });
+      toast.error(err instanceof Error ? err.message : t('studentGuidance.tercih.aiFailed'));
     } finally {
       setIsLoadingAi(false);
     }

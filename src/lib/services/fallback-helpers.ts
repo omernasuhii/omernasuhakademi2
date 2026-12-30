@@ -297,48 +297,8 @@ export interface ServerAiGenerateResponse {
 export async function callServerAiGenerate(
   input: ServerAiGenerateRequest
 ): Promise<ServerAiGenerateResponse> {
-  const token = await getAuthBearerToken();
-  const res = await fetch('/api/ai/generate', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify(input),
-  });
-
-  const payload = (await res.json().catch(() => ({}))) as Record<
-    string,
-    unknown
-  >;
-  if (!res.ok) {
-    const code =
-      typeof payload.errorCode === 'string'
-        ? payload.errorCode
-        : 'AI_GENERATION_FAILED';
-    const msg =
-      typeof payload.message === 'string'
-        ? payload.message
-        : 'Yapay zeka servisi şu anda yanıt veremedi.';
-    throw new AppError(code, msg, res.status >= 500 ? 'error' : 'warning');
-  }
-
-  const tokenUsageRaw = (payload.tokenUsage ?? {}) as Record<string, unknown>;
-  const modelUsed: GeminiModelOption =
-    payload.modelUsed === 'gemini-2.5-pro'
-      ? 'gemini-2.5-pro'
-      : 'gemini-2.5-flash';
-
-  return {
-    text: typeof payload.text === 'string' ? payload.text : '',
-    modelUsed,
-    tokenUsage: {
-      promptTokens: Number(tokenUsageRaw.promptTokens ?? 0),
-      completionTokens: Number(tokenUsageRaw.completionTokens ?? 0),
-      totalTokens: Number(tokenUsageRaw.totalTokens ?? 0),
-    },
-    latencyMs: Number(payload.latencyMs ?? 0),
-  };
+  const { callGenerateAiTextProxy } = await import('./functions-client.service');
+  return callGenerateAiTextProxy(input);
 }
 
 export async function readUserAiQuotaPools(

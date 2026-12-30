@@ -299,6 +299,16 @@ export const getTercihAiRecommendation = onCall(
     const keywordTokens = preferredKeywords
       ? slugifyTr(preferredKeywords).split('-').filter((tok) => tok.length >= 2)
       : [];
+    const basketSummary = Array.isArray(body.basket)
+      ? body.basket
+          .filter((b): b is Record<string, unknown> => b !== null && typeof b === 'object')
+          .slice(0, 24)
+          .map(
+            (b, i) =>
+              `${i + 1}. ${cleanOptString(b.universityName, 120) ?? ''} - ${cleanOptString(b.departmentName, 120) ?? ''} (${cleanOptString(b.city, 60) ?? ''}, #${cleanOptNum(b.minRank, 1, 5_000_000) ?? '-'})`
+          )
+          .join('\n')
+      : '';
 
     const reservation = await reserveAndConsumeAiQuota(db, {
       userId: uid,
@@ -360,6 +370,7 @@ export const getTercihAiRecommendation = onCall(
         studentScore !== null ? `Yerleştirme Puanı: ${studentScore}` : null,
         preferredCities.length > 0 ? `Tercih Edilen Şehirler: ${preferredCities.join(', ')}` : null,
         preferredKeywords ? `İlgi Alanı / Bölüm Anahtar Kelimeleri: ${preferredKeywords}` : null,
+        basketSummary ? `\nMevcut Tercih Sepeti:\n${basketSummary}` : null,
         '',
         'Aday Bölümler:',
         candidateSummaryLines || '(Katalogda bu aralıkta kayıt bulunamadı)',

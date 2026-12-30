@@ -31,8 +31,6 @@ import {
 } from '@/lib/utils/access-gate-rules';
 import { AppError } from './error.service';
 import type {
-  CheckRegistrationAvailabilityInput,
-  CheckRegistrationAvailabilityResult,
   CompleteStudentStep2ParentInput,
   CompleteStudentStep2ParentResult,
   CompleteStudentStep3OnboardingInput,
@@ -48,12 +46,8 @@ import type {
   ResolveAndConnectByCodeResult,
   ReviewCoachApprovalAdminInput,
   ReviewCoachApprovalAdminResult,
-  SendWhatsAppOtpInput,
-  SendWhatsAppOtpResult,
   UpdateCoachCustomCodeInput,
   UpdateCoachCustomCodeResult,
-  VerifyWhatsAppOtpInput,
-  VerifyWhatsAppOtpResult,
 } from './functions-client.service';
 
 const WIZARD_DRAFT_PREFIX = 'focuson_student_wizard_';
@@ -125,75 +119,14 @@ export function isLocalPhoneVerifiedOrDeferred(uid: string): {
   }
 }
 
-async function postAuthApi<TResponse>(
-  url: string,
-  payload: unknown
-): Promise<TResponse> {
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload ?? {}),
-  });
-  const data = (await response.json().catch(() => ({}))) as Record<
-    string,
-    unknown
-  >;
-  if (!response.ok) {
-    const code =
-      typeof data.errorCode === 'string' ? data.errorCode : 'AUTH_API_ERROR';
-    const message =
-      typeof data.message === 'string' ? data.message : 'İşlem başarısız oldu.';
-    throw new AppError(code, message, 'warning');
+export function markLocalPhoneVerified(uid: string, normalizedPhone: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(`${OTP_VERIFIED_PREFIX}${uid}`, normalizedPhone);
+    window.localStorage.removeItem(`${PHONE_DEFERRED_PREFIX}${uid}`);
+  } catch {
+    // ignore storage errors
   }
-  return data as TResponse;
-}
-
-export async function fallbackCheckRegistrationAvailability(
-  input: CheckRegistrationAvailabilityInput
-): Promise<CheckRegistrationAvailabilityResult> {
-  return postAuthApi<CheckRegistrationAvailabilityResult>(
-    '/api/auth/otp/check-availability',
-    input
-  );
-}
-
-export async function fallbackSendWhatsAppOtp(
-  input: SendWhatsAppOtpInput
-): Promise<SendWhatsAppOtpResult> {
-  return postAuthApi<SendWhatsAppOtpResult>('/api/auth/otp/send', input);
-}
-
-export async function fallbackVerifyWhatsAppOtp(
-  input: VerifyWhatsAppOtpInput
-): Promise<VerifyWhatsAppOtpResult> {
-  const res = await postAuthApi<VerifyWhatsAppOtpResult>(
-    '/api/auth/otp/verify',
-    input
-  );
-  const currentUser = auth.currentUser;
-  if (res.verified && currentUser) {
-    try {
-      window.localStorage.setItem(
-        `${OTP_VERIFIED_PREFIX}${currentUser.uid}`,
-        res.normalizedPhone
-      );
-      window.localStorage.removeItem(
-        `${PHONE_DEFERRED_PREFIX}${currentUser.uid}`
-      );
-    } catch {
-      // ignore storage errors
-    }
-    const existing = await getDoc(doc(db, 'users', currentUser.uid)).catch(
-      () => null
-    );
-    if (existing?.exists()) {
-      await updateDoc(doc(db, 'users', currentUser.uid), {
-        phone: res.normalizedPhone,
-        updatedAt: serverTimestamp(),
-      }).catch(() => {});
-    }
-  }
-  return res;
 }
 
 export async function fallbackDeferPhoneVerification(

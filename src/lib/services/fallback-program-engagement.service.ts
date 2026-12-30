@@ -16,7 +16,6 @@ import { db } from '@/lib/infra/firebase';
 import { loadFocusonMasterCatalogPreset } from '@/lib/data/master-catalog/load-focuson-master-bundle';
 import { AppError } from './error.service';
 import {
-  getAuthBearerToken,
   isHqAdminActor,
   requireCurrentUid,
 } from './fallback-helpers';
@@ -597,7 +596,6 @@ export async function fallbackSearchDepartments(
 export async function fallbackGetTercihAiRecommendation(
   input: GetTercihAiRecommendationInput
 ): Promise<GetTercihAiRecommendationResult> {
-  const token = await getAuthBearerToken();
   const candidatesRes = await fallbackSearchDepartments({
     scoreType: input.scoreType,
     queryText: input.preferredKeywords ?? undefined,
@@ -620,58 +618,19 @@ export async function fallbackGetTercihAiRecommendation(
     }
   }
 
-  let coachSummary =
-    'Sıralamanıza göre erişilebilir hedefler, gerçekçi çekirdek tercihler ve güvenli emniyet bandı dengelendi.';
-  let strategicTips: string[] = [
-    'İlk 4-5 sırayı hayal/yüksek hedef programlara ayırın.',
-    'Orta blokta sıralamanızın ±%15 çevresindeki programları yoğunlaştırın.',
-    'Son sıralarda mutlaka kendi sıralamanızın %20+ altında güvenli seçenekler bulundurun.',
-  ];
-  let modelUsed = 'deterministic-band-engine';
-  let providerMode = 'server_express_gemini';
-
-  if (token) {
-    try {
-      const resp = await fetch('/api/tercih/ai-recommend', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          scoreType: input.scoreType,
-          studentRank: rank,
-          studentScore: input.studentScore ?? null,
-          preferredCities: input.preferredCities ?? [],
-          preferredKeywords: input.preferredKeywords ?? '',
-          candidates: [...reach, ...target, ...safe].slice(0, 18),
-        }),
-      });
-      if (resp.ok) {
-        const data = (await resp.json()) as {
-          coachSummary?: string;
-          strategicTips?: string[];
-          modelUsed?: string;
-        };
-        if (data.coachSummary) coachSummary = data.coachSummary;
-        if (Array.isArray(data.strategicTips) && data.strategicTips.length > 0) {
-          strategicTips = data.strategicTips;
-        }
-        if (data.modelUsed) modelUsed = data.modelUsed;
-      }
-    } catch {
-      providerMode = 'local_band_fallback';
-    }
-  }
-
   return {
     reach,
     target,
     safe,
-    coachSummary,
-    strategicTips,
-    modelUsed,
-    providerMode,
+    coachSummary:
+      'Sıralamanıza göre erişilebilir hedefler, gerçekçi çekirdek tercihler ve güvenli emniyet bandı dengelendi.',
+    strategicTips: [
+      'İlk 4-5 sırayı hayal/yüksek hedef programlara ayırın.',
+      'Orta blokta sıralamanızın ±%15 çevresindeki programları yoğunlaştırın.',
+      'Son sıralarda mutlaka kendi sıralamanızın %20+ altında güvenli seçenekler bulundurun.',
+    ],
+    modelUsed: 'deterministic-band-engine',
+    providerMode: 'local_band_fallback',
     remainingQuota: null,
   };
 }

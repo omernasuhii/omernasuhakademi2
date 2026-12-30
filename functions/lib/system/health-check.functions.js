@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getSystemGoLiveReadiness = exports.systemHealthPing = void 0;
+exports.getServerSecretsStatus = exports.getSystemGoLiveReadiness = exports.systemHealthPing = void 0;
 // FILE: functions/src/system/health-check.functions.ts
 const https_1 = require("firebase-functions/v2/https");
 const server_secrets_js_1 = require("../config/server-secrets.js");
@@ -183,6 +183,65 @@ exports.getSystemGoLiveReadiness = (0, https_1.onCall)({
         secrets,
         coreData,
         actionCodes,
+    };
+});
+/**
+ * HQ / Süper Admin yetkisiyle sunucu tarafındaki gizli anahtarların yapılandırma durumunu
+ * (hiçbir gizli değer sızdırmadan yalnızca boolean/sayaç olarak) döndürür.
+ */
+exports.getServerSecretsStatus = (0, https_1.onCall)({
+    region: REGION,
+    cors: true,
+    timeoutSeconds: 15,
+    memory: '128MiB',
+}, async (request) => {
+    if (!request.auth?.uid) {
+        throw new https_1.HttpsError('unauthenticated', 'Gizli anahtar durumunu görüntülemek için oturum açmalısınız.');
+    }
+    const token = (request.auth.token ?? {});
+    const email = typeof token.email === 'string' ? token.email.toLowerCase() : '';
+    const bootstrapAdminEmail = (process.env.BOOTSTRAP_SUPER_ADMIN_EMAIL?.trim().toLowerCase() ?? '');
+    const tokenRole = typeof token.role === 'string'
+        ? token.role
+        : typeof token.roleId === 'string'
+            ? token.roleId
+            : '';
+    let isAllowed = token.isSuperAdmin === true ||
+        token.isHqAdmin === true ||
+        tokenRole === 'super_admin' ||
+        tokenRole === 'hq_admin' ||
+        (Boolean(bootstrapAdminEmail) && email === bootstrapAdminEmail);
+    if (!isAllowed) {
+        const userSnap = await firebase_admin_js_1.db.collection('users').doc(request.auth.uid).get();
+        const userData = userSnap.data();
+        const dbRole = typeof userData?.primaryRoleId === 'string'
+            ? userData.primaryRoleId
+            : typeof userData?.roleId === 'string'
+                ? userData.roleId
+                : '';
+        isAllowed = dbRole === 'super_admin' || dbRole === 'hq_admin';
+    }
+    if (!isAllowed) {
+        throw new https_1.HttpsError('permission-denied', 'Bu işlem için Genel Merkez yöneticisi yetkisi gereklidir.');
+    }
+    return {
+        secrets: {
+            gemini: summarizeSecretGroup([(0, server_secrets_js_1.hasServerSecret)('GEMINI_API_KEY')]),
+            paytr: summarizeSecretGroup([
+                (0, server_secrets_js_1.hasServerSecret)('PAYTR_MERCHANT_ID'),
+                (0, server_secrets_js_1.hasServerSecret)('PAYTR_MERCHANT_KEY'),
+                (0, server_secrets_js_1.hasServerSecret)('PAYTR_MERCHANT_SALT'),
+            ]),
+            twilioWhatsApp: summarizeSecretGroup([
+                (0, server_secrets_js_1.hasServerSecret)('TWILIO_ACCOUNT_SID'),
+                (0, server_secrets_js_1.hasServerSecret)('TWILIO_AUTH_TOKEN'),
+                (0, server_secrets_js_1.hasServerSecret)('TWILIO_WHATSAPP_FROM'),
+            ]),
+            firebaseNativeMail: {
+                configured: true,
+                mode: 'firebase_auth_and_trigger_email',
+            },
+        },
     };
 });
 //# sourceMappingURL=health-check.functions.js.map

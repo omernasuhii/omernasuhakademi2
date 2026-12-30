@@ -16,7 +16,6 @@ import { AppError } from './error.service';
 import {
   assertValidSegment,
   generateRandomCode,
-  getAuthBearerToken,
   isHqAdminActor,
   isSuperAdminActor,
   requireCurrentUid,
@@ -94,20 +93,15 @@ export async function fallbackGetSystemGoLiveReadiness(): Promise<GoLiveReadines
   };
 
   try {
-    const token = await getAuthBearerToken();
-    const res = await fetch('/api/health/secrets-status', {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (res.ok) {
-      const json = (await res.json()) as {
-        secrets?: GoLiveReadinessReport['secrets'];
-      };
-      if (json.secrets) {
-        secrets = json.secrets;
-      }
+    const { callGetServerSecretsStatus } = await import(
+      './functions-client.service'
+    );
+    const json = await callGetServerSecretsStatus();
+    if (json.secrets) {
+      secrets = json.secrets;
     }
   } catch {
-    // Keep default unconfigured summary if health endpoint unreachable
+    // Keep default unconfigured summary if Cloud Function is unreachable
   }
 
   const [

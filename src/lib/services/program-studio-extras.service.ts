@@ -2,6 +2,7 @@
 import { doc, getDoc, serverTimestamp, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
 import { auth, db } from '@/lib/infra/firebase';
 import { errorService } from '@/lib/services/error.service';
+import { callAiDistributeTaskPool } from '@/lib/services/functions-client.service';
 import { computeBookStatsFromMaps } from '@/lib/services/student-books.service';
 import {
   WEEKLY_PROGRAM_COLLECTIONS,
@@ -539,7 +540,7 @@ export async function applyMilestoneRepetitionsOnPublish(params: {
 }
 
 /**
- * Sunucu tarafı `/api/program/ai-distribute-pool` Gemini uç noktasını Firebase ID token ile çağırır.
+ * Sunucu tarafı `aiDistributeTaskPool` Firebase Cloud Function uç noktasını çağırır.
  */
 export async function requestAiTaskPoolDistribution(params: {
   studentLabel: string;
@@ -554,57 +555,38 @@ export async function requestAiTaskPoolDistribution(params: {
   defaultMinutes: number;
   defaultQuestions: number;
 }): Promise<AiPoolDistributionResponse> {
-  const user = auth.currentUser;
-  if (!user) {
+  if (!auth.currentUser) {
     throw new Error('Yapay zekâ dağıtımı için aktif oturum gereklidir.');
   }
-  const token = await user.getIdToken();
 
-  const resp = await fetch('/api/program/ai-distribute-pool', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({
-      studentLabel: params.studentLabel,
-      selectedDays: params.selectedDays,
-      dayLabels: params.dayLabels,
-      existingDayLoadMinutes: params.existingDayLoadMinutes,
-      idealTasksPerDay: params.idealTasksPerDay,
-      preserveVideoOrder: params.preserveVideoOrder,
-      prioritizeMockExams: params.prioritizeMockExams,
-      coachInstruction: params.coachInstruction,
-      items: params.items.map((it) => ({
-        id: it.key,
-        title: it.title,
-        taskTypeId: it.taskTypeId,
-        subjectTitle: it.subjectTitle ?? 'Genel',
-        plannedMinutes: it.suggestedMinutes ?? params.defaultMinutes,
-        targetQuestions: it.suggestedQuestions ?? params.defaultQuestions,
-        splitMode: it.splitMode,
-        splitDays: it.splitDays,
-        isVideo: it.blockType === 'video_lesson' || it.taskTypeId === 'video_lesson',
-        isExam: it.blockType === 'mock_exam' || it.taskTypeId === 'mock_exam',
-      })),
-    }),
+  const data = await callAiDistributeTaskPool({
+    studentLabel: params.studentLabel,
+    selectedDays: params.selectedDays,
+    dayLabels: params.dayLabels,
+    existingDayLoadMinutes: params.existingDayLoadMinutes,
+    idealTasksPerDay: params.idealTasksPerDay,
+    preserveVideoOrder: params.preserveVideoOrder,
+    prioritizeMockExams: params.prioritizeMockExams,
+    coachInstruction: params.coachInstruction,
+    items: params.items.map((it) => ({
+      id: it.key,
+      title: it.title,
+      taskTypeId: it.taskTypeId,
+      subjectTitle: it.subjectTitle ?? 'Genel',
+      plannedMinutes: it.suggestedMinutes ?? params.defaultMinutes,
+      targetQuestions: it.suggestedQuestions ?? params.defaultQuestions,
+      splitMode: it.splitMode,
+      splitDays: it.splitDays,
+      isVideo: it.blockType === 'video_lesson' || it.taskTypeId === 'video_lesson',
+      isExam: it.blockType === 'mock_exam' || it.taskTypeId === 'mock_exam',
+    })),
   });
 
-  const data = (await resp.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!resp.ok) {
-    const msg =
-      typeof data.message === 'string' && data.message.trim()
-        ? data.message.trim()
-        : 'Yapay zekâ dağıtımı sırasında bir hata oluştu.';
-    throw new Error(msg);
-  }
-
   return {
-    strategySummary:
-      typeof data.strategySummary === 'string' ? data.strategySummary : '',
+    strategySummary: data.strategySummary || '',
     assignments: Array.isArray(data.assignments)
       ? (data.assignments as AiPoolDistributionAssignment[])
       : [],
-    modelUsed: typeof data.modelUsed === 'string' ? data.modelUsed : 'gemini-helium',
+    modelUsed: data.modelUsed || 'gemini-helium',
   };
 }

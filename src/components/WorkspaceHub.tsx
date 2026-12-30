@@ -35,6 +35,7 @@ import {
   setDormantIntegrationActivated,
   WorkspaceItem,
 } from '@/lib/integrations/google';
+import { getCloudFunctionHttpUrl } from '@/lib/services/functions-client.service';
 import { ConfirmDialog } from './ConfirmDialog';
 
 const LazyMapsPanel = lazy(() =>
@@ -329,8 +330,7 @@ export function WorkspaceHub({
   const displayName =
     firebaseUser?.displayName || firebaseUser?.email || localUsername || 'Kullanıcı';
 
-  const callbackUrl =
-    typeof window !== 'undefined' ? `${window.location.origin}/auth/callback` : '/auth/callback';
+  const callbackUrl = getCloudFunctionHttpUrl('handleManualOAuthCallback');
 
   return (
     <div className="min-h-screen w-full bg-[#f4f5f7] text-slate-900" data-dormant-ver={dormantVersion}>

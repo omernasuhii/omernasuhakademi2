@@ -11,7 +11,7 @@ import {
 } from '@vis.gl/react-google-maps';
 import { BookmarkPlus, MapPin, Search } from 'lucide-react';
 import { env } from '@/lib/infra/env';
-import { httpRequest } from '@/lib/infra/http';
+import { callGetGoogleMapsConfig } from '@/lib/services/functions-client.service';
 
 export interface MapPlaceResult {
   id: string;
@@ -230,7 +230,7 @@ export function MapsPanel({ onSavePlace }: MapsPanelProps) {
   useEffect(() => {
     if (apiKey) return;
     let cancelled = false;
-    httpRequest<{ apiKey?: string }>('/api/maps/config')
+    callGetGoogleMapsConfig()
       .then((data) => {
         if (!cancelled && data.apiKey) {
           setApiKey(data.apiKey);

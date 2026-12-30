@@ -77,6 +77,7 @@ export {
 export { generateCoachCopilotResponse } from './ai/coach-copilot.functions.js';
 
 export { getMyAiQuotaPools } from './ai/ai-quota.functions.js';
+export { generateAiTextProxy } from './ai/general-ai-proxy.functions.js';
 
 export {
   enrollOrgStudent,
@@ -166,7 +167,14 @@ export {
 export {
   systemHealthPing,
   getSystemGoLiveReadiness,
+  getServerSecretsStatus,
 } from './system/health-check.functions.js';
+
+export {
+  getGoogleMapsConfig,
+  getManualOAuthUrl,
+  handleManualOAuthCallback,
+} from './system/integrations-config.functions.js';
 
 export {
   logSystemError,
@@ -235,6 +243,8 @@ export {
   fetchYoutubePlaylist,
   aiDistributeWeeklyTasks,
 } from './program/youtube-distributor.functions.js';
+
+export { aiDistributeTaskPool } from './program/program-ai-pool.functions.js';
 
 export { onExamResultCreatedAutoCloseTask } from './program/exam-program-autoclose.trigger.js';
 

@@ -268,3 +268,83 @@ export const getSystemGoLiveReadiness = onCall(
     };
   }
 );
+
+/**
+ * HQ / Süper Admin yetkisiyle sunucu tarafındaki gizli anahtarların yapılandırma durumunu
+ * (hiçbir gizli değer sızdırmadan yalnızca boolean/sayaç olarak) döndürür.
+ */
+export const getServerSecretsStatus = onCall(
+  {
+    region: REGION,
+    cors: true,
+    timeoutSeconds: 15,
+    memory: '128MiB',
+  },
+  async (request): Promise<{ secrets: GoLiveReadinessReport['secrets'] }> => {
+    if (!request.auth?.uid) {
+      throw new HttpsError(
+        'unauthenticated',
+        'Gizli anahtar durumunu görüntülemek için oturum açmalısınız.'
+      );
+    }
+
+    const token = (request.auth.token ?? {}) as Record<string, unknown>;
+    const email = typeof token.email === 'string' ? token.email.toLowerCase() : '';
+    const bootstrapAdminEmail = (
+      process.env.BOOTSTRAP_SUPER_ADMIN_EMAIL?.trim().toLowerCase() ?? ''
+    );
+    const tokenRole =
+      typeof token.role === 'string'
+        ? token.role
+        : typeof token.roleId === 'string'
+          ? token.roleId
+          : '';
+
+    let isAllowed =
+      token.isSuperAdmin === true ||
+      token.isHqAdmin === true ||
+      tokenRole === 'super_admin' ||
+      tokenRole === 'hq_admin' ||
+      (Boolean(bootstrapAdminEmail) && email === bootstrapAdminEmail);
+
+    if (!isAllowed) {
+      const userSnap = await db.collection('users').doc(request.auth.uid).get();
+      const userData = userSnap.data();
+      const dbRole =
+        typeof userData?.primaryRoleId === 'string'
+          ? userData.primaryRoleId
+          : typeof userData?.roleId === 'string'
+            ? userData.roleId
+            : '';
+      isAllowed = dbRole === 'super_admin' || dbRole === 'hq_admin';
+    }
+
+    if (!isAllowed) {
+      throw new HttpsError(
+        'permission-denied',
+        'Bu işlem için Genel Merkez yöneticisi yetkisi gereklidir.'
+      );
+    }
+
+    return {
+      secrets: {
+        gemini: summarizeSecretGroup([hasServerSecret('GEMINI_API_KEY')]),
+        paytr: summarizeSecretGroup([
+          hasServerSecret('PAYTR_MERCHANT_ID'),
+          hasServerSecret('PAYTR_MERCHANT_KEY'),
+          hasServerSecret('PAYTR_MERCHANT_SALT'),
+        ]),
+        twilioWhatsApp: summarizeSecretGroup([
+          hasServerSecret('TWILIO_ACCOUNT_SID'),
+          hasServerSecret('TWILIO_AUTH_TOKEN'),
+          hasServerSecret('TWILIO_WHATSAPP_FROM'),
+        ]),
+        firebaseNativeMail: {
+          configured: true,
+          mode: 'firebase_auth_and_trigger_email',
+        },
+      },
+    };
+  }
+);
+
