@@ -98,7 +98,8 @@ export const PAGE_COMPONENT_REGISTRY: Partial<
   '/ogrenci/etkinlikler': () => import('@/pages/student/StudentEventsPage'),
   '/koc/etkinlikler': () => import('@/pages/coach/CoachEventsPage'),
   '/koc/genel-degerlendirme': () =>
-    import('@/pages/coach/CoachPeriodicReportsPage'),
+    import('@/pages/coach/CoachOverallAssessmentPage'),
+  '/koc/raporlar': () => import('@/pages/coach/CoachPeriodicReportsPage'),
   '/ogrenci/topluluk': () => import('@/pages/student/StudentCommunityPage'),
   '/ogrenci/yapay-zeka-asistan': () =>
     import('@/pages/student/StudentAiAssistantPage'),

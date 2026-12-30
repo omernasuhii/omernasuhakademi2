@@ -1,6 +1,7 @@
 // FILE: src/components/program/ProgramBlockEditorModal.tsx
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { AlertTriangle, BookMarked, BookOpen, Clock, Info, Lock, Repeat, X } from 'lucide-react';
+import { GoogleDriveAttachButton } from '@/components/google/GoogleDriveAttachButton';
 import {
   filterSubjectsForStudentTrack, getDynamicCurriculumLevels, getDynamicCurriculumSubjects,
   getDynamicCurriculumTopics, listDynamicYoutubeResources,
@@ -15,7 +16,12 @@ import type { NormalizedCuratedYoutubeResource } from '@/lib/utils/legacy-youtub
 import {
   DEFAULT_PROGRAM_TASK_TYPES, type DynamicProgramTaskTypeConfig, type TaskMeasurementMode,
 } from '@/lib/utils/program-calculations';
-import { SPACED_REPETITION_OFFSETS_DAYS } from '@/lib/utils/program-spaced-repetition';
+import {
+  buildVirtualBookOption,
+  MILESTONE_REPETITION_OFFSETS_DAYS,
+  SPACED_REPETITION_OFFSETS_DAYS,
+  type SpacedRepetitionModel,
+} from '@/lib/utils/program-spaced-repetition';
 import {
   detectDayTimeConflicts, getDayOfWeekFromIsoDate, isValidIsoDateString, parseClockTimeToMinutes,
   PROGRAM_DAYS_OF_WEEK, type ProgramDayOfWeek,
@@ -46,6 +52,7 @@ export interface ProgramBlockEditorModalProps {
   weekStartIso?: string | null;
   availableTaskTypes?: readonly DynamicProgramTaskTypeConfig[];
   studentActiveBooks?: readonly StudentActiveBookOption[];
+  repetitionModel?: SpacedRepetitionModel;
   onClose: () => void;
   onSubmit: (value: ProgramBlockEditorDraftValue) => void;
 }
@@ -113,7 +120,8 @@ function buildInitialForm(
 
 export const ProgramBlockEditorModal: React.FC<ProgramBlockEditorModalProps> = ({
   isOpen, mode, initialDayOfWeek, editingBlock, existingWeekBlocks, permissions,
-  studentTrackId, weekStartIso, availableTaskTypes, studentActiveBooks, onClose, onSubmit,
+  studentTrackId, weekStartIso, availableTaskTypes, studentActiveBooks,
+  repetitionModel = 'daily_1_3_7_14_30', onClose, onSubmit,
 }) => {
   const { t } = useI18nStore();
   const headingId = useId();
@@ -186,14 +194,32 @@ export const ProgramBlockEditorModal: React.FC<ProgramBlockEditorModalProps> = (
     return [...books].sort((a, b) => Number(b.subjectId === form.subjectId) - Number(a.subjectId === form.subjectId));
   }, [studentActiveBooks, form.subjectId]);
 
+  const virtualBookOptions = useMemo(
+    () => [
+      buildVirtualBookOption(2, form.subjectId || null, form.subjectTitle || null),
+      buildVirtualBookOption(3, form.subjectId || null, form.subjectTitle || null),
+    ],
+    [form.subjectId, form.subjectTitle]
+  );
+
   const spacedRepDates = useMemo(() => {
     if (!form.spacedRepetitionEnabled || !weekStartIso || !isValidIsoDateString(weekStartIso)) return [];
     const baseIso = addDaysToIsoDate(weekStartIso, form.dayOfWeek - 1);
-    return SPACED_REPETITION_OFFSETS_DAYS.map((offset) => ({
+    const offsets =
+      repetitionModel === 'milestone_4w_12w'
+        ? MILESTONE_REPETITION_OFFSETS_DAYS
+        : SPACED_REPETITION_OFFSETS_DAYS;
+    return offsets.map((offset) => ({
       offset,
+      badge:
+        repetitionModel === 'milestone_4w_12w'
+          ? offset === 28
+            ? '4. Hafta (2. Kitap)'
+            : '12. Hafta (3. Kitap)'
+          : `+${offset}g`,
       label: formatShortTrDate(addDaysToIsoDate(baseIso, offset)),
     }));
-  }, [form.spacedRepetitionEnabled, weekStartIso, form.dayOfWeek]);
+  }, [form.spacedRepetitionEnabled, weekStartIso, form.dayOfWeek, repetitionModel]);
 
   const startMin = parseClockTimeToMinutes(form.startTime);
   const endMin = parseClockTimeToMinutes(form.endTime);
@@ -400,23 +426,38 @@ export const ProgramBlockEditorModal: React.FC<ProgramBlockEditorModalProps> = (
                   <label className={LABEL_CLS}>
                     <span className="inline-flex items-center gap-1"><BookMarked className="h-3 w-3 text-[var(--accent-warm)]" aria-hidden="true" />{t('weeklyProgram.editor.bookLabel')}</span>
                   </label>
-                  {sortedBooks.length > 0 ? (
                     <select value={form.bookId} onChange={(e) => {
-                      const chosen = sortedBooks.find((b) => b.id === e.target.value);
-                      patchForm({ bookId: chosen?.id ?? '', bookTitle: chosen?.title ?? '' });
+                      const val = e.target.value;
+                      const chosenReal = sortedBooks.find((b) => b.id === val);
+                      if (chosenReal) {
+                        patchForm({ bookId: chosenReal.id, bookTitle: chosenReal.title });
+                        return;
+                      }
+                      const chosenVirtual = virtualBookOptions.find((v) => v.id === val);
+                      if (chosenVirtual) {
+                        patchForm({ bookId: chosenVirtual.id, bookTitle: chosenVirtual.title });
+                        return;
+                      }
+                      patchForm({ bookId: '', bookTitle: '' });
                     }} className={INPUT_CLS}>
                       <option value="">{t('weeklyProgram.editor.bookPlaceholder')}</option>
-                      {sortedBooks.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.subjectTitle ? `${b.title} (${b.subjectTitle})` : b.title}
-                        </option>
-                      ))}
+                      {sortedBooks.length > 0 && (
+                        <optgroup label="Öğrencinin Aktif Kitapları">
+                          {sortedBooks.map((b) => (
+                            <option key={b.id} value={b.id}>
+                              {b.subjectTitle ? `${b.title} (${b.subjectTitle})` : b.title}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      <optgroup label="Sanal / Planlanan Kitaplar">
+                        {virtualBookOptions.map((vb) => (
+                          <option key={vb.id} value={vb.id}>
+                            {vb.title}
+                          </option>
+                        ))}
+                      </optgroup>
                     </select>
-                  ) : (
-                    <p className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-[11px] text-[var(--text-muted)]">
-                      {t('weeklyProgram.editor.noActiveBooksHint')}
-                    </p>
-                  )}
                 </div>
                 {resources.length > 0 && (
                   <div className="min-w-0">
@@ -427,6 +468,31 @@ export const ProgramBlockEditorModal: React.FC<ProgramBlockEditorModalProps> = (
                     </select>
                   </div>
                 )}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2">
+                <div className="min-w-0 text-[11px] text-[var(--text-secondary)] truncate">
+                  {form.resourceId.startsWith('gdrive:') ? (
+                    <span>
+                      Drive Materyali: <strong className="text-[var(--text-primary)]">{form.resourceTitle}</strong>
+                    </span>
+                  ) : (
+                    <span>Ders notu, PDF veya çalışma dokümanı ekleyin (Google Drive)</span>
+                  )}
+                </div>
+                <GoogleDriveAttachButton
+                  label="Drive Materyal Ekle"
+                  onSelected={(file) => {
+                    patchForm({
+                      resourceId: `gdrive:${file.id}`,
+                      resourceTitle: file.title,
+                      coachNote: permissions.canWriteCoachNotes
+                        ? form.coachNote.includes(file.url)
+                          ? form.coachNote
+                          : `${form.coachNote ? `${form.coachNote}\n` : ''}Drive Materyal (${file.title}): ${file.url}`
+                        : form.coachNote,
+                    });
+                  }}
+                />
               </div>
             </div>
           )}
@@ -465,7 +531,7 @@ export const ProgramBlockEditorModal: React.FC<ProgramBlockEditorModalProps> = (
                     <div className="mt-2.5 flex flex-wrap gap-1.5 pl-6">
                       {spacedRepDates.map((item) => (
                         <span key={item.offset} className="inline-flex items-center rounded-[var(--radius-sm)] border border-[var(--accent-primary)]/30 bg-[var(--accent-primary-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent-primary)] tabular-nums">
-                          +{item.offset}g • {item.label}
+                          {item.badge} · {item.label}
                         </span>
                       ))}
                     </div>

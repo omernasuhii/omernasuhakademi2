@@ -278,7 +278,7 @@ export const PANEL_NAVIGATION_REGISTRY: Record<PanelContextKey, PanelContextMeta
     contextKey: 'parent',
     titleKey: 'panelShell.context.parent',
     homePath: '/veli/genel-bakis',
-    supportsStudentSelector: true,
+    supportsStudentSelector: false,
     groups: [
       {
         id: 'parent.tracking',
@@ -398,7 +398,7 @@ export const PANEL_NAVIGATION_REGISTRY: Record<PanelContextKey, PanelContextMeta
     contextKey: 'coach_general',
     titleKey: 'panelShell.context.coachGeneral',
     homePath: '/koc/ozet',
-    supportsStudentSelector: true,
+    supportsStudentSelector: false,
     groups: [
       {
         id: 'coach_general.hub',
@@ -444,8 +444,14 @@ export const PANEL_NAVIGATION_REGISTRY: Record<PanelContextKey, PanelContextMeta
             moduleFlagKey: 'academy_events',
           },
           {
-            id: 'coach_general.reports',
+            id: 'coach_general.overall_assessment',
             path: '/koc/genel-degerlendirme',
+            labelKey: 'panelNav.coach.overallAssessment',
+            iconName: 'ClipboardList',
+          },
+          {
+            id: 'coach_general.reports',
+            path: '/koc/raporlar',
             labelKey: 'panelNav.coach.reports',
             iconName: 'FileText',
           },
@@ -566,6 +572,12 @@ export const PANEL_NAVIGATION_REGISTRY: Record<PanelContextKey, PanelContextMeta
             iconName: 'ClipboardList',
           },
           {
+            id: 'coach_student.reports',
+            path: '/koc/raporlar',
+            labelKey: 'panelNav.coach.reports',
+            iconName: 'FileText',
+          },
+          {
             id: 'coach_student.ai_chats',
             path: '/koc/ogrenciler/:studentId/ai-sohbetleri',
             labelKey: 'panelNav.coachStudent.aiChats',
@@ -610,7 +622,7 @@ export const PANEL_NAVIGATION_REGISTRY: Record<PanelContextKey, PanelContextMeta
     contextKey: 'private_tutor',
     titleKey: 'panelShell.context.privateTutor',
     homePath: '/ogretmen/ozet',
-    supportsStudentSelector: true,
+    supportsStudentSelector: false,
     groups: [
       {
         id: 'tutor.lessons',
@@ -690,7 +702,7 @@ export const PANEL_NAVIGATION_REGISTRY: Record<PanelContextKey, PanelContextMeta
     contextKey: 'institution',
     titleKey: 'panelShell.context.institution',
     homePath: '/kurum/ozet',
-    supportsStudentSelector: true,
+    supportsStudentSelector: false,
     groups: [
       {
         id: 'institution.management',
@@ -1001,7 +1013,7 @@ export const PANEL_NAVIGATION_REGISTRY: Record<PanelContextKey, PanelContextMeta
     contextKey: 'admin',
     titleKey: 'panelShell.context.admin',
     homePath: '/yonetici/ozet',
-    supportsStudentSelector: true,
+    supportsStudentSelector: false,
     groups: [
       {
         id: 'admin.academic',
@@ -1587,4 +1599,18 @@ export function getMobileBottomBarItems(
     return preferred.slice(0, maxItems);
   }
   return allItems.slice(0, maxItems);
+}
+
+export function shouldShowTopbarStudentSelector(
+  contextKey: PanelContextKey,
+  activePathname: string
+): boolean {
+  if (!PANEL_NAVIGATION_REGISTRY[contextKey]?.supportsStudentSelector) {
+    return false;
+  }
+  if (contextKey !== 'coach_student_context') {
+    return false;
+  }
+  const clean = normalizeCleanPath(activePathname);
+  return clean.startsWith('/koc/ogrenciler/');
 }

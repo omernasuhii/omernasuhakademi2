@@ -226,11 +226,33 @@ export async function loadSelectableStudents(forceRefresh = false): Promise<Sele
   setState({ actorUid, actorScope: scope, actorOrgId, selectedStudent: sameActor ? currentState.selectedStudent : persisted, isLoading: true, error: null });
 
   if (scope === 'admin') {
-    if (reqSeq !== activeRequestSeq) return currentState.selectableStudents;
-    const reconciled = reconcileSelectedStudent([], persisted, scope);
-    writePersistedActiveStudent(storage, storageKey, reconciled);
-    setState({ selectableStudents: [], selectedStudent: reconciled, isLoading: false, hasLoaded: true, error: null });
-    return [];
+    try {
+      let list = await fetchCoachStudents(actorUid);
+      if (list.length === 0) {
+        const res = await firestoreService.getPaginated('users', {
+          limit: 50,
+          orderBy: [{ field: 'createdAt', direction: 'desc' }],
+          silentOnPermissionDenied: true,
+        });
+        list = sortStudentsTr(
+          res.items
+            .filter((u) => u.activeRoleContext?.roleId === ROLE_IDS.STUDENT || u.activeRoleContext?.panelKey === 'student' || u.studentProfile !== null)
+            .map(mapAdminUserToSelectable)
+        ).slice(0, 25);
+      }
+      if (reqSeq !== activeRequestSeq) return currentState.selectableStudents;
+      const candidate = sameActor && currentState.selectedStudent ? currentState.selectedStudent : persisted;
+      const reconciled = reconcileSelectedStudent(list, candidate, scope);
+      writePersistedActiveStudent(storage, storageKey, reconciled);
+      setState({ selectableStudents: list, selectedStudent: reconciled, isLoading: false, hasLoaded: true, error: null });
+      return list;
+    } catch {
+      if (reqSeq !== activeRequestSeq) return currentState.selectableStudents;
+      const reconciled = reconcileSelectedStudent([], persisted, scope);
+      writePersistedActiveStudent(storage, storageKey, reconciled);
+      setState({ selectableStudents: [], selectedStudent: reconciled, isLoading: false, hasLoaded: true, error: null });
+      return [];
+    }
   }
 
   try {
@@ -308,6 +330,55 @@ export function resetActiveStudentStore(clearPersistedStorage = false): void {
   emit();
 }
 
+let syncUidRequestSeq = 0;
+
+export async function syncActiveStudentByUid(studentUid: string): Promise<SelectableStudentItem | null> {
+  const cleanUid = studentUid.trim();
+  if (!cleanUid) return null;
+
+  if (currentState.selectedStudent?.studentUid === cleanUid) {
+    return currentState.selectedStudent;
+  }
+
+  const fromLoaded = currentState.selectableStudents.find((item) => item.studentUid === cleanUid);
+  if (fromLoaded) {
+    selectActiveStudent(fromLoaded);
+    return fromLoaded;
+  }
+
+  const reqSeq = ++syncUidRequestSeq;
+  try {
+    const userDoc = await firestoreService.getById('users', cleanUid, { silentOnPermissionDenied: true });
+    if (reqSeq !== syncUidRequestSeq) return currentState.selectedStudent;
+    if (currentState.selectedStudent?.studentUid === cleanUid) {
+      return currentState.selectedStudent;
+    }
+    const mapped: SelectableStudentItem = userDoc
+      ? mapAdminUserToSelectable(userDoc)
+      : {
+          studentUid: cleanUid,
+          displayName: cleanUid,
+          avatarUrl: null,
+          email: null,
+          gradeLabel: null,
+          trackLabel: null,
+          relationKind: 'independent_coaching',
+          linkId: null,
+          orgId: null,
+          orgName: null,
+          activeCoachOrgId: null,
+          membershipMode: null,
+          accessStatus: null,
+          creditSummary: null,
+          lastActivityAtMs: null,
+        };
+    selectActiveStudent(mapped);
+    return mapped;
+  } catch {
+    return currentState.selectedStudent;
+  }
+}
+
 export const activeStudentStore = {
   getState: (): ActiveStudentStoreState => currentState,
   subscribe(listener: ActiveStudentListener): () => void {
@@ -317,6 +388,7 @@ export const activeStudentStore = {
   loadSelectableStudents,
   searchAdminStudents,
   selectActiveStudent,
+  syncActiveStudentByUid,
   clearActiveStudent,
   setSearchQuery: setActiveStudentSearchQuery,
   reset: resetActiveStudentStore,
@@ -329,6 +401,7 @@ export function useActiveStudentStore() {
     loadSelectableStudents,
     searchAdminStudents,
     selectActiveStudent,
+    syncActiveStudentByUid,
     clearActiveStudent,
     setSearchQuery: setActiveStudentSearchQuery,
     reset: resetActiveStudentStore,

@@ -16,10 +16,46 @@ import {
   type CoachPortfolioContextFilter,
   type CoachPortfolioItem,
 } from '@/lib/services/coach-portfolio.service';
+import { selectActiveStudent } from '@/lib/stores/activeStudentStore';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { useI18nStore } from '@/lib/stores/i18n.store';
-import { LINK_ACCESS_STATUSES, type LinkAccessStatus } from '@/lib/types/constants';
+import { CONTEXT_TYPES, LINK_ACCESS_STATUSES, type LinkAccessStatus } from '@/lib/types/constants';
+import type { SelectableStudentItem } from '@/lib/utils/active-student-context';
+import { safeTimestampToMs } from '@/lib/utils/firestore-safe';
 import { buildCoachPortfolioColumns } from './portfolio/coach-portfolio-columns';
+
+function toSelectableStudent(item: CoachPortfolioItem): SelectableStudentItem {
+  const orgId = item.link.orgId ?? item.link.providerSnapshot?.orgId ?? null;
+  const isOrgContext = item.link.contextType === CONTEXT_TYPES.ORGANIZATION && Boolean(orgId);
+  const relationKind: SelectableStudentItem['relationKind'] = !isOrgContext
+    ? 'independent_coaching'
+    : item.membershipScope === 'coaching_only'
+      ? 'external_coaching'
+      : 'institutional_coaching';
+  const membershipMode: SelectableStudentItem['membershipMode'] = !isOrgContext
+    ? null
+    : item.membershipScope === 'coaching_only'
+      ? 'coaching_only'
+      : 'full_course';
+
+  return {
+    studentUid: item.link.studentId,
+    displayName: item.studentName,
+    avatarUrl: item.avatarUrl,
+    email: item.link.studentSnapshot?.email ?? null,
+    gradeLabel: item.studentGradeId,
+    trackLabel: null,
+    relationKind,
+    linkId: item.link.id,
+    orgId,
+    orgName: item.link.providerSnapshot?.orgName ?? null,
+    activeCoachOrgId: isOrgContext ? orgId : null,
+    membershipMode,
+    accessStatus: item.link.accessStatus,
+    creditSummary: null,
+    lastActivityAtMs: safeTimestampToMs(item.link.updatedAt ?? item.link.startedAt, 0) || null,
+  };
+}
 
 export function CoachStudentsListPage({ onNavigate }: PageComponentProps) {
   const { firebaseUser } = useAuthStore();
@@ -83,30 +119,37 @@ export function CoachStudentsListPage({ onNavigate }: PageComponentProps) {
     void loadPortfolio(null, false);
   }, [loadPortfolio]);
 
+  const openStudentRoute = useCallback(
+    (
+      studentId: string,
+      routePattern:
+        | '/koc/ogrenciler/:studentId/ozet'
+        | '/koc/ogrenciler/:studentId/profil'
+        | '/koc/ogrenciler/:studentId/cuzdan',
+      portfolioRow?: CoachPortfolioItem
+    ) => {
+      const matched =
+        portfolioRow ?? items.find((item) => item.link.studentId === studentId);
+      if (matched) {
+        selectActiveStudent(toSelectableStudent(matched));
+      }
+      onNavigate(resolveParametricRoute(routePattern, { studentId }));
+    },
+    [items, onNavigate]
+  );
+
   const columns = useMemo(
     () =>
       buildCoachPortfolioColumns({
         t,
         onOpenOverview: (studentId) =>
-          onNavigate(
-            resolveParametricRoute('/koc/ogrenciler/:studentId/ozet', {
-              studentId,
-            })
-          ),
+          openStudentRoute(studentId, '/koc/ogrenciler/:studentId/ozet'),
         onOpenProfile: (studentId) =>
-          onNavigate(
-            resolveParametricRoute('/koc/ogrenciler/:studentId/profil', {
-              studentId,
-            })
-          ),
+          openStudentRoute(studentId, '/koc/ogrenciler/:studentId/profil'),
         onOpenWallet: (studentId) =>
-          onNavigate(
-            resolveParametricRoute('/koc/ogrenciler/:studentId/cuzdan', {
-              studentId,
-            })
-          ),
+          openStudentRoute(studentId, '/koc/ogrenciler/:studentId/cuzdan'),
       }),
-    [t, onNavigate]
+    [t, openStudentRoute]
   );
 
   const filterChips: Array<{
@@ -228,10 +271,10 @@ export function CoachStudentsListPage({ onNavigate }: PageComponentProps) {
           getRowKey={(row) => row.link.id}
           toolbar={toolbar}
           onRowClick={(row) =>
-            onNavigate(
-              resolveParametricRoute('/koc/ogrenciler/:studentId/ozet', {
-                studentId: row.link.studentId,
-              })
+            openStudentRoute(
+              row.link.studentId,
+              '/koc/ogrenciler/:studentId/ozet',
+              row
             )
           }
           emptyTitle={t('coachPortfolio.emptyTitle')}

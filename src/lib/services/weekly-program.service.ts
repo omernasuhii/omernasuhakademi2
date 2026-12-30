@@ -47,11 +47,14 @@ export interface LiveWeeklyProgramDocument {
   blocks: LiveWeeklyProgramBlock[]; summary: WeeklyProgramSummary; contentHash: string | null;
   coachWeeklyGoalNote: string | null; lastUpdatedByUid: string | null; lastUpdatedByRoleId: string | null; updatedAtMs: number;
   publishState: WeeklyProgramPublishState; hasPendingDraftRevision: boolean; publishVersion: number; publishedAtMs: number | null;
+  dayCoachNotesByDay?: Partial<Record<ProgramDayOfWeek, string>>;
+  dayStudentNotesByDay?: Partial<Record<ProgramDayOfWeek, string>>;
 }
 
 export interface LiveCoachDraftDocument {
   exists: boolean; programId: string; weekStartIso: string; blocks: LiveWeeklyProgramBlock[];
   contentHash: string | null; coachWeeklyGoalNote: string | null; isActiveDraft: boolean; updatedAtMs: number;
+  dayCoachNotesByDay?: Partial<Record<ProgramDayOfWeek, string>>;
 }
 
 export interface StudentActiveBookOption {
@@ -85,7 +88,7 @@ export type DraftBlockMutationAction =
   | { type: 'add'; block: Partial<LiveWeeklyProgramBlock> & { title: string; dayOfWeek: ProgramDayOfWeek; createdByUid: string } }
   | { type: 'update'; blockId: string; patch: Partial<LiveWeeklyProgramBlock> }
   | { type: 'delete'; blockId: string }
-  | { type: 'move_day'; blockId: string; targetDayOfWeek: ProgramDayOfWeek; targetStartTime?: string | null; targetEndTime?: string | null }
+  | { type: 'move_day'; blockId: string; targetDayOfWeek: ProgramDayOfWeek; targetIndex?: number; targetStartTime?: string | null; targetEndTime?: string | null }
   | { type: 'reorder_day'; dayOfWeek: ProgramDayOfWeek; orderedBlockIds: readonly string[] };
 
 export type WeeklyProgramStudioErrorCode =
@@ -269,12 +272,21 @@ export function applyDraftBlockMutation(blocks: readonly LiveWeeklyProgramBlock[
     if (!prev) return [...blocks];
     const nextStartTime = action.targetStartTime !== undefined ? action.targetStartTime : prev.startTime;
     const nextEndTime = action.targetEndTime !== undefined ? action.targetEndTime : (action.targetStartTime !== undefined ? null : prev.endTime);
-    const targetDayCount = blocks.filter((b) => b.dayOfWeek === action.targetDayOfWeek && b.id !== prev.id).length;
+    const remaining = blocks.filter((b) => b.id !== prev.id);
+    const targetDayExisting = sortExtendedBlocks(remaining.filter((b) => b.dayOfWeek === action.targetDayOfWeek));
+    const clampedIndex =
+      typeof action.targetIndex === 'number' && Number.isFinite(action.targetIndex)
+        ? Math.min(targetDayExisting.length, Math.max(0, Math.trunc(action.targetIndex)))
+        : targetDayExisting.length;
     const moved = normalizeExtendedBlockFields(
-      { ...prev, dayOfWeek: action.targetDayOfWeek, startTime: nextStartTime, endTime: nextEndTime, orderIndex: targetDayCount + 1 },
-      prev.createdByUid, targetDayCount + 1
+      { ...prev, dayOfWeek: action.targetDayOfWeek, startTime: nextStartTime, endTime: nextEndTime, orderIndex: clampedIndex + 1 },
+      prev.createdByUid, clampedIndex + 1
     );
-    return sortExtendedBlocks(reindexDays([...blocks.filter((b) => b.id !== prev.id), moved], [prev.dayOfWeek, action.targetDayOfWeek]));
+    const nextTargetDay = [...targetDayExisting];
+    nextTargetDay.splice(clampedIndex, 0, moved);
+    const reorderedTarget = nextTargetDay.map((blk, idx) => ({ ...blk, orderIndex: idx + 1 }));
+    const others = remaining.filter((b) => b.dayOfWeek !== action.targetDayOfWeek);
+    return sortExtendedBlocks(reindexDays([...others, ...reorderedTarget], [prev.dayOfWeek]));
   }
   const dayBlocks = blocks.filter((b) => b.dayOfWeek === action.dayOfWeek);
   const byId = new Map(dayBlocks.map((b) => [b.id, b]));
@@ -416,6 +428,17 @@ export function subscribeWeeklyProgram(params: {
       return;
     }
 
+    const dayCoachNotesByDay: Partial<Record<ProgramDayOfWeek, string>> = {};
+    const dayStudentNotesByDay: Partial<Record<ProgramDayOfWeek, string>> = {};
+    for (const day of week.days) {
+      const data = slotDocs.get(day.dayOfWeek) ?? null;
+      if (!data) continue;
+      const cn = extractCoachGoalNoteFromDay1(data, 'note');
+      if (cn) dayCoachNotesByDay[day.dayOfWeek] = cn;
+      const sn = trimOrNull(data.studentNote);
+      if (sn) dayStudentNotesByDay[day.dayOfWeek] = sn;
+    }
+
     const sortedBlocks = sortExtendedBlocks(combinedBlocks);
     const engineBlocks = toLegacyEngineBlocks(sortedBlocks);
     const summary = computeWeeklyProgramSummary({ weekStartIso: week.weekStartIso, blocks: engineBlocks });
@@ -441,6 +464,8 @@ export function subscribeWeeklyProgram(params: {
       hasPendingDraftRevision: publishState === 'published' && anyHasDraft,
       publishVersion: publishState === 'published' ? 1 : 0,
       publishedAtMs: latestPublishedAtMs > 0 ? latestPublishedAtMs : null,
+      dayCoachNotesByDay,
+      dayStudentNotesByDay,
     });
   };
 
@@ -506,6 +531,14 @@ export function subscribeCoachProgramDraft(params: {
       draftBlocks.push(...parseSlotBlocks(sourceArr, day.dayOfWeek, cleanUid));
     }
 
+    const dayCoachNotesByDay: Partial<Record<ProgramDayOfWeek, string>> = {};
+    for (const day of week.days) {
+      const data = slotDocs.get(day.dayOfWeek) ?? null;
+      if (!data) continue;
+      const cn = extractCoachGoalNoteFromDay1(data, 'draftNote');
+      if (cn) dayCoachNotesByDay[day.dayOfWeek] = cn;
+    }
+
     const sortedBlocks = sortExtendedBlocks(draftBlocks);
     const contentHash = computeWeeklyProgramContentHash(week.weekStartIso, toLegacyEngineBlocks(sortedBlocks));
     const day1Data = slotDocs.get(1) ?? null;
@@ -519,6 +552,7 @@ export function subscribeCoachProgramDraft(params: {
       coachWeeklyGoalNote: extractCoachGoalNoteFromDay1(day1Data, 'draftNote'),
       isActiveDraft: true,
       updatedAtMs: latestUpdatedAtMs,
+      dayCoachNotesByDay,
     });
   };
 

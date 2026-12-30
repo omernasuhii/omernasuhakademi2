@@ -17,6 +17,7 @@ import {
   PANEL_NAVIGATION_REGISTRY,
   resolvePanelContextKey,
   resolveVisiblePanelNavigation,
+  shouldShowTopbarStudentSelector,
   type PanelContextKey,
 } from '@/lib/config/panel-navigation.config';
 import {
@@ -68,6 +69,7 @@ export interface PanelShellLayoutProps {
   topContextSlot?: ReactNode;
   notificationSlot?: ReactNode;
   extraTopbarActionsSlot?: ReactNode;
+  profileMenuSwitcherSlot?: (closeMenu: () => void) => ReactNode;
   sidebarFooterSlot?: ReactNode;
   floatingSlot?: ReactNode;
   disableFloatingChat?: boolean;
@@ -104,7 +106,7 @@ export function PanelShellLayout({
   children, currentPath, onNavigate, customTitle, customSubtitle,
   selectedStudentContext, selectedStudentCoachOrgId, onClearSelectedStudent,
   topBannerSlot, topContextSlot, notificationSlot, extraTopbarActionsSlot,
-  sidebarFooterSlot, floatingSlot, disableFloatingChat = false, disableOnboardingTour = false, onRestartTour,
+  profileMenuSwitcherSlot, sidebarFooterSlot, floatingSlot, disableFloatingChat = false, disableOnboardingTour = false, onRestartTour,
 }: PanelShellLayoutProps) {
   const { isLoading: isAuthLoading, firebaseUser, profile, claims } = useAuthStore();
   const { activeRoleId, activeOrgId, activeOrganization } = useContextStore();
@@ -113,7 +115,7 @@ export function PanelShellLayout({
   const { resolvedTheme, toggleTheme } = useThemeStore();
   const { t } = useI18nStore();
   const activeStudentState = useActiveStudentStore();
-  const { loadSelectableStudents, clearActiveStudent } = activeStudentState;
+  const { loadSelectableStudents, syncActiveStudentByUid, clearActiveStudent } = activeStudentState;
 
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(readInitialSidebarCollapsed);
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState<boolean>(false);
@@ -173,14 +175,25 @@ export function PanelShellLayout({
     selectedStudentCoachOrgId ?? activeStudentState.selectedStudent?.activeCoachOrgId ?? null;
 
   const urlStudentUid = useMemo(() => extractStudentUidFromPath(activePathname), [activePathname]);
-  const selectedStudentUid = effectiveSelectedStudentContext?.studentUid ?? urlStudentUid;
+  const selectedStudentUid = urlStudentUid ?? effectiveSelectedStudentContext?.studentUid ?? null;
+
+  useEffect(() => {
+    if (!urlStudentUid) return;
+    if (activeStudentState.selectedStudent?.studentUid === urlStudentUid) return;
+    void syncActiveStudentByUid(urlStudentUid);
+  }, [
+    urlStudentUid,
+    activeStudentState.selectedStudent?.studentUid,
+    activeStudentState.selectableStudents,
+    syncActiveStudentByUid,
+  ]);
 
   const contextKey = useMemo(() => resolvePanelContextKey({
     roleId: activeRoleId,
-    hasSelectedStudent: Boolean(effectiveSelectedStudentContext) || Boolean(urlStudentUid),
+    hasSelectedStudent: Boolean(urlStudentUid),
     isSuperAdmin: claims.isSuperAdmin,
     activePath: activePathname,
-  }), [activeRoleId, effectiveSelectedStudentContext, urlStudentUid, claims.isSuperAdmin, activePathname]);
+  }), [activeRoleId, urlStudentUid, claims.isSuperAdmin, activePathname]);
 
   const applyCoachRouteGuard = useCallback(() => {
     if (
@@ -198,8 +211,19 @@ export function PanelShellLayout({
   }, [onClearSelectedStudent, clearActiveStudent, applyCoachRouteGuard]);
 
   const handleStudentBarChanged = useCallback((student: SelectableStudentItem | null) => {
-    if (!student) applyCoachRouteGuard();
-  }, [applyCoachRouteGuard]);
+    if (!student) {
+      applyCoachRouteGuard();
+      return;
+    }
+    const cleanPath = (activePathname.split('?')[0] ?? activePathname).replace(/\/+$/, '') || '/';
+    const encodedUid = encodeURIComponent(student.studentUid);
+    const studentSubRouteMatch = cleanPath.match(/^\/koc\/ogrenciler\/[^/]+(\/.*)$/);
+    if (studentSubRouteMatch?.[1]) {
+      navigateTo(`/koc/ogrenciler/${encodedUid}${studentSubRouteMatch[1]}`);
+      return;
+    }
+    navigateTo(`/koc/ogrenciler/${encodedUid}/ozet`);
+  }, [activePathname, applyCoachRouteGuard, navigateTo]);
 
   const rolePermissionsMap = useMemo<RolePermissionsMap>(() => {
     const merged: Record<string, boolean> = {};
@@ -281,12 +305,29 @@ export function PanelShellLayout({
     );
   }, [notificationSlot, actorUid, navigateTo]);
 
-  const effectiveTopContextSlot = useMemo<ReactNode>(() => {
-    if (topContextSlot !== undefined) return topContextSlot;
-    const supportsSelector = PANEL_NAVIGATION_REGISTRY[contextKey]?.supportsStudentSelector ?? false;
-    if (!supportsSelector || activeStudentState.actorScope === 'none') return undefined;
-    return <ActiveStudentBar onStudentChanged={handleStudentBarChanged} />;
-  }, [topContextSlot, contextKey, activeStudentState.actorScope, handleStudentBarChanged]);
+  const shouldRenderSidebarStudentSelector = useMemo(
+    () =>
+      shouldShowTopbarStudentSelector(contextKey, activePathname) &&
+      activeStudentState.actorScope !== 'none',
+    [contextKey, activePathname, activeStudentState.actorScope]
+  );
+
+  const renderSidebarStudentSelector = useCallback(
+    (compact: boolean, closeDrawer: () => void) => (
+      <ActiveStudentBar
+        variant="sidebar-card"
+        compact={compact}
+        allowClear={false}
+        onStudentChanged={(student) => {
+          closeDrawer();
+          handleStudentBarChanged(student);
+        }}
+      />
+    ),
+    [handleStudentBarChanged]
+  );
+
+  const effectiveTopContextSlot = topContextSlot;
 
   const topbarUserProfile = useMemo<PanelTopbarUserProfile>(() => {
     const fullName = profile?.firstName && profile?.lastName ? `${profile.firstName} ${profile.lastName}`.trim() : '';
@@ -327,6 +368,7 @@ export function PanelShellLayout({
           homePath={resolvedHomePath}
           organizationName={activeOrganization?.name ?? null}
           selectedStudentContext={effectiveSelectedStudentContext}
+          renderStudentSelector={shouldRenderSidebarStudentSelector ? renderSidebarStudentSelector : undefined}
           onClearSelectedStudent={handleClearSelectedStudent}
           footerSlot={sidebarFooterSlot}
         />
@@ -346,6 +388,7 @@ export function PanelShellLayout({
             onToggleTheme={toggleTheme}
             userProfile={topbarUserProfile}
             profilePath={PROFILE_PATH_BY_CONTEXT[contextKey] ?? null}
+            profileMenuSwitcherSlot={profileMenuSwitcherSlot}
             onRestartTour={handleRestartTour}
             onLogout={handleLogout}
             isLoggingOut={isLoggingOut}

@@ -1,18 +1,18 @@
 // FILE: src/pages/student/guidance/TercihRobotTab.tsx
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ArrowDown,
-  ArrowUp,
+  BarChart3,
   BookmarkCheck,
   BookmarkPlus,
   Info,
+  MapPin,
   Printer,
   Search,
   Sparkles,
-  Trash2,
   X,
 } from 'lucide-react';
 import { Badge, Button, Card, EmptyState, Input, Select, toast } from '@/components/ui';
+import { auth } from '@/lib/infra/firebase';
 import { searchDynamicGuidanceDepartments } from '@/lib/services/dynamic-catalog.service';
 import { errorService } from '@/lib/services/error.service';
 import {
@@ -21,14 +21,18 @@ import {
   type GetTercihAiRecommendationResult,
   type GuidanceDepartmentDto,
 } from '@/lib/services/functions-client.service';
+import { useAuthStore } from '@/lib/stores/auth.store';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import {
   addDepartmentToBasket,
   classifyDepartmentRiskBand,
   MAX_TERCIH_BASKET_ITEMS,
-  reorderBasketItem,
   type TercihRiskBand,
 } from '@/lib/utils/guidance-engines';
+import { CityStatsModal } from './tercih/CityStatsModal';
+import { DepartmentStatsModal } from './tercih/DepartmentStatsModal';
+import { PreferenceBasketModal } from './tercih/PreferenceBasketModal';
+import { PrintablePreferenceView } from './tercih/PrintablePreferenceView';
 import type {
   GuidanceScoreType,
   GuidanceUniversityType,
@@ -80,6 +84,11 @@ export const TercihRobotTab: React.FC<TercihRobotTabProps> = ({
   onResultCountChange,
 }) => {
   const { t, formatNumber } = useI18nStore();
+  const { profile } = useAuthStore();
+  const studentDisplayName = useMemo(() => {
+    const full = `${profile?.firstName ?? ''} ${profile?.lastName ?? ''}`.trim();
+    return full || profile?.username || 'Öğrenci';
+  }, [profile?.firstName, profile?.lastName, profile?.username]);
 
   const [queryText, setQueryText] = useState(initialFilter?.queryText ?? '');
   const [scoreType, setScoreType] = useState<GuidanceScoreType | 'ALL'>(initialFilter?.scoreType ?? 'ALL');
@@ -108,6 +117,9 @@ export const TercihRobotTab: React.FC<TercihRobotTabProps> = ({
 
   const [basket, setBasket] = useState<NormalizedGuidanceDepartment[]>(() => readPersistedBasket(studentUid));
   const [isBasketOpen, setIsBasketOpen] = useState(false);
+  const [isCityStatsOpen, setIsCityStatsOpen] = useState(false);
+  const [isDeptStatsOpen, setIsDeptStatsOpen] = useState(false);
+  const [isPrintViewOpen, setIsPrintViewOpen] = useState(false);
 
   const [isLoadingAi, setIsLoadingAi] = useState(false);
   const [aiRecommendation, setAiRecommendation] = useState<GetTercihAiRecommendationResult | null>(null);
@@ -242,13 +254,71 @@ export const TercihRobotTab: React.FC<TercihRobotTabProps> = ({
       });
       setAiRecommendation(res);
       toast.success(t('studentGuidance.tercih.aiReadyToast'));
-    } catch (err) {
-      errorService.capture(err, {
-        source: 'client',
-        collection: 'guidance_departments',
-        operation: 'TercihRobotTab.getAiRecommendation',
-      });
-      toast.error(err instanceof Error ? err.message : t('studentGuidance.tercih.aiFailed'));
+    } catch {
+      try {
+        const idToken = await auth.currentUser?.getIdToken();
+        if (!idToken) {
+          throw new Error('Oturum doğrulaması gerekli.');
+        }
+        const candidatePool = items.slice(0, 36);
+        const resp = await fetch('/api/tercih/ai-recommend', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({
+            scoreType: scoreType === 'ALL' ? 'SAY' : scoreType,
+            studentRank: parsedStudentRank,
+            preferredCities: cityFilter !== 'ALL' ? [cityFilter] : [],
+            preferredKeywords: queryText.trim() || null,
+            candidates: candidatePool,
+            basket,
+          }),
+        });
+        const data = (await resp.json()) as {
+          message?: string;
+          coachSummary?: string;
+          strategicTips?: string[];
+          reachIds?: string[];
+          targetIds?: string[];
+          safeIds?: string[];
+          modelUsed?: string;
+          providerMode?: 'live' | 'emulator_stub';
+        };
+        if (!resp.ok) {
+          throw new Error(data.message || t('studentGuidance.tercih.aiFailed'));
+        }
+
+        const byId = new Map(candidatePool.map((d) => [d.id, d]));
+        const mapIds = (ids?: string[]): GuidanceDepartmentDto[] =>
+          (ids ?? [])
+            .map((id) => byId.get(id))
+            .filter((d): d is NormalizedGuidanceDepartment => Boolean(d));
+
+        const reach = mapIds(data.reachIds);
+        const target = mapIds(data.targetIds);
+        const safe = mapIds(data.safeIds);
+
+        setAiRecommendation({
+          reach,
+          target,
+          safe,
+          coachSummary: data.coachSummary || '',
+          strategicTips: data.strategicTips ?? [],
+          modelUsed: data.modelUsed ?? 'gemini-helium',
+          providerMode: data.providerMode ?? 'live',
+          remainingQuota: null,
+        });
+        toast.success(t('studentGuidance.tercih.aiReadyToast'));
+      } catch (err) {
+        errorService.capture(err, {
+          source: 'client',
+          collection: 'guidance_departments',
+          operation: 'TercihRobotTab.getAiRecommendation',
+        });
+        toast.error(err instanceof Error ? err.message : t('studentGuidance.tercih.aiFailed'));
+      }
     } finally {
       setIsLoadingAi(false);
     }
@@ -370,11 +440,42 @@ export const TercihRobotTab: React.FC<TercihRobotTabProps> = ({
                 variant="primary"
                 size="sm"
                 leftIcon={<BookmarkCheck className="h-4 w-4" />}
-                onClick={() => setIsBasketOpen((v) => !v)}
+                onClick={() => setIsBasketOpen(true)}
               >
                 {t('studentGuidance.tercih.basketBtn', { count: basket.length, max: MAX_TERCIH_BASKET_ITEMS })}
               </Button>
             </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border-subtle)]">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              leftIcon={<MapPin className="h-3.5 w-3.5" />}
+              onClick={() => setIsCityStatsOpen(true)}
+            >
+              Şehir İstatistikleri
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              leftIcon={<BarChart3 className="h-3.5 w-3.5" />}
+              onClick={() => setIsDeptStatsOpen(true)}
+            >
+              Bölüm İstatistikleri
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={basket.length === 0}
+              leftIcon={<Printer className="h-3.5 w-3.5" />}
+              onClick={() => setIsPrintViewOpen(true)}
+            >
+              Yazdırılabilir Tercih Listesi
+            </Button>
           </div>
         </div>
       </Card>
@@ -470,83 +571,7 @@ export const TercihRobotTab: React.FC<TercihRobotTabProps> = ({
         </Card>
       )}
 
-      {/* Tercih Sepeti (24'lü Liste + Yazdırma) */}
-      {isBasketOpen && (
-        <Card padding="md" className="border-[var(--accent-primary)]/40 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-bold text-[var(--text-primary)]">
-                {t('studentGuidance.tercih.basketTitle', { count: basket.length, max: MAX_TERCIH_BASKET_ITEMS })}
-              </h3>
-              <p className="text-xs text-[var(--text-muted)]">{t('studentGuidance.tercih.basketSubtitle')}</p>
-            </div>
-            <div className="flex items-center gap-2 print:hidden">
-              <Button type="button" variant="secondary" size="sm" leftIcon={<Printer className="h-3.5 w-3.5" />} onClick={() => window.print()}>
-                {t('studentGuidance.tercih.printBasketBtn')}
-              </Button>
-              {basket.length > 0 && (
-                <Button type="button" variant="ghost" size="sm" onClick={() => setBasket([])}>
-                  {t('studentGuidance.tercih.clearBasketBtn')}
-                </Button>
-              )}
-            </div>
-          </div>
-
-          {basket.length === 0 ? (
-            <p className="text-xs text-[var(--text-muted)] py-3 text-center">{t('studentGuidance.tercih.basketEmpty')}</p>
-          ) : (
-            <div className="space-y-1.5">
-              {basket.map((item, idx) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-3 py-2"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--accent-primary-soft)] text-xs font-bold text-[var(--accent-primary)] tabular-nums">
-                      {idx + 1}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-bold text-[var(--text-primary)]">{item.universityName}</p>
-                      <p className="truncate text-[11px] text-[var(--text-secondary)]">
-                        {item.departmentName} · {item.city} {item.minRank ? `· #${formatNumber(item.minRank)}` : ''}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0 print:hidden">
-                    {renderRiskBadge(classifyDepartmentRiskBand(item.minRank, parsedStudentRank))}
-                    <button
-                      type="button"
-                      disabled={idx === 0}
-                      onClick={() => setBasket((prev) => reorderBasketItem(prev, idx, -1))}
-                      aria-label={t('studentGuidance.tercih.moveUpAria')}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] disabled:opacity-30"
-                    >
-                      <ArrowUp className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={idx === basket.length - 1}
-                      onClick={() => setBasket((prev) => reorderBasketItem(prev, idx, 1))}
-                      aria-label={t('studentGuidance.tercih.moveDownAria')}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] disabled:opacity-30"
-                    >
-                      <ArrowDown className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleBasket(item)}
-                      aria-label={t('studentGuidance.tercih.removeAria')}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--status-danger)]"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
-      )}
+      {/* Tercih Sepeti artık modal üzerinden yönetilir */}
 
       {/* Bölüm Sonuç Listesi */}
       {isLoading ? (
@@ -698,6 +723,43 @@ export const TercihRobotTab: React.FC<TercihRobotTabProps> = ({
           </div>
         </div>
       )}
+      <CityStatsModal
+        open={isCityStatsOpen}
+        onClose={() => setIsCityStatsOpen(false)}
+        departments={items}
+        onSelectCityFilter={(city) => setCityFilter(city)}
+      />
+
+      <DepartmentStatsModal
+        open={isDeptStatsOpen}
+        onClose={() => setIsDeptStatsOpen(false)}
+        departments={items}
+        onSelectDepartmentQuery={(deptName) => setQueryText(deptName)}
+      />
+
+      <PreferenceBasketModal
+        open={isBasketOpen}
+        onClose={() => setIsBasketOpen(false)}
+        basket={basket}
+        studentRank={parsedStudentRank}
+        isLoadingAi={isLoadingAi}
+        onChangeBasket={setBasket}
+        onOpenPrintPreview={() => setIsPrintViewOpen(true)}
+        onRequestAiAudit={() => {
+          setIsBasketOpen(false);
+          void handleRequestAiRecommendation();
+        }}
+      />
+
+      <PrintablePreferenceView
+        open={isPrintViewOpen}
+        onClose={() => setIsPrintViewOpen(false)}
+        basket={basket}
+        studentName={studentDisplayName}
+        studentRank={parsedStudentRank}
+        scoreType={scoreType === 'ALL' ? 'Tüm Puan Türleri' : scoreType}
+        aiSummary={aiRecommendation?.coachSummary ?? null}
+      />
     </section>
   );
 };

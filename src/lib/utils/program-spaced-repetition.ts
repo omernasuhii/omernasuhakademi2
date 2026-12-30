@@ -235,3 +235,164 @@ export function shiftSingleBlockToDate(params: {
 
   return { targetWeekStartIso: targetWeek.weekStartIso, targetDayOfWeek, movedBlock };
 }
+
+export type SpacedRepetitionModel = 'daily_1_3_7_14_30' | 'milestone_4w_12w';
+
+export const MILESTONE_REPETITION_OFFSETS_DAYS = [28, 84] as const;
+
+export const VIRTUAL_BOOK_TIERS = [
+  { tier: 2, idPrefix: 'virtual_book_2', labelTr: '2. Planlanan Kitap (Sanal)' },
+  { tier: 3, idPrefix: 'virtual_book_3', labelTr: '3. Planlanan Kitap (Sanal)' },
+] as const;
+
+export function buildVirtualBookOption(tier: 2 | 3, subjectId?: string | null, subjectTitle?: string | null): {
+  id: string;
+  title: string;
+  subjectId: string | null;
+  subjectTitle: string | null;
+  isVirtual: true;
+  tier: 2 | 3;
+} {
+  const cleanSubjectId = subjectId?.trim() || 'genel';
+  const cleanSubjectTitle = subjectTitle?.trim() || null;
+  const baseLabel = tier === 2 ? '2. Planlanan Kitap' : '3. Planlanan Kitap';
+  return {
+    id: `virtual_book_${tier}_${cleanSubjectId}`,
+    title: cleanSubjectTitle ? `${cleanSubjectTitle} — ${baseLabel}` : baseLabel,
+    subjectId: subjectId?.trim() || null,
+    subjectTitle: cleanSubjectTitle,
+    isVirtual: true,
+    tier,
+  };
+}
+
+export function isVirtualBookId(bookId?: string | null): boolean {
+  return typeof bookId === 'string' && bookId.startsWith('virtual_book_');
+}
+
+export interface MilestoneRepetitionScheduleInput {
+  sourceWeekStartIso: string;
+  sourceBlock: ExtendedWeeklyProgramBlock;
+  actorUid: string;
+  studentBooksForSubject?: readonly { id: string; title: string }[];
+  existingBlocksByWeekStartIso?: Readonly<Record<string, readonly ExtendedWeeklyProgramBlock[]>>;
+  lockGeneratedBlocks?: boolean;
+}
+
+/**
+ * 3 kademeli kaynak tekrar planlayıcısı (1. Çalışma -> 4. Hafta -> 12. Hafta).
+ * 4. hafta için öğrencinin sıradaki gerçek veya 2. Planlanan (Sanal) kitabını,
+ * 12. hafta için 3. gerçek veya 3. Planlanan (Sanal) kitabını deterministik olarak atar.
+ */
+export function buildMilestoneRepetitionSchedule(
+  input: MilestoneRepetitionScheduleInput
+): SpacedRepetitionScheduleResult {
+  const sourceWeek = resolveIstanbulWeekDescriptor(input.sourceWeekStartIso);
+  const sourceDateIso = addDaysToIsoDate(sourceWeek.weekStartIso, input.sourceBlock.dayOfWeek - 1);
+
+  if (input.sourceBlock.blockType === 'break') {
+    return { sourceDateIso, items: [], blocksByWeekStartIso: {}, skippedOffsets: [] };
+  }
+
+  const realBooks = (input.studentBooksForSubject ?? []).filter(
+    (b) => b.id !== input.sourceBlock.bookId && !isVirtualBookId(b.id)
+  );
+  const tier2Book =
+    realBooks[0] ?? buildVirtualBookOption(2, input.sourceBlock.subjectId, input.sourceBlock.subjectTitle);
+  const tier3Book =
+    realBooks[1] ?? buildVirtualBookOption(3, input.sourceBlock.subjectId, input.sourceBlock.subjectTitle);
+
+  const milestones: ReadonlyArray<{ offsetDays: number; weekLabel: string; book: { id: string; title: string } }> = [
+    { offsetDays: 28, weekLabel: '4. Hafta Tekrarı', book: tier2Book },
+    { offsetDays: 84, weekLabel: '12. Hafta Tekrarı', book: tier3Book },
+  ];
+
+  const baseTitle = (input.sourceBlock.topicTitle?.trim() || input.sourceBlock.title.trim()).trim();
+  const actorUid = input.actorUid.trim();
+  const lockGeneratedBlocks = input.lockGeneratedBlocks ?? input.sourceBlock.lockedByCoach;
+  const targetQuestions = input.sourceBlock.targetQuestions > 0 ? input.sourceBlock.targetQuestions : 30;
+  const plannedMinutes = Math.max(25, Math.min(90, input.sourceBlock.plannedMinutes || 45));
+
+  const items: SpacedRepetitionGeneratedItem[] = [];
+  const blocksByWeekStartIso: Record<string, ExtendedWeeklyProgramBlock[]> = {};
+  const skippedOffsets: number[] = [];
+
+  for (const m of milestones) {
+    const targetDateIso = addDaysToIsoDate(sourceDateIso, m.offsetDays);
+    const targetWeek = resolveIstanbulWeekDescriptor(targetDateIso);
+    const targetDayOfWeek = getDayOfWeekFromIsoDate(targetDateIso);
+    const deterministicId = buildDeterministicCatalogId('blk_ms', [input.sourceBlock.id, `d${m.offsetDays}`]);
+
+    const existingWeekBlocks = input.existingBlocksByWeekStartIso?.[targetWeek.weekStartIso] ?? [];
+    const alreadyExists = existingWeekBlocks.some(
+      (existing) =>
+        existing.id === deterministicId ||
+        (existing.spacedRepetitionSourceBlockId === input.sourceBlock.id &&
+          existing.spacedRepetitionOffsetDays === m.offsetDays)
+    );
+    if (alreadyExists) {
+      skippedOffsets.push(m.offsetDays);
+      continue;
+    }
+
+    const reviewBlock = stripUndefinedDeep<ExtendedWeeklyProgramBlock>({
+      id: deterministicId,
+      dayOfWeek: targetDayOfWeek,
+      orderIndex: 100 + m.offsetDays,
+      blockType: targetQuestions > 0 ? 'question_practice' : 'revision',
+      taskTypeId: targetQuestions > 0 ? 'question_practice' : 'revision',
+      measurementMode: targetQuestions > 0 ? 'numeric' : 'boolean',
+      weight: 1.0,
+      title: `${baseTitle} — ${m.weekLabel}`,
+      levelId: input.sourceBlock.levelId,
+      subjectId: input.sourceBlock.subjectId,
+      subjectTitle: input.sourceBlock.subjectTitle,
+      topicId: input.sourceBlock.topicId,
+      topicTitle: input.sourceBlock.topicTitle,
+      subtopicIds: [...input.sourceBlock.subtopicIds],
+      bookId: m.book.id,
+      bookTitle: m.book.title,
+      resourceId: input.sourceBlock.resourceId,
+      resourceTitle: input.sourceBlock.resourceTitle,
+      startTime: null,
+      endTime: null,
+      plannedMinutes,
+      actualMinutes: 0,
+      targetQuestions,
+      completedQuestions: 0,
+      correctCount: null,
+      wrongCount: null,
+      blankCount: null,
+      status: 'planned',
+      origin: 'coach',
+      lockedByCoach: lockGeneratedBlocks,
+      coachNote: input.sourceBlock.coachNote,
+      studentReflection: null,
+      createdByUid: actorUid,
+      carriedFromWeekStartIso: null,
+      carriedFromBlockId: null,
+      spacedRepetitionEnabled: false,
+      spacedRepetitionSourceBlockId: input.sourceBlock.id,
+      spacedRepetitionOffsetDays: m.offsetDays,
+      awaitingResultSinceIso: null,
+      linkedExamResultId: null,
+    });
+
+    items.push({
+      offsetDays: m.offsetDays,
+      targetDateIso,
+      targetWeekStartIso: targetWeek.weekStartIso,
+      targetDayOfWeek,
+      block: reviewBlock,
+    });
+    const weekBucket = blocksByWeekStartIso[targetWeek.weekStartIso] ?? [];
+    weekBucket.push(reviewBlock);
+    blocksByWeekStartIso[targetWeek.weekStartIso] = weekBucket;
+  }
+
+  for (const weekKey of Object.keys(blocksByWeekStartIso)) {
+    blocksByWeekStartIso[weekKey] = sortExtendedBlocks(blocksByWeekStartIso[weekKey]);
+  }
+  return { sourceDateIso, items, blocksByWeekStartIso, skippedOffsets };
+}
+

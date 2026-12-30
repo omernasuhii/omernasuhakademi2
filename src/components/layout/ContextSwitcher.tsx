@@ -1,5 +1,5 @@
 // FILE: src/components/layout/ContextSwitcher.tsx
-import { Layers, ShieldCheck } from 'lucide-react';
+import { Check, Layers, ShieldCheck } from 'lucide-react';
 import {
   getPanelByKey,
   PANEL_DEFINITIONS,
@@ -17,11 +17,15 @@ import { useI18nStore } from '@/lib/stores/i18n.store';
 export interface ContextSwitcherProps {
   onNavigate: (routePath: string) => void;
   className?: string;
+  variant?: 'select' | 'list';
+  onSelectComplete?: () => void;
 }
 
 export function ContextSwitcher({
   onNavigate,
   className = '',
+  variant = 'select',
+  onSelectComplete,
 }: ContextSwitcherProps) {
   const { claims } = useAuthStore();
   const { availableContexts, activePanelKey, activeOrgId, activeRoleId } =
@@ -58,6 +62,7 @@ export function ContextSwitcher({
       ) as PanelKey;
       const panelDef = getPanelByKey(targetPanelKey);
       contextStore.impersonatePanelAsSuperAdmin(targetPanelKey);
+      onSelectComplete?.();
       if (panelDef) {
         onNavigate(panelDef.defaultRoute);
       }
@@ -77,6 +82,7 @@ export function ContextSwitcher({
       roleId: targetCtx.roleId,
     });
 
+    onSelectComplete?.();
     const panelDef = getPanelByKey(targetCtx.panelKey);
     if (panelDef) {
       onNavigate(panelDef.defaultRoute);
@@ -86,6 +92,103 @@ export function ContextSwitcher({
   const selectValue = activeContext?.isImpersonationPreview
     ? `super_panel::${activePanelKey}`
     : (activeContext?.contextKey ?? `super_panel::${activePanelKey}`);
+
+  if (variant === 'list') {
+    const hasWorkspaces = userWorkspaces.length > 0;
+    if (!hasWorkspaces && !isSuperAdmin) {
+      return null;
+    }
+
+    return (
+      <div
+        aria-label={t('common.switchContext')}
+        className={`max-h-64 overflow-y-auto py-1.5 space-y-2 ${className}`}
+      >
+        {hasWorkspaces && (
+          <div className="space-y-0.5">
+            <p className="px-3.5 pt-0.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1.5">
+              <Layers className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" aria-hidden="true" />
+              <span className="truncate">{t('shell.userWorkspacesGroup')}</span>
+            </p>
+            {userWorkspaces.map((ctx) => {
+              const isSelected = selectValue === ctx.contextKey;
+              const panelTitle = t(`panels.${ctx.panelKey}`);
+              const subLabel =
+                ctx.contextType === CONTEXT_TYPES.ORGANIZATION && ctx.orgName
+                  ? ctx.orgName
+                  : t('common.independentContext');
+
+              return (
+                <button
+                  key={ctx.contextKey}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={isSelected}
+                  onClick={() => void handleContextSelect(ctx.contextKey)}
+                  className={`w-full px-3.5 py-1.5 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'bg-[var(--accent-primary-soft)] text-[var(--accent-primary)] font-semibold'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
+                  }`}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[length:var(--text-xs)] truncate">
+                      {panelTitle}
+                    </span>
+                    <span className="block text-[10px] text-[var(--text-muted)] truncate">
+                      {subLabel}
+                    </span>
+                  </span>
+                  {isSelected && (
+                    <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" aria-hidden="true" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {isSuperAdmin && (
+          <div className={hasWorkspaces ? 'pt-1.5 border-t border-[var(--border-subtle)] space-y-0.5' : 'space-y-0.5'}>
+            <p className="px-3.5 pt-0.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1.5">
+              <ShieldCheck className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" aria-hidden="true" />
+              <span className="truncate">{t('shell.superAdminPanelSwitcher')}</span>
+            </p>
+            {PANEL_DEFINITIONS.map((panel) => {
+              const optionValue = `super_panel::${panel.key}`;
+              const isSelected = selectValue === optionValue;
+              return (
+                <button
+                  key={optionValue}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={isSelected}
+                  onClick={() => void handleContextSelect(optionValue)}
+                  className={`w-full px-3.5 py-1.5 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'bg-[var(--accent-primary-soft)] text-[var(--accent-primary)] font-semibold'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
+                  }`}
+                >
+                  <span className="min-w-0 flex-1 flex items-center justify-between gap-2">
+                    <span className="text-[length:var(--text-xs)] truncate">
+                      {t(panel.titleKey)}
+                    </span>
+                    <span className="text-[10px] font-mono text-[var(--text-muted)] shrink-0">
+                      {panel.basePath}
+                    </span>
+                  </span>
+                  {isSelected && (
+                    <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" aria-hidden="true" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className={`inline-flex items-center gap-2 ${className}`}>

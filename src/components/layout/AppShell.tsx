@@ -45,27 +45,31 @@ export function AppShell({
       onNavigate={onNavigate}
       topBannerSlot={<DemoBanner onNavigate={onNavigate} />}
       extraTopbarActionsSlot={
-        <>
-          <ContextSwitcher onNavigate={onNavigate} />
-          {isSuperAdmin && (
-            <Button
-              variant="outline"
-              size="sm"
-              leftIcon={<StickyNote className="h-3.5 w-3.5" />}
-              onClick={() => setDevNotesOpen(true)}
-              rightIcon={
-                openDevNotesCount > 0 ? (
-                  <Badge tone="warning" size="sm">
-                    {openDevNotesCount}
-                  </Badge>
-                ) : undefined
-              }
-            >
-              <span className="hidden sm:inline">{t('shell.devNotesButton')}</span>
-            </Button>
-          )}
-        </>
+        isSuperAdmin ? (
+          <Button
+            variant="outline"
+            size="sm"
+            leftIcon={<StickyNote className="h-3.5 w-3.5" />}
+            onClick={() => setDevNotesOpen(true)}
+            rightIcon={
+              openDevNotesCount > 0 ? (
+                <Badge tone="warning" size="sm">
+                  {openDevNotesCount}
+                </Badge>
+              ) : undefined
+            }
+          >
+            <span className="hidden sm:inline">{t('shell.devNotesButton')}</span>
+          </Button>
+        ) : undefined
       }
+      profileMenuSwitcherSlot={(closeMenu) => (
+        <ContextSwitcher
+          variant="list"
+          onNavigate={onNavigate}
+          onSelectComplete={closeMenu}
+        />
+      )}
       floatingSlot={
         <DevNotesDrawer
           open={devNotesOpen}

@@ -5,8 +5,10 @@ import {
   Clock, Copy, Eye, FileEdit, Flame, Forward, Layers, LayoutTemplate, Loader2, PlaySquare, Plus,
   Printer, RotateCcw, Save, Send, X,
 } from 'lucide-react';
+import type { DraftAutoSaveStatus } from '@/hooks/useWeeklyProgramStudio';
 import type { WeeklyProgramPublishState } from '@/lib/services/weekly-program.service';
 import { useI18nStore } from '@/lib/stores/i18n.store';
+import type { SpacedRepetitionModel } from '@/lib/utils/program-spaced-repetition';
 import type { IstanbulWeekDescriptor } from '@/lib/utils/weekly-program-calendar';
 import type { WeeklyProgramPermissionSet } from '@/lib/utils/weekly-program-engine';
 
@@ -23,6 +25,10 @@ export interface WeeklyProgramHeaderProps {
   errorMessage?: string | null;
   publishState?: WeeklyProgramPublishState;
   hasPendingDraftRevision?: boolean;
+  autoSaveStatus?: DraftAutoSaveStatus;
+  lastAutoSavedAtMs?: number | null;
+  taskPoolCount?: number;
+  repetitionModel?: SpacedRepetitionModel;
   isSavingDraft?: boolean;
   isPublishing?: boolean;
   isCopyingWeek?: boolean;
@@ -36,6 +42,7 @@ export interface WeeklyProgramHeaderProps {
   onCurrentWeek: () => void;
   onSelectStartDate?: (dateIso: string) => void;
   onCoachGoalNoteChange: (note: string | null) => void;
+  onChangeRepetitionModel?: (model: SpacedRepetitionModel) => void;
   onOpenAddBlock: () => void;
   onOpenTaskPool?: () => void;
   onOpenYoutubeDistributor?: () => void;
@@ -45,7 +52,12 @@ export interface WeeklyProgramHeaderProps {
   onPrint?: () => void;
   onSaveDraft: () => void;
   onSaveCoachDraft?: () => void;
-  onPublishProgram?: (options: { applySpacedRepetition: boolean; notifyStudent: boolean }) => void;
+  onPublishProgram?: (options: {
+    applySpacedRepetition: boolean;
+    repetitionModel: SpacedRepetitionModel;
+    syncBooksOnPublish: boolean;
+    notifyStudent: boolean;
+  }) => void;
   onDiscardDraft: () => void;
   onAcceptLatestServer: () => void;
   onForceSaveDraft: () => void;
@@ -79,11 +91,14 @@ export function formatWeekRangeLabel(weekStartIso: string, weekEndIso: string): 
 export const WeeklyProgramHeader: React.FC<WeeklyProgramHeaderProps> = ({
   weekDescriptor, studentDisplayName, permissions, coachGoalNote, hasUnsavedChanges,
   hasExternalServerUpdate, isSavingPlan, isCarryingOver, conflictCount, errorMessage,
-  publishState = 'published', hasPendingDraftRevision = false, isSavingDraft = false,
+  publishState = 'published', hasPendingDraftRevision = false,
+  autoSaveStatus = 'idle', lastAutoSavedAtMs = null, taskPoolCount = 0,
+  repetitionModel = 'daily_1_3_7_14_30',
+  isSavingDraft = false,
   isPublishing = false, isCopyingWeek = false, weightedWeeklyPercent,
   streakQualifiedDaysCount, spacedRepetitionBlockCount = 0,
   onPrevDay, onNextDay, onPrevWeek, onNextWeek, onCurrentWeek, onSelectStartDate,
-  onCoachGoalNoteChange, onOpenAddBlock, onOpenTaskPool,
+  onCoachGoalNoteChange, onChangeRepetitionModel, onOpenAddBlock, onOpenTaskPool,
   onOpenYoutubeDistributor, onOpenTemplates, onOpenCarryOver, onOpenCopyWeek, onPrint, onSaveDraft,
   onSaveCoachDraft, onPublishProgram, onDiscardDraft, onAcceptLatestServer,
   onForceSaveDraft, onClearError,
@@ -92,6 +107,7 @@ export const WeeklyProgramHeader: React.FC<WeeklyProgramHeaderProps> = ({
   const goalInputId = useId();
   const [isPublishPanelOpen, setIsPublishPanelOpen] = useState(false);
   const [applySpacedRepetition, setApplySpacedRepetition] = useState(true);
+  const [syncBooksOnPublish, setSyncBooksOnPublish] = useState(true);
   const [notifyStudent, setNotifyStudent] = useState(true);
 
   useEffect(() => {
@@ -117,7 +133,7 @@ export const WeeklyProgramHeader: React.FC<WeeklyProgramHeaderProps> = ({
 
   const handleConfirmPublish = () => {
     if (!onPublishProgram || isPublishing) return;
-    onPublishProgram({ applySpacedRepetition, notifyStudent });
+    onPublishProgram({ applySpacedRepetition, repetitionModel, syncBooksOnPublish, notifyStudent });
   };
 
   return (
@@ -209,6 +225,32 @@ export const WeeklyProgramHeader: React.FC<WeeklyProgramHeaderProps> = ({
             </span>
           )}
 
+          {isCoachMode && autoSaveStatus !== 'idle' && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-muted)] tabular-nums">
+              {autoSaveStatus === 'saving' && (
+                <>
+                  <Loader2 className="h-3 w-3 animate-spin text-[var(--accent-primary)]" aria-hidden="true" />
+                  <span>Taslak kaydediliyor...</span>
+                </>
+              )}
+              {autoSaveStatus === 'pending' && <span>Otomatik kayıt bekliyor...</span>}
+              {autoSaveStatus === 'saved' && (
+                <>
+                  <CheckCircle2 className="h-3 w-3 text-[var(--status-success)]" aria-hidden="true" />
+                  <span>
+                    Taslak kaydedildi
+                    {lastAutoSavedAtMs
+                      ? ` (${new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit' }).format(lastAutoSavedAtMs)})`
+                      : ''}
+                  </span>
+                </>
+              )}
+              {autoSaveStatus === 'error' && (
+                <span className="text-[var(--status-danger)]">Otomatik kayıt başarısız</span>
+              )}
+            </span>
+          )}
+
           {typeof weightedWeeklyPercent === 'number' && (
             <span
               title={t('weeklyProgram.publish.weightedHint')}
@@ -246,7 +288,10 @@ export const WeeklyProgramHeader: React.FC<WeeklyProgramHeaderProps> = ({
           {permissions.canManagePlan && onOpenTaskPool && (
             <button type="button" onClick={onOpenTaskPool} className={OUTLINE_BTN}>
               <Layers className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" aria-hidden="true" />
-              <span>{t('weeklyProgram.header.taskPool')}</span>
+              <span>
+                {t('weeklyProgram.header.taskPool')}
+                {taskPoolCount > 0 ? ` (${taskPoolCount})` : ''}
+              </span>
             </button>
           )}
           {permissions.canManagePlan && onOpenYoutubeDistributor && (
@@ -383,7 +428,7 @@ export const WeeklyProgramHeader: React.FC<WeeklyProgramHeaderProps> = ({
 
           {isPublishPanelOpen && onPublishProgram && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs">
-              <div className="flex flex-col gap-1.5 min-w-0">
+              <div className="flex flex-col gap-2 min-w-0">
                 <label className="flex items-center gap-2 text-[var(--text-primary)] cursor-pointer">
                   <input type="checkbox" checked={applySpacedRepetition} onChange={(e) => setApplySpacedRepetition(e.target.checked)} className="h-4 w-4 accent-[var(--accent-primary)]" />
                   <span>
@@ -394,6 +439,37 @@ export const WeeklyProgramHeader: React.FC<WeeklyProgramHeaderProps> = ({
                       </span>
                     )}
                   </span>
+                </label>
+                {applySpacedRepetition && onChangeRepetitionModel && (
+                  <div className="ml-6 flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-medium text-[var(--text-muted)]">Tekrar Modeli:</span>
+                    <button
+                      type="button"
+                      onClick={() => onChangeRepetitionModel('daily_1_3_7_14_30')}
+                      className={`rounded-[var(--radius-sm)] border px-2 py-0.5 text-[11px] font-medium ${
+                        repetitionModel === 'daily_1_3_7_14_30'
+                          ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      1-3-7-14-30 Gün
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onChangeRepetitionModel('milestone_4w_12w')}
+                      className={`rounded-[var(--radius-sm)] border px-2 py-0.5 text-[11px] font-medium ${
+                        repetitionModel === 'milestone_4w_12w'
+                          ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      4. &amp; 12. Hafta (2./3. Kitap)
+                    </button>
+                  </div>
+                )}
+                <label className="flex items-center gap-2 text-[var(--text-primary)] cursor-pointer">
+                  <input type="checkbox" checked={syncBooksOnPublish} onChange={(e) => setSyncBooksOnPublish(e.target.checked)} className="h-4 w-4 accent-[var(--accent-primary)]" />
+                  <span>Gerçek kitap konularını kitap takibine otomatik işle</span>
                 </label>
                 <label className="flex items-center gap-2 text-[var(--text-primary)] cursor-pointer">
                   <input type="checkbox" checked={notifyStudent} onChange={(e) => setNotifyStudent(e.target.checked)} className="h-4 w-4 accent-[var(--accent-primary)]" />

@@ -13,6 +13,11 @@ import {
   type StudentTaskTargetStatus, type UpdateStudentTaskProgressResult,
 } from '@/lib/services/functions-client.service';
 import {
+  applyMilestoneRepetitionsOnPublish,
+  savePerDayCoachNotes,
+  syncPublishedBlocksToStudentBooks,
+} from '@/lib/services/program-studio-extras.service';
+import {
   applyDraftBlockMutation, applyOptimisticBlockExecution, classifyWeeklyProgramError,
   createEmptyCoachDraftDocument, createEmptyWeeklyProgramDocument, listAccessibleWeeklyTemplates,
   listDynamicProgramTaskTypes, listRecentStudentWeeklySummaries, listStudentActiveBooks,
@@ -31,6 +36,7 @@ import {
   computeWeightedWeeklyProgramMetrics, DEFAULT_PROGRAM_TASK_TYPES,
   type DynamicProgramTaskTypeConfig, type WeightedWeeklyProgramMetrics,
 } from '@/lib/utils/program-calculations';
+import type { SpacedRepetitionModel } from '@/lib/utils/program-spaced-repetition';
 import {
   resolveRollingWindowDescriptor, shiftRollingWindow, type IstanbulWeekDescriptor, type ProgramDayOfWeek,
 } from '@/lib/utils/weekly-program-calendar';
@@ -38,6 +44,12 @@ import {
   canActorEditOrDeleteBlock, computeWeeklyProgramSummary, resolveWeeklyProgramPermissions,
   type WeeklyProgramBlock, type WeeklyProgramPermissionSet, type WeeklyProgramSummary,
 } from '@/lib/utils/weekly-program-engine';
+
+export type DraftAutoSaveStatus = 'idle' | 'pending' | 'saving' | 'saved' | 'error';
+
+export interface PublishWeeklyProgramStudioResult extends PublishWeeklyProgramResult {
+  syncedBookCount?: number;
+}
 
 export interface UseWeeklyProgramStudioOptions {
   explicitStudentUid?: string | null;
@@ -62,9 +74,12 @@ export interface UseWeeklyProgramStudioReturn {
   serverProgram: LiveWeeklyProgramDocument; coachDraft: LiveCoachDraftDocument;
   publishState: WeeklyProgramPublishState; hasPendingDraftRevision: boolean;
   workingBlocks: LiveWeeklyProgramBlock[]; workingCoachGoalNote: string | null;
+  workingDayCoachNotes: Partial<Record<ProgramDayOfWeek, string>>;
+  dayStudentNotes: Partial<Record<ProgramDayOfWeek, string>>;
   workingSummary: WeeklyProgramSummary; weightedMetrics: WeightedWeeklyProgramMetrics;
   availableTaskTypes: DynamicProgramTaskTypeConfig[]; studentActiveBooks: StudentActiveBookOption[];
   hasUnsavedChanges: boolean; hasExternalServerUpdate: boolean;
+  autoSaveStatus: DraftAutoSaveStatus; lastAutoSavedAtMs: number | null;
   isLoadingProgram: boolean; isSavingPlan: boolean; isSavingDraft: boolean; isPublishing: boolean;
   isCopyingWeek: boolean; isLoggingStopwatch: boolean; executingBlockIds: Record<string, boolean>; isCarryingOver: boolean;
   templates: WeeklyProgramTemplateItem[]; isLoadingTemplates: boolean; isSavingTemplate: boolean; isApplyingTemplate: boolean;
@@ -74,12 +89,19 @@ export interface UseWeeklyProgramStudioReturn {
   addDraftBlock: (input: Partial<LiveWeeklyProgramBlock> & { title: string; dayOfWeek: ProgramDayOfWeek; createdByUid?: string }) => boolean;
   updateDraftBlock: (blockId: string, patch: Partial<LiveWeeklyProgramBlock>) => boolean;
   deleteDraftBlock: (blockId: string) => boolean;
-  moveDraftBlock: (blockId: string, targetDayOfWeek: ProgramDayOfWeek, targetStartTime?: string | null, targetEndTime?: string | null) => boolean;
+  moveDraftBlock: (blockId: string, targetDayOfWeek: ProgramDayOfWeek, targetStartTime?: string | null, targetEndTime?: string | null, targetIndex?: number) => boolean;
   reorderDraftDayBlocks: (dayOfWeek: ProgramDayOfWeek, orderedBlockIds: readonly string[]) => boolean;
-  setCoachGoalNoteDraft: (note: string | null) => void; discardDraft: () => void; acceptLatestServerProgram: () => void;
+  setCoachGoalNoteDraft: (note: string | null) => void;
+  setDayCoachNoteDraft: (dayOfWeek: ProgramDayOfWeek, note: string) => void;
+  discardDraft: () => void; acceptLatestServerProgram: () => void;
   savePlanDraft: (options?: { forceOverwrite?: boolean }) => Promise<SaveWeeklyProgramResult | null>;
-  saveCoachDraft: (options?: { forceOverwrite?: boolean }) => Promise<SaveWeeklyProgramDraftResult | null>;
-  publishProgram: (options?: { applySpacedRepetition?: boolean; notifyStudent?: boolean }) => Promise<PublishWeeklyProgramResult | null>;
+  saveCoachDraft: (options?: { forceOverwrite?: boolean; silent?: boolean }) => Promise<SaveWeeklyProgramDraftResult | null>;
+  publishProgram: (options?: {
+    applySpacedRepetition?: boolean;
+    repetitionModel?: SpacedRepetitionModel;
+    syncBooksOnPublish?: boolean;
+    notifyStudent?: boolean;
+  }) => Promise<PublishWeeklyProgramStudioResult | null>;
   copyWeek: (input: CopyWeekParams) => Promise<CopyWeekProgramResult | null>;
   logBlockExecution: (input: LogBlockExecutionParams) => Promise<UpdateStudentTaskProgressResult | null>;
   logStopwatchSession: (input: Omit<LogTaskStopwatchSessionInput, 'studentUid' | 'weekStartIso'>) => Promise<LogTaskStopwatchSessionResult | null>;
@@ -147,6 +169,9 @@ export function useWeeklyProgramStudio(options?: UseWeeklyProgramStudioOptions):
   const [coachDraft, setCoachDraft] = useState<LiveCoachDraftDocument>(() => createEmptyCoachDraftDocument(targetStudentUid ?? '', weekStartIso));
   const [draftBlocks, setDraftBlocks] = useState<LiveWeeklyProgramBlock[] | null>(null);
   const [draftCoachGoalNote, setDraftCoachGoalNote] = useState<string | null | undefined>(undefined);
+  const [draftDayCoachNotes, setDraftDayCoachNotes] = useState<Partial<Record<ProgramDayOfWeek, string>>>({});
+  const [autoSaveStatus, setAutoSaveStatus] = useState<DraftAutoSaveStatus>('idle');
+  const [lastAutoSavedAtMs, setLastAutoSavedAtMs] = useState<number | null>(null);
   const [hasExternalServerUpdate, setHasExternalServerUpdate] = useState(false);
   const [isLoadingProgram, setIsLoadingProgram] = useState(false);
   const [isSavingPlan, setIsSavingPlan] = useState(false);
@@ -179,6 +204,27 @@ export function useWeeklyProgramStudio(options?: UseWeeklyProgramStudioOptions):
   }, [useCoachDraftSource, coachDraft.blocks, isCoachDraftCapable, serverProgram.publishState, serverProgram.blocks]);
 
   const baseSourceGoalNote = useCoachDraftSource ? coachDraft.coachWeeklyGoalNote : serverProgram.coachWeeklyGoalNote;
+  const baseSourceDayCoachNotes = useMemo<Partial<Record<ProgramDayOfWeek, string>>>(
+    () => (useCoachDraftSource ? (coachDraft.dayCoachNotesByDay ?? serverProgram.dayCoachNotesByDay ?? {}) : (serverProgram.dayCoachNotesByDay ?? {})),
+    [useCoachDraftSource, coachDraft.dayCoachNotesByDay, serverProgram.dayCoachNotesByDay]
+  );
+  const workingDayCoachNotes = useMemo<Partial<Record<ProgramDayOfWeek, string>>>(
+    () => ({ ...baseSourceDayCoachNotes, ...draftDayCoachNotes }),
+    [baseSourceDayCoachNotes, draftDayCoachNotes]
+  );
+  const dayStudentNotes = useMemo<Partial<Record<ProgramDayOfWeek, string>>>(
+    () => serverProgram.dayStudentNotesByDay ?? {},
+    [serverProgram.dayStudentNotesByDay]
+  );
+  const hasDayNoteDraftChanges = useMemo(
+    () =>
+      Object.entries(draftDayCoachNotes).some(([dayKey, val]) => {
+        const dow = Number(dayKey) as ProgramDayOfWeek;
+        return (val ?? '').trim() !== (baseSourceDayCoachNotes[dow] ?? '').trim();
+      }),
+    [draftDayCoachNotes, baseSourceDayCoachNotes]
+  );
+
   const workingBlocks = draftBlocks ?? baseSourceBlocks;
   const workingCoachGoalNote = draftCoachGoalNote !== undefined ? draftCoachGoalNote : baseSourceGoalNote;
   const workingSummary = useMemo(
@@ -193,11 +239,15 @@ export function useWeeklyProgramStudio(options?: UseWeeklyProgramStudioOptions):
   const hasPendingDraftRevision =
     serverProgram.hasPendingDraftRevision ||
     (isCoachDraftCapable && coachDraft.exists && coachDraft.isActiveDraft && publishState === 'published');
-  const hasUnsavedChanges = draftBlocks !== null || (draftCoachGoalNote !== undefined && draftCoachGoalNote !== baseSourceGoalNote);
+  const hasUnsavedChanges =
+    draftBlocks !== null ||
+    (draftCoachGoalNote !== undefined && draftCoachGoalNote !== baseSourceGoalNote) ||
+    hasDayNoteDraftChanges;
 
   const hasUnsavedRef = useRef(hasUnsavedChanges);
   const baseHashRef = useRef<string | null>(serverProgram.contentHash);
   const latestServerRef = useRef<LiveWeeklyProgramDocument>(serverProgram);
+  const lastAutoSavedFingerprintRef = useRef<string>('');
   hasUnsavedRef.current = hasUnsavedChanges;
 
   const canEditBlock = useCallback(
@@ -206,7 +256,9 @@ export function useWeeklyProgramStudio(options?: UseWeeklyProgramStudioOptions):
   );
 
   useEffect(() => {
-    setDraftBlocks(null); setDraftCoachGoalNote(undefined); setHasExternalServerUpdate(false); setLastError(null);
+    setDraftBlocks(null); setDraftCoachGoalNote(undefined); setDraftDayCoachNotes({});
+    setAutoSaveStatus('idle'); setLastAutoSavedAtMs(null); lastAutoSavedFingerprintRef.current = '';
+    setHasExternalServerUpdate(false); setLastError(null);
     const emptyDoc = createEmptyWeeklyProgramDocument(targetStudentUid ?? '', weekDescriptor.weekStartIso);
     const emptyDraft = createEmptyCoachDraftDocument(targetStudentUid ?? '', weekDescriptor.weekStartIso);
     setServerProgram(emptyDoc); setCoachDraft(emptyDraft); latestServerRef.current = emptyDoc; baseHashRef.current = null;
@@ -307,7 +359,13 @@ export function useWeeklyProgramStudio(options?: UseWeeklyProgramStudioOptions):
 
   const updateDraftBlock = useCallback<UseWeeklyProgramStudioReturn['updateDraftBlock']>((blockId, patch) => mutateExistingBlock(blockId, (b) => applyDraftBlockMutation(b, { type: 'update', blockId, patch })), [mutateExistingBlock]);
   const deleteDraftBlock = useCallback<UseWeeklyProgramStudioReturn['deleteDraftBlock']>((blockId) => mutateExistingBlock(blockId, (b) => applyDraftBlockMutation(b, { type: 'delete', blockId })), [mutateExistingBlock]);
-  const moveDraftBlock = useCallback<UseWeeklyProgramStudioReturn['moveDraftBlock']>((blockId, targetDayOfWeek, targetStartTime, targetEndTime) => mutateExistingBlock(blockId, (b) => applyDraftBlockMutation(b, { type: 'move_day', blockId, targetDayOfWeek, targetStartTime, targetEndTime })), [mutateExistingBlock]);
+  const moveDraftBlock = useCallback<UseWeeklyProgramStudioReturn['moveDraftBlock']>(
+    (blockId, targetDayOfWeek, targetStartTime, targetEndTime, targetIndex) =>
+      mutateExistingBlock(blockId, (b) =>
+        applyDraftBlockMutation(b, { type: 'move_day', blockId, targetDayOfWeek, targetStartTime, targetEndTime, targetIndex })
+      ),
+    [mutateExistingBlock]
+  );
   const reorderDraftDayBlocks = useCallback<UseWeeklyProgramStudioReturn['reorderDraftDayBlocks']>((dayOfWeek, orderedBlockIds) => {
     if (!guardPlanWrite()) return false;
     setDraftBlocks((prev) => applyDraftBlockMutation(prev ?? baseSourceBlocks, { type: 'reorder_day', dayOfWeek, orderedBlockIds }));
@@ -317,11 +375,19 @@ export function useWeeklyProgramStudio(options?: UseWeeklyProgramStudioOptions):
     if (!permissions.canWriteCoachNotes) { setLastError(toStudioError('ACCESS_DENIED')); return; }
     setDraftCoachGoalNote(note);
   }, [permissions.canWriteCoachNotes]);
-  const discardDraft = useCallback(() => { setDraftBlocks(null); setDraftCoachGoalNote(undefined); setHasExternalServerUpdate(false); setLastError(null); }, []);
+  const setDayCoachNoteDraft = useCallback((dayOfWeek: ProgramDayOfWeek, note: string) => {
+    if (!permissions.canWriteCoachNotes) { setLastError(toStudioError('ACCESS_DENIED')); return; }
+    setDraftDayCoachNotes((prev) => ({ ...prev, [dayOfWeek]: note }));
+  }, [permissions.canWriteCoachNotes]);
+  const discardDraft = useCallback(() => {
+    setDraftBlocks(null); setDraftCoachGoalNote(undefined); setDraftDayCoachNotes({});
+    setAutoSaveStatus('idle'); setHasExternalServerUpdate(false); setLastError(null);
+  }, []);
   const acceptLatestServerProgram = useCallback(() => {
     const latest = latestServerRef.current;
     baseHashRef.current = latest.contentHash;
-    setServerProgram(latest); setDraftBlocks(null); setDraftCoachGoalNote(undefined); setHasExternalServerUpdate(false); setLastError(null);
+    setServerProgram(latest); setDraftBlocks(null); setDraftCoachGoalNote(undefined); setDraftDayCoachNotes({});
+    setAutoSaveStatus('idle'); setHasExternalServerUpdate(false); setLastError(null);
   }, []);
 
   const savePlanDraft = useCallback<UseWeeklyProgramStudioReturn['savePlanDraft']>(async (saveOpts) => {
@@ -335,7 +401,7 @@ export function useWeeklyProgramStudio(options?: UseWeeklyProgramStudioOptions):
       });
       baseHashRef.current = res.contentHash;
       setServerProgram((prev) => ({ ...prev, exists: true, blocks: workingBlocks, summary: res.summary, contentHash: res.contentHash, coachWeeklyGoalNote: permissions.canWriteCoachNotes ? workingCoachGoalNote : prev.coachWeeklyGoalNote, updatedAtMs: Date.now() }));
-      setDraftBlocks(null); setDraftCoachGoalNote(undefined); setHasExternalServerUpdate(false);
+      setDraftBlocks(null); setDraftCoachGoalNote(undefined); setDraftDayCoachNotes({}); setHasExternalServerUpdate(false);
       void refreshRecentWeeks();
       return res;
     } catch (err) {
@@ -351,27 +417,81 @@ export function useWeeklyProgramStudio(options?: UseWeeklyProgramStudioOptions):
       if (!isCoachDraftCapable) setLastError(toStudioError('ACCESS_DENIED'));
       return null;
     }
-    setIsSavingDraft(true); setLastError(null);
+    setIsSavingDraft(true);
+    setAutoSaveStatus('saving');
+    if (!saveOpts?.silent) setLastError(null);
     try {
       const res = await callSaveWeeklyProgramDraft({
         studentUid: targetStudentUid, weekStartIso: weekDescriptor.weekStartIso, blocks: workingBlocks,
         coachWeeklyGoalNote: permissions.canWriteCoachNotes ? workingCoachGoalNote : undefined,
         expectedDraftContentHash: saveOpts?.forceOverwrite ? null : coachDraft.contentHash,
       });
+      if (permissions.canWriteCoachNotes && actorUid && hasDayNoteDraftChanges) {
+        await savePerDayCoachNotes({
+          studentUid: targetStudentUid,
+          coachUid: actorUid,
+          orgId: actorOrgId,
+          weekStartIso: weekDescriptor.weekStartIso,
+          mode: 'draft',
+          notesByDay: workingDayCoachNotes,
+          previousNotesByDay: baseSourceDayCoachNotes,
+        });
+      }
+      const savedAt = Date.now();
       setCoachDraft({
         exists: true, programId: res.programId, weekStartIso: res.weekStartIso, blocks: workingBlocks,
-        contentHash: res.draftContentHash, coachWeeklyGoalNote: workingCoachGoalNote, isActiveDraft: true, updatedAtMs: Date.now(),
+        contentHash: res.draftContentHash, coachWeeklyGoalNote: workingCoachGoalNote,
+        dayCoachNotesByDay: workingDayCoachNotes, isActiveDraft: true, updatedAtMs: savedAt,
       });
-      setServerProgram((prev) => ({ ...prev, exists: true, publishState: res.publishState, hasPendingDraftRevision: true, updatedAtMs: Date.now() }));
-      setDraftBlocks(null); setDraftCoachGoalNote(undefined); setHasExternalServerUpdate(false);
+      setServerProgram((prev) => ({
+        ...prev, exists: true, publishState: res.publishState, hasPendingDraftRevision: true,
+        dayCoachNotesByDay: workingDayCoachNotes, updatedAtMs: savedAt,
+      }));
+      setDraftBlocks(null); setDraftCoachGoalNote(undefined); setDraftDayCoachNotes({});
+      setHasExternalServerUpdate(false);
+      setAutoSaveStatus('saved');
+      setLastAutoSavedAtMs(savedAt);
       return res;
     } catch (err) {
       const classified = classifyWeeklyProgramError(err);
       if (classified.code === 'CONCURRENT_MODIFICATION') setHasExternalServerUpdate(true);
+      setAutoSaveStatus('error');
       setLastError(toStudioError(classified.code));
       return null;
     } finally { setIsSavingDraft(false); }
-  }, [targetStudentUid, isSavingDraft, isCoachDraftCapable, weekDescriptor.weekStartIso, workingBlocks, permissions.canWriteCoachNotes, workingCoachGoalNote, coachDraft.contentHash]);
+  }, [
+    targetStudentUid, isSavingDraft, isCoachDraftCapable, weekDescriptor.weekStartIso, workingBlocks,
+    permissions.canWriteCoachNotes, workingCoachGoalNote, coachDraft.contentHash, actorUid, actorOrgId,
+    hasDayNoteDraftChanges, workingDayCoachNotes, baseSourceDayCoachNotes,
+  ]);
+
+  // Koç taslak değişiklikleri için 1.8 sn gecikmeli (debounced) otomatik taslak kaydı
+  const draftFingerprint = useMemo(() => {
+    if (!hasUnsavedChanges) return '';
+    return JSON.stringify({
+      w: weekDescriptor.weekStartIso,
+      g: workingCoachGoalNote ?? '',
+      n: workingDayCoachNotes,
+      b: workingBlocks.map((x) => [x.id, x.dayOfWeek, x.orderIndex, x.title, x.plannedMinutes, x.targetQuestions, x.bookId, x.topicId, x.spacedRepetitionEnabled, x.coachNote]),
+    });
+  }, [hasUnsavedChanges, weekDescriptor.weekStartIso, workingCoachGoalNote, workingDayCoachNotes, workingBlocks]);
+
+  useEffect(() => {
+    if (!isCoachDraftCapable || !targetStudentUid || !hasUnsavedChanges || hasExternalServerUpdate || isPublishing) {
+      return;
+    }
+    if (!draftFingerprint || draftFingerprint === lastAutoSavedFingerprintRef.current) return;
+    setAutoSaveStatus('pending');
+    const timer = window.setTimeout(() => {
+      if (isSavingDraft || isPublishing) return;
+      lastAutoSavedFingerprintRef.current = draftFingerprint;
+      void saveCoachDraft({ silent: true });
+    }, 1800);
+    return () => window.clearTimeout(timer);
+  }, [
+    isCoachDraftCapable, targetStudentUid, hasUnsavedChanges, hasExternalServerUpdate,
+    isPublishing, isSavingDraft, draftFingerprint, saveCoachDraft,
+  ]);
 
   const publishProgram = useCallback<UseWeeklyProgramStudioReturn['publishProgram']>(async (pubOpts) => {
     if (!targetStudentUid || isPublishing || !isCoachDraftCapable) {
@@ -380,20 +500,67 @@ export function useWeeklyProgramStudio(options?: UseWeeklyProgramStudioOptions):
     }
     setIsPublishing(true); setLastError(null);
     try {
+      const repetitionModel: SpacedRepetitionModel = pubOpts?.repetitionModel ?? 'daily_1_3_7_14_30';
+      const wantSpacedRep = pubOpts?.applySpacedRepetition ?? true;
       const res = await callPublishWeeklyProgram({
         studentUid: targetStudentUid, weekStartIso: weekDescriptor.weekStartIso, blocks: workingBlocks,
         coachWeeklyGoalNote: permissions.canWriteCoachNotes ? workingCoachGoalNote : undefined,
-        applySpacedRepetition: pubOpts?.applySpacedRepetition ?? true,
+        applySpacedRepetition: wantSpacedRep && repetitionModel === 'daily_1_3_7_14_30',
         notifyStudent: pubOpts?.notifyStudent ?? true,
       });
+
+      let milestoneCreated = 0;
+      if (wantSpacedRep && repetitionModel === 'milestone_4w_12w' && actorUid) {
+        milestoneCreated = await applyMilestoneRepetitionsOnPublish({
+          studentUid: targetStudentUid,
+          coachUid: actorUid,
+          orgId: actorOrgId,
+          weekStartIso: weekDescriptor.weekStartIso,
+          blocks: workingBlocks,
+          studentActiveBooks,
+        });
+      }
+
+      if (permissions.canWriteCoachNotes && actorUid) {
+        await savePerDayCoachNotes({
+          studentUid: targetStudentUid,
+          coachUid: actorUid,
+          orgId: actorOrgId,
+          weekStartIso: weekDescriptor.weekStartIso,
+          mode: 'publish',
+          notesByDay: workingDayCoachNotes,
+          previousNotesByDay: baseSourceDayCoachNotes,
+        });
+      }
+
+      let syncedBookCount = 0;
+      if (pubOpts?.syncBooksOnPublish !== false) {
+        syncedBookCount = await syncPublishedBlocksToStudentBooks({
+          studentUid: targetStudentUid,
+          blocks: workingBlocks,
+        });
+      }
+
       baseHashRef.current = res.contentHash;
-      setDraftBlocks(null); setDraftCoachGoalNote(undefined); setHasExternalServerUpdate(false);
-      setServerProgram((prev) => ({ ...prev, exists: true, publishState: 'published', hasPendingDraftRevision: false, contentHash: res.contentHash, summary: res.summary, updatedAtMs: Date.now() }));
+      setDraftBlocks(null); setDraftCoachGoalNote(undefined); setDraftDayCoachNotes({});
+      setAutoSaveStatus('idle'); setHasExternalServerUpdate(false);
+      setServerProgram((prev) => ({
+        ...prev, exists: true, publishState: 'published', hasPendingDraftRevision: false,
+        contentHash: res.contentHash, summary: res.summary, dayCoachNotesByDay: workingDayCoachNotes, updatedAtMs: Date.now(),
+      }));
       void refreshRecentWeeks();
-      return res;
+      return {
+        ...res,
+        spacedRepetitionCreatedCount: res.spacedRepetitionCreatedCount + milestoneCreated,
+        syncedBookCount,
+      };
     } catch (err) { setLastError(toStudioError(classifyWeeklyProgramError(err).code)); return null; }
     finally { setIsPublishing(false); }
-  }, [targetStudentUid, isPublishing, isCoachDraftCapable, weekDescriptor.weekStartIso, workingBlocks, permissions.canWriteCoachNotes, workingCoachGoalNote, refreshRecentWeeks]);
+  }, [
+    targetStudentUid, isPublishing, isCoachDraftCapable, weekDescriptor.weekStartIso, workingBlocks,
+    permissions.canWriteCoachNotes, workingCoachGoalNote, actorUid, actorOrgId, studentActiveBooks,
+    workingDayCoachNotes, baseSourceDayCoachNotes, refreshRecentWeeks,
+  ]);
 
   const copyWeek = useCallback<UseWeeklyProgramStudioReturn['copyWeek']>(async (input) => {
     if (!targetStudentUid || isCopyingWeek || !isCoachDraftCapable) {
@@ -500,12 +667,14 @@ export function useWeeklyProgramStudio(options?: UseWeeklyProgramStudioOptions):
   const clearError = useCallback(() => setLastError(null), []);
   return {
     actorUid, actorRoleId, targetStudentUid, weekDescriptor, permissions, canEditBlock, serverProgram, coachDraft,
-    publishState, hasPendingDraftRevision, workingBlocks, workingCoachGoalNote, workingSummary, weightedMetrics,
-    availableTaskTypes, studentActiveBooks, hasUnsavedChanges, hasExternalServerUpdate, isLoadingProgram,
+    publishState, hasPendingDraftRevision, workingBlocks, workingCoachGoalNote,
+    workingDayCoachNotes, dayStudentNotes, workingSummary, weightedMetrics,
+    availableTaskTypes, studentActiveBooks, hasUnsavedChanges, hasExternalServerUpdate,
+    autoSaveStatus, lastAutoSavedAtMs, isLoadingProgram,
     isSavingPlan, isSavingDraft, isPublishing, isCopyingWeek, isLoggingStopwatch, executingBlockIds, isCarryingOver,
     templates, isLoadingTemplates, isSavingTemplate, isApplyingTemplate, recentWeeks, isLoadingRecentWeeks, lastError,
     goToPreviousDay, goToNextDay, goToPreviousWeek, goToNextWeek, goToCurrentWeek, goToWeek, addDraftBlock, updateDraftBlock, deleteDraftBlock,
-    moveDraftBlock, reorderDraftDayBlocks, setCoachGoalNoteDraft, discardDraft, acceptLatestServerProgram,
+    moveDraftBlock, reorderDraftDayBlocks, setCoachGoalNoteDraft, setDayCoachNoteDraft, discardDraft, acceptLatestServerProgram,
     savePlanDraft, saveCoachDraft, publishProgram, copyWeek, logBlockExecution, logStopwatchSession,
     carryOverToNextWeek, refreshTemplates, saveTemplate, applyTemplate, refreshRecentWeeks, clearError,
   };

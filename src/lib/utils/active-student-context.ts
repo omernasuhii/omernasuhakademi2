@@ -1,5 +1,6 @@
 // FILE: src/lib/utils/active-student-context.ts
 import type { PanelSidebarStudentContext } from '@/components/layout/PanelSidebar';
+import { DEFAULT_GRADE_LEVELS, DEFAULT_TRACKS } from './taxonomy-resolver';
 
 export const ACTIVE_STUDENT_STORAGE_PREFIX = 'focuson_active_student_' as const;
 
@@ -79,12 +80,62 @@ export function resolveActiveStudentActorScope(
   return 'none';
 }
 
+const GRADE_LABEL_LOOKUP: ReadonlyMap<string, string> = new Map(
+  DEFAULT_GRADE_LEVELS.flatMap((grade) => [
+    [grade.id.toLocaleLowerCase('tr-TR'), grade.label],
+    [grade.code.toLocaleLowerCase('tr-TR'), grade.label],
+  ])
+);
+
+const TRACK_LABEL_LOOKUP: ReadonlyMap<string, string> = new Map(
+  DEFAULT_TRACKS.flatMap((track) => [
+    [track.id.toLocaleLowerCase('tr-TR'), track.label],
+    [track.code.toLocaleLowerCase('tr-TR'), track.label],
+  ])
+);
+
+export function formatStudentGradeLabel(rawGrade: string | null | undefined): string | null {
+  if (typeof rawGrade !== 'string') return null;
+  const trimmed = rawGrade.trim();
+  if (!trimmed) return null;
+
+  const normalized = trimmed.toLocaleLowerCase('tr-TR');
+  const mapped = GRADE_LABEL_LOOKUP.get(normalized);
+  if (mapped) return mapped;
+
+  const gradePrefixMatch = /^grade[_-]?(\d{1,2})$/i.exec(trimmed);
+  if (gradePrefixMatch?.[1]) {
+    return `${gradePrefixMatch[1]}. Sınıf`;
+  }
+
+  const numericOnlyMatch = /^(\d{1,2})$/.exec(trimmed);
+  if (numericOnlyMatch?.[1]) {
+    return `${numericOnlyMatch[1]}. Sınıf`;
+  }
+
+  return trimmed;
+}
+
+export function formatStudentTrackLabel(rawTrack: string | null | undefined): string | null {
+  if (typeof rawTrack !== 'string') return null;
+  const trimmed = rawTrack.trim();
+  if (!trimmed) return null;
+
+  const normalized = trimmed.toLocaleLowerCase('tr-TR');
+  const mapped = TRACK_LABEL_LOOKUP.get(normalized);
+  if (mapped) return mapped;
+
+  return trimmed;
+}
+
 export function buildStudentSubtitle(
   student: Pick<SelectableStudentItem, 'gradeLabel' | 'trackLabel' | 'orgName'>
 ): string | null {
-  const parts = [student.gradeLabel, student.trackLabel]
-    .map((part) => (typeof part === 'string' ? part.trim() : ''))
-    .filter((part) => part.length > 0);
+  const formattedGrade = formatStudentGradeLabel(student.gradeLabel);
+  const formattedTrack = formatStudentTrackLabel(student.trackLabel);
+  const parts = [formattedGrade, formattedTrack].filter(
+    (part): part is string => typeof part === 'string' && part.length > 0
+  );
   if (parts.length > 0) return parts.join(' • ');
   const orgName = typeof student.orgName === 'string' ? student.orgName.trim() : '';
   return orgName.length > 0 ? orgName : null;
@@ -168,7 +219,9 @@ export function filterSelectableStudents(
       student.email,
       student.orgName,
       student.gradeLabel,
+      formatStudentGradeLabel(student.gradeLabel),
       student.trackLabel,
+      formatStudentTrackLabel(student.trackLabel),
     ]
       .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
       .join(' ')

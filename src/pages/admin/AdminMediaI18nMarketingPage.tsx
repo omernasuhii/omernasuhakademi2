@@ -1,6 +1,6 @@
 // FILE: src/pages/admin/AdminMediaI18nMarketingPage.tsx
 import { useCallback, useEffect, useState } from 'react';
-import { Clapperboard, HardDrive, Image, Languages } from 'lucide-react';
+import { Clapperboard, FileText, HardDrive, Image, Languages } from 'lucide-react';
 import { Card, Tabs } from '@/components/ui';
 import type { PageComponentProps } from '@/lib/config/page-registry';
 import {
@@ -8,11 +8,12 @@ import {
   type MediaI18nMarketingMetrics,
 } from '@/lib/services';
 import { useI18nStore } from '@/lib/stores/i18n.store';
+import { AdminCmsModerationTab } from './media/AdminCmsModerationTab';
 import { I18nEditorTab } from './media/I18nEditorTab';
 import { MarketingStudioTab } from './media/MarketingStudioTab';
 import { MediaLibraryTab } from './media/MediaLibraryTab';
 
-type MediaStudioTabKey = 'media' | 'i18n' | 'marketing';
+type MediaStudioTabKey = 'media' | 'cms' | 'i18n' | 'marketing';
 
 export default function AdminMediaI18nMarketingPage({ page }: PageComponentProps) {
   const { t, locale } = useI18nStore();
@@ -116,6 +117,11 @@ export default function AdminMediaI18nMarketingPage({ page }: PageComponentProps
             badgeCount: metrics.totalMediaCount,
           },
           {
+            key: 'cms',
+            label: 'Blog & CMS',
+            icon: <FileText className="h-4 w-4" aria-hidden="true" />,
+          },
+          {
             key: 'i18n',
             label: t('adminMedia.tabI18n'),
             icon: <Languages className="h-4 w-4" aria-hidden="true" />,
@@ -132,6 +138,9 @@ export default function AdminMediaI18nMarketingPage({ page }: PageComponentProps
 
       <Card>
         {activeTab === 'media' && <MediaLibraryTab onDataChanged={loadMetrics} />}
+        {activeTab === 'cms' && (
+          <AdminCmsModerationTab onDataChanged={loadMetrics} />
+        )}
         {activeTab === 'i18n' && <I18nEditorTab onDataChanged={loadMetrics} />}
         {activeTab === 'marketing' && (
           <MarketingStudioTab onDataChanged={loadMetrics} />

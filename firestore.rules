@@ -1432,7 +1432,16 @@ service cloud.firestore {
     match /notifications/{notifId} {
       allow read: if request.auth != null
         && (resource.data.userId == request.auth.uid || isSuperAdmin());
-      allow create, update, delete: if false;
+      allow create: if isSuperAdmin() &&
+        request.resource.data.notifType == 'system_test' &&
+        request.resource.data.userId is string &&
+        request.resource.data.userId.size() > 0 &&
+        request.resource.data.userId.size() <= 160;
+      allow update: if request.auth != null &&
+        resource.data.userId == request.auth.uid &&
+        changedKeys().hasOnly(['isRead']) &&
+        request.resource.data.isRead is bool;
+      allow delete: if false;
     }
 
     // notification_logs (Planlı bildirim ve gönderim günlükleri yalnızca sunucu Admin SDK tarafından yazılır)
@@ -1523,17 +1532,20 @@ service cloud.firestore {
 
     match /curriculum_levels/{docId} {
       allow read: if request.auth != null;
-      allow create, update, delete: if false;
+      allow create, update: if isHqAdmin();
+      allow delete: if false;
     }
 
     match /curriculum_subjects/{docId} {
       allow read: if request.auth != null;
-      allow create, update, delete: if false;
+      allow create, update: if isHqAdmin();
+      allow delete: if false;
     }
 
     match /curriculum_topics/{docId} {
       allow read: if request.auth != null;
-      allow create, update, delete: if false;
+      allow create, update: if isHqAdmin();
+      allow delete: if false;
     }
 
     match /guidance_departments/{docId} {
@@ -1541,7 +1553,8 @@ service cloud.firestore {
         isHqAdmin() ||
         (resource.data.get('isActive', false) == true && resource.data.get('isDeleted', false) == false)
       );
-      allow create, update, delete: if false;
+      allow create, update: if isHqAdmin();
+      allow delete: if false;
     }
 
     match /curriculum_task_types/{typeId} {
@@ -1621,47 +1634,47 @@ service cloud.firestore {
           )
         )
       );
-      allow create: if request.resource.data.keys().hasAll([
-          'id',
-          'publisherOrgId',
-          'isbn',
-          'title',
-          'resourceType',
-          'levelId',
-          'subjectId',
-          'difficulty',
-          'coveredTopicIds',
-          'topicQuestionCounts',
-          'videos',
-          'digitalFileUrl',
-          'coverImageUrl',
-          'verificationStatus',
-          'isDefault',
-          'updatedAt',
-          'isDeleted'
-        ]) &&
-        request.resource.data.keys().hasOnly([
-          'id',
-          'publisherOrgId',
-          'isbn',
-          'title',
-          'resourceType',
-          'levelId',
-          'subjectId',
-          'difficulty',
-          'coveredTopicIds',
-          'topicQuestionCounts',
-          'videos',
-          'digitalFileUrl',
-          'coverImageUrl',
-          'verificationStatus',
-          'isDefault',
-          'updatedAt',
-          'isDeleted'
-        ]) &&
-        isValidResourceCatalog(request.resource.data) && (
+      allow create: if isValidResourceCatalog(request.resource.data) && (
           isHqAdmin() ||
           (
+            request.resource.data.keys().hasAll([
+              'id',
+              'publisherOrgId',
+              'isbn',
+              'title',
+              'resourceType',
+              'levelId',
+              'subjectId',
+              'difficulty',
+              'coveredTopicIds',
+              'topicQuestionCounts',
+              'videos',
+              'digitalFileUrl',
+              'coverImageUrl',
+              'verificationStatus',
+              'isDefault',
+              'updatedAt',
+              'isDeleted'
+            ]) &&
+            request.resource.data.keys().hasOnly([
+              'id',
+              'publisherOrgId',
+              'isbn',
+              'title',
+              'resourceType',
+              'levelId',
+              'subjectId',
+              'difficulty',
+              'coveredTopicIds',
+              'topicQuestionCounts',
+              'videos',
+              'digitalFileUrl',
+              'coverImageUrl',
+              'verificationStatus',
+              'isDefault',
+              'updatedAt',
+              'isDeleted'
+            ]) &&
             request.resource.data.verificationStatus == 'pending' &&
             request.resource.data.isDefault == false &&
             request.resource.data.isDeleted == false && (
@@ -3177,12 +3190,27 @@ service cloud.firestore {
           'moderationStatus',
           'createdAt',
           'updatedAt',
-          'isDeleted'
+          'isDeleted',
+          'deletedAt',
+          'deletedBy'
         ]) &&
         (strRange(data.id, 1, 160)) &&
         (data.orgId == null || (strRange(data.orgId, 1, 160))) &&
         (strRange(data.authorId, 1, 160)) &&
-        data.postType in ['question_help', 'motivation', 'exam_strategy', 'resource_review', 'discussion'] &&
+        data.postType in [
+          'question_help',
+          'motivation',
+          'exam_strategy',
+          'resource_review',
+          'discussion',
+          'question',
+          'resource',
+          'achievement',
+          'forum',
+          'study_group',
+          'file_share',
+          'blog'
+        ] &&
         (data.title == null || (data.title is string && data.title.size() <= 200)) &&
         strRange(data.body, 2, 4000) &&
         data.mediaUrls is list &&
@@ -3193,7 +3221,7 @@ service cloud.firestore {
         data.likesCount >= 0 &&
         data.commentsCount is number &&
         data.commentsCount >= 0 &&
-        data.moderationStatus in ['approved', 'pending', 'hidden', 'flagged'] &&
+        data.moderationStatus in ['approved', 'pending', 'hidden', 'flagged', 'rejected'] &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp &&
         data.isDeleted is bool;
@@ -3209,7 +3237,7 @@ service cloud.firestore {
         request.resource.data.isDeleted == false &&
         request.resource.data.likesCount == 0 &&
         request.resource.data.commentsCount == 0 &&
-        request.resource.data.moderationStatus == 'approved' &&
+        request.resource.data.moderationStatus in ['approved', 'pending'] &&
         isValidCommunityPostDoc(request.resource.data) &&
         (request.resource.data.orgId == null || hasActiveMembership(request.resource.data.orgId));
       allow update: if request.resource.data.id == resource.data.id &&
@@ -3217,7 +3245,7 @@ service cloud.firestore {
         isValidCommunityPostDoc(request.resource.data) && (
           isHqAdmin() || (
             (request.auth != null && request.auth.uid == resource.data.authorId) &&
-            changedKeys().hasOnly(['title', 'body', 'postType', 'tags', 'mediaUrls', 'isDeleted', 'updatedAt'])
+            changedKeys().hasOnly(['title', 'body', 'postType', 'tags', 'mediaUrls', 'isDeleted', 'deletedAt', 'deletedBy', 'updatedAt'])
           ) || (
             (request.auth != null) &&
             resource.data.isDeleted == false &&
@@ -3248,7 +3276,9 @@ service cloud.firestore {
           'body',
           'likesCount',
           'createdAt',
-          'isDeleted'
+          'isDeleted',
+          'deletedAt',
+          'deletedBy'
         ]) &&
         (strRange(data.id, 1, 160)) &&
         (strRange(data.postId, 1, 160)) &&
@@ -3276,7 +3306,7 @@ service cloud.firestore {
           isValidCommunityPostCommentDoc(request.resource.data) && (
             isHqAdmin() || (
               (request.auth != null && request.auth.uid == resource.data.authorId) &&
-              changedKeys().hasOnly(['body', 'isDeleted'])
+              changedKeys().hasOnly(['body', 'isDeleted', 'deletedAt', 'deletedBy'])
             ) || (
               (request.auth != null) &&
               resource.data.isDeleted == false &&
@@ -3345,7 +3375,8 @@ service cloud.firestore {
     // ai_knowledge_index — Yalnızca SuperAdmin okuyabilir; tüm yazmalar Admin SDK / RAG işçisine aittir
     match /ai_knowledge_index/{chunkId} {
       allow get, list: if isSuperAdmin();
-      allow create, update, delete: if false;
+      allow create, update: if isSuperAdmin();
+      allow delete: if false;
     }
 
     // ai_chats & ai_chats/{chatId}/messages — HQ/SuperAdmin tüm kullanım defterini okur; kullanıcı kendi sohbetini ve aktif koç hedef öğrencisinin sohbetini okur; istemci yazması kapalı

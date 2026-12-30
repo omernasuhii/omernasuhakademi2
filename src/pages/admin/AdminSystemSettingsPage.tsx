@@ -30,14 +30,12 @@ import {
   DataTable,
   Drawer,
   Input,
-  Modal,
   Select,
   type SelectOption,
   Switch,
   Tabs,
   type TabItem,
   Textarea,
-  UserSelectField,
   toast,
 } from '@/components/ui';
 import { useUserNamesMap } from '@/lib/hooks/useUserNamesMap';
@@ -71,6 +69,7 @@ import type {
 } from '@/lib/types/domains/system';
 
 import { GoLiveReadinessCard } from '@/components/admin/GoLiveReadinessCard';
+import { NotificationTesterModal } from '@/components/admin/NotificationTesterModal';
 import { AdminCommsHubSection } from './comms/AdminCommsHubSection';
 
 type MainTabKey = 'config' | 'comms_hub' | 'notifications_monitor';
@@ -172,12 +171,8 @@ export default function AdminSystemSettingsPage({ page }: PageComponentProps) {
   const [notifLoadingMore, setNotifLoadingMore] = useState<boolean>(false);
   const [notifTypeFilter, setNotifTypeFilter] = useState<string>('all');
 
-  // Test Bildirimi Modalı
+  // Test Bildirimi Modalı (Çok Kanallı)
   const [isTestModalOpen, setIsTestModalOpen] = useState<boolean>(false);
-  const [isSendingTestNotif, setIsSendingTestNotif] = useState<boolean>(false);
-  const [testTargetUserId, setTestTargetUserId] = useState<string>('');
-  const [testTitle, setTestTitle] = useState<string>('');
-  const [testMessage, setTestMessage] = useState<string>('');
 
   const notifUids = useMemo(
     () => notificationsList.map((n) => n.userId),
@@ -228,12 +223,6 @@ export default function AdminSystemSettingsPage({ page }: PageComponentProps) {
     }
     void loadSettingsAndHealth();
   }, [accessDecision.allowed, loadSettingsAndHealth]);
-
-  useEffect(() => {
-    if (firebaseUser?.uid && !testTargetUserId) {
-      setTestTargetUserId(firebaseUser.uid);
-    }
-  }, [firebaseUser?.uid, testTargetUserId]);
 
   const reloadCommunicationLogs = useCallback(
     async (nextChannel: string, nextStatus: string) => {
@@ -452,37 +441,6 @@ export default function AdminSystemSettingsPage({ page }: PageComponentProps) {
     }
 
     void executeSaveActiveCategory();
-  };
-
-  const handleSendTestNotification = async (): Promise<void> => {
-    const cleanUid = testTargetUserId.trim();
-    const cleanTitle = testTitle.trim();
-    const cleanMessage = testMessage.trim();
-
-    if (!cleanUid || !cleanTitle || !cleanMessage) {
-      toast.error(t('errors.invalid_argument'));
-      return;
-    }
-
-    setIsSendingTestNotif(true);
-    try {
-      await systemSettingsService.sendTestNotification(
-        cleanUid,
-        cleanTitle,
-        cleanMessage
-      );
-      toast.success(t('adminSettings.testNotifSentToast'));
-      setIsTestModalOpen(false);
-      setTestTitle('');
-      setTestMessage('');
-      await reloadNotifications(notifTypeFilter);
-    } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : t('errors.unknown_error')
-      );
-    } finally {
-      setIsSendingTestNotif(false);
-    }
   };
 
   const mainTabs: ReadonlyArray<TabItem<MainTabKey>> = useMemo(
@@ -1130,62 +1088,16 @@ export default function AdminSystemSettingsPage({ page }: PageComponentProps) {
         confirmLabel={t('adminSettings.saveSettingsCta')}
       />
 
-      {/* Test Bildirimi Gönderme Modalı */}
-      <Modal
+      {/* Çok Kanallı Test Bildirimi Gönderme Modalı */}
+      <NotificationTesterModal
         open={isTestModalOpen}
-        onClose={() => {
-          if (!isSendingTestNotif) {
-            setIsTestModalOpen(false);
-          }
+        onClose={() => setIsTestModalOpen(false)}
+        defaultRecipientUid={firebaseUser?.uid ?? ''}
+        onDelivered={() => {
+          void reloadNotifications(notifTypeFilter);
+          void reloadCommunicationLogs(channelFilter, deliveryStatusFilter);
         }}
-        title={t('adminSettings.testNotifModalTitle')}
-        description={t('adminSettings.testNotifModalDesc')}
-        size="md"
-        footer={
-          <>
-            <Button
-              variant="outline"
-              disabled={isSendingTestNotif}
-              onClick={() => setIsTestModalOpen(false)}
-            >
-              {t('common.cancel')}
-            </Button>
-            <Button
-              variant="primary"
-              isSubmitting={isSendingTestNotif}
-              leftIcon={<Send className="h-4 w-4" />}
-              onClick={() => void handleSendTestNotification()}
-            >
-              {t('adminSettings.sendTestNotifCta')}
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-4">
-          <UserSelectField
-            label={t('adminSettings.fieldTargetUidLabel')}
-            required
-            value={testTargetUserId}
-            onChange={setTestTargetUserId}
-          />
-          <Input
-            label={t('adminSettings.fieldNotifTitleLabel')}
-            required
-            placeholder={t('adminSettings.fieldNotifTitlePlaceholder')}
-            value={testTitle}
-            onChange={(e) => setTestTitle(e.target.value)}
-          />
-          <Textarea
-            label={t('adminSettings.fieldNotifMessageLabel')}
-            required
-            rows={4}
-            maxLength={600}
-            placeholder={t('adminSettings.fieldNotifMessagePlaceholder')}
-            value={testMessage}
-            onChange={(e) => setTestMessage(e.target.value)}
-          />
-        </div>
-      </Modal>
+      />
     </DataStateBoundary>
   );
 }

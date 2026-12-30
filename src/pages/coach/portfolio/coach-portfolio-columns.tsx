@@ -3,6 +3,7 @@ import { AlertTriangle, ExternalLink, UserCheck, Wallet } from 'lucide-react';
 import { Badge, Button, type ColumnDef } from '@/components/ui';
 import type { CoachPortfolioItem } from '@/lib/services/coach-portfolio.service';
 import { LINK_ACCESS_STATUSES } from '@/lib/types/constants';
+import { formatStudentGradeLabel } from '@/lib/utils/active-student-context';
 
 export interface BuildCoachPortfolioColumnsParams {
   t: (key: string, params?: Record<string, string | number>) => string;
@@ -65,7 +66,7 @@ export function buildCoachPortfolioColumns({
               {row.studentName}
             </p>
             <p className="text-[length:var(--text-xs)] text-[var(--text-muted)] truncate">
-              {[row.studentCity, row.studentGradeId]
+              {[row.studentCity, formatStudentGradeLabel(row.studentGradeId)]
                 .filter(Boolean)
                 .join(' · ') || '—'}
             </p>

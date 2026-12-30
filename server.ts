@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import express, { Request, Response } from 'express';
+import express, { type Request, type Response } from 'express';
 import {
   createHash,
   createHmac,
@@ -19,7 +19,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
 app.use(express.json({ limit: '10mb' }));
 
@@ -528,6 +528,320 @@ app.post('/api/ai/generate', async (req: Request, res: Response) => {
       err instanceof Error ? err.message : 'Yapay zeka yanıtı üretilemedi.';
     res.status(502).json({
       errorCode: 'AI_GENERATION_FAILED',
+      message: message.slice(0, 300),
+    });
+  }
+});
+
+app.post('/api/tercih/ai-recommend', async (req: Request, res: Response) => {
+  const decoded = await verifyBearerIdToken(req, res);
+  if (!decoded) return;
+
+  const apiKey = process.env.GEMINI_API_KEY?.trim() || '';
+  if (!apiKey) {
+    res.status(503).json({
+      errorCode: 'AI_SECRET_MISSING',
+      message: 'Gemini API anahtarı sunucuda yapılandırılmamış.',
+    });
+    return;
+  }
+
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const scoreType =
+    typeof body.scoreType === 'string' && body.scoreType.trim()
+      ? body.scoreType.trim().toUpperCase().slice(0, 12)
+      : 'SAY';
+  const studentRank = Number(body.studentRank);
+  if (!Number.isFinite(studentRank) || studentRank < 1 || studentRank > 3_500_000) {
+    res.status(400).json({
+      errorCode: 'INVALID_ARGUMENT',
+      message: 'Geçerli bir tahmini sıralama (1 - 3.500.000) giriniz.',
+    });
+    return;
+  }
+
+  const candidates = Array.isArray(body.candidates)
+    ? (body.candidates as Array<Record<string, unknown>>).slice(0, 36)
+    : [];
+  const basketSummary = Array.isArray(body.basket)
+    ? (body.basket as Array<Record<string, unknown>>)
+        .slice(0, 24)
+        .map(
+          (b, i) =>
+            `${i + 1}. ${String(b.universityName ?? '')} - ${String(b.departmentName ?? '')} (${String(b.city ?? '')}, #${String(b.minRank ?? '-')})`
+        )
+        .join('\n')
+    : '';
+  const preferredCities = Array.isArray(body.preferredCities)
+    ? body.preferredCities.map((c) => String(c)).slice(0, 8)
+    : [];
+  const preferredKeywords =
+    typeof body.preferredKeywords === 'string'
+      ? body.preferredKeywords.trim().slice(0, 120)
+      : '';
+
+  const candidateLines = candidates
+    .map(
+      (c) =>
+        `${String(c.id ?? '')} | ${String(c.universityName ?? '')} - ${String(c.departmentName ?? '')} (${String(c.city ?? '')}, ${String(c.universityType ?? '')}, Sıra: ${String(c.minRank ?? '-')}, Puan: ${String(c.minScore ?? '-')})`
+    )
+    .join('\n');
+
+  const prompt = [
+    `Puan Türü: ${scoreType}`,
+    `Öğrenci Sıralaması: ${Math.trunc(studentRank)}`,
+    preferredCities.length > 0 ? `Tercih Edilen Şehirler: ${preferredCities.join(', ')}` : null,
+    preferredKeywords ? `İlgi Alanı / Anahtar Kelimeler: ${preferredKeywords}` : null,
+    basketSummary ? `\nMevcut Tercih Sepeti:\n${basketSummary}` : null,
+    '\nAday Bölümler (Yalnızca bu ID değerlerini seç):',
+    candidateLines || '(Aday listesi boş)',
+  ]
+    .filter((line): line is string => line !== null)
+    .join('\n');
+
+  try {
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+
+    const interaction = await ai.interactions.create({
+      model: 'gemini-helium',
+      input: prompt,
+      system_instruction:
+        'Sen Türkiye YKS/ÖSYM tercih danışmanısın. Yalnızca verilen aday bölüm ID listesini kullanarak Türkçe JSON üret. ' +
+        'reachIds en fazla 4 iddialı bölüm, targetIds en fazla 5 hedef bölüm, safeIds en fazla 4 güvenli bölüm içersin. Halüsinasyon ID üretme.',
+      store: false,
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            coachSummary: { type: 'string' },
+            strategicTips: { type: 'array', items: { type: 'string' } },
+            reachIds: { type: 'array', items: { type: 'string' } },
+            targetIds: { type: 'array', items: { type: 'string' } },
+            safeIds: { type: 'array', items: { type: 'string' } },
+          },
+          required: ['coachSummary', 'strategicTips', 'reachIds', 'targetIds', 'safeIds'],
+        },
+      },
+    });
+
+    const rawText = interaction.output_text?.trim() || '{}';
+    const parsed = JSON.parse(rawText) as {
+      coachSummary?: string;
+      strategicTips?: string[];
+      reachIds?: string[];
+      targetIds?: string[];
+      safeIds?: string[];
+    };
+
+    res.json({
+      coachSummary: parsed.coachSummary ?? '',
+      strategicTips: Array.isArray(parsed.strategicTips)
+        ? parsed.strategicTips.slice(0, 5)
+        : [],
+      reachIds: Array.isArray(parsed.reachIds) ? parsed.reachIds : [],
+      targetIds: Array.isArray(parsed.targetIds) ? parsed.targetIds : [],
+      safeIds: Array.isArray(parsed.safeIds) ? parsed.safeIds : [],
+      modelUsed: 'gemini-helium',
+      providerMode: 'live',
+    });
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : 'AI Tercih danışmanı yanıt üretemedi.';
+    res.status(502).json({
+      errorCode: 'TERCIH_AI_FAILED',
+      message: message.slice(0, 300),
+    });
+  }
+});
+
+app.post('/api/program/ai-distribute-pool', async (req: Request, res: Response) => {
+  const decoded = await verifyBearerIdToken(req, res);
+  if (!decoded) return;
+
+  const apiKey = process.env.GEMINI_API_KEY?.trim() || '';
+  if (!apiKey) {
+    res.status(503).json({
+      errorCode: 'AI_SECRET_MISSING',
+      message: 'Yapay zekâ servisi şu anda yapılandırılmamış.',
+    });
+    return;
+  }
+
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const rawItems = Array.isArray(body.items) ? body.items : [];
+  if (rawItems.length === 0 || rawItems.length > 60) {
+    res.status(400).json({
+      errorCode: 'INVALID_ARGUMENT',
+      message: 'Dağıtım için 1 ile 60 arasında görev gönderilmelidir.',
+    });
+    return;
+  }
+
+  const rawSelectedDays = Array.isArray(body.selectedDays) ? body.selectedDays : [1, 2, 3, 4, 5];
+  const selectedDays = Array.from(
+    new Set(
+      rawSelectedDays
+        .map((d) => Number(d))
+        .filter((d) => Number.isInteger(d) && d >= 1 && d <= 7)
+    )
+  ).sort((a, b) => a - b);
+
+  if (selectedDays.length === 0) {
+    res.status(400).json({
+      errorCode: 'INVALID_ARGUMENT',
+      message: 'En az bir hedef gün seçilmelidir.',
+    });
+    return;
+  }
+
+  const items = rawItems
+    .filter((entry): entry is Record<string, unknown> => entry !== null && typeof entry === 'object')
+    .slice(0, 60)
+    .map((entry, idx) => ({
+      id: typeof entry.id === 'string' && entry.id.trim() ? entry.id.trim().slice(0, 80) : `item_${idx + 1}`,
+      title: typeof entry.title === 'string' ? entry.title.trim().slice(0, 140) : `Görev ${idx + 1}`,
+      taskTypeId: typeof entry.taskTypeId === 'string' ? entry.taskTypeId.trim().slice(0, 48) : 'study',
+      subjectTitle: typeof entry.subjectTitle === 'string' ? entry.subjectTitle.trim().slice(0, 80) : 'Genel',
+      plannedMinutes: Math.min(360, Math.max(10, Math.trunc(Number(entry.plannedMinutes) || 45))),
+      targetQuestions: Math.min(1000, Math.max(0, Math.trunc(Number(entry.targetQuestions) || 0))),
+      splitMode: entry.splitMode === 'manual' ? 'manual' : 'auto',
+      splitDays: Math.min(selectedDays.length, Math.max(1, Math.trunc(Number(entry.splitDays) || 1))),
+      isVideo: entry.isVideo === true,
+      isExam: entry.isExam === true,
+    }));
+
+  const existingDayLoad =
+    body.existingDayLoadMinutes && typeof body.existingDayLoadMinutes === 'object'
+      ? (body.existingDayLoadMinutes as Record<string, unknown>)
+      : {};
+  const idealTasksPerDay = Math.min(12, Math.max(1, Math.trunc(Number(body.idealTasksPerDay) || 4)));
+  const preserveVideoOrder = body.preserveVideoOrder !== false;
+  const prioritizeMockExams = body.prioritizeMockExams !== false;
+  const coachInstruction =
+    typeof body.coachInstruction === 'string' ? body.coachInstruction.trim().slice(0, 600) : '';
+  const studentLabel =
+    typeof body.studentLabel === 'string' ? body.studentLabel.trim().slice(0, 100) : 'Öğrenci';
+  const dayNamesMap =
+    body.dayLabels && typeof body.dayLabels === 'object'
+      ? (body.dayLabels as Record<string, unknown>)
+      : {};
+
+  const dayLoadText = selectedDays
+    .map((dow) => {
+      const label = typeof dayNamesMap[String(dow)] === 'string' ? String(dayNamesMap[String(dow)]) : `Gün ${dow}`;
+      const loadMin = Math.max(0, Math.trunc(Number(existingDayLoad[String(dow)]) || 0));
+      return `Slot ${dow} (${label}): mevcut yük ${loadMin} dk`;
+    })
+    .join('\n');
+
+  const itemLines = items
+    .map(
+      (it, idx) =>
+        `${idx + 1}. id="${it.id}" | başlık="${it.title}" | tür=${it.taskTypeId} | ders=${it.subjectTitle} | süre=${it.plannedMinutes}dk | soru=${it.targetQuestions} | bölme=${it.splitMode === 'manual' ? `${it.splitDays} güne böl` : 'otomatik'}${it.isVideo ? ' | video' : ''}${it.isExam ? ' | deneme' : ''}`
+    )
+    .join('\n');
+
+  const prompt = [
+    `Öğrenci: ${studentLabel}`,
+    `Seçili Gün Slotları ve Mevcut Yükler:\n${dayLoadText}`,
+    `Günlük ideal görev yoğunluğu: ~${idealTasksPerDay} görev`,
+    `Video sırasını koru: ${preserveVideoOrder ? 'EVET (videoları kronolojik gün sırasıyla dağıt)' : 'HAYIR'}`,
+    `Deneme dengesi: ${prioritizeMockExams ? 'EVET (denemeleri tek güne yığma, yüksek enerjili dengeli günlere yay)' : 'HAYIR'}`,
+    coachInstruction ? `Koçun Özel Talimatı (MUTLAKA UY): ${coachInstruction}` : null,
+    `\nDağıtılacak Havuz Görevleri:\n${itemLines}`,
+  ]
+    .filter((line): line is string => line !== null)
+    .join('\n');
+
+  try {
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+
+    const interaction = await ai.interactions.create({
+      model: 'gemini-helium',
+      input: prompt,
+      system_instruction:
+        'Sen Türkiye YKS/LGS eğitim koçluğu program planlama uzmanısın. Verilen görev havuzunu SADECE izin verilen gün slotlarına dengeli dağıt. ' +
+        'Kurallar: 1) Her görev en az 1 kez atanmalıdır. 2) "manual" bölme belirtilen görev tam olarak belirtilen gün sayısına bölünmeli ve soru/süre eşit paylaştırılmalıdır. ' +
+        '3) "auto" bölmede büyük soru hedefli (ör. 100+ soru) görevleri 2-3 güne dengeli bölebilirsin. 4) Sadece verilen itemId değerlerini ve seçili gün slotlarını kullan; halüsinasyon ID üretme. ' +
+        '5) strategySummary alanında Türkçe, 2-3 cümlelik net bir koçluk dağıtım özeti yaz.',
+      store: false,
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            strategySummary: { type: 'string' },
+            assignments: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  itemId: { type: 'string' },
+                  dayOfWeek: { type: 'integer' },
+                  partIndex: { type: 'integer' },
+                  totalParts: { type: 'integer' },
+                  plannedMinutes: { type: 'integer' },
+                  targetQuestions: { type: 'integer' },
+                  note: { type: 'string' },
+                },
+                required: ['itemId', 'dayOfWeek', 'partIndex', 'totalParts', 'plannedMinutes', 'targetQuestions'],
+              },
+            },
+          },
+          required: ['strategySummary', 'assignments'],
+        },
+      },
+    });
+
+    const rawText = interaction.output_text?.trim() || '{}';
+    const parsed = JSON.parse(rawText) as {
+      strategySummary?: string;
+      assignments?: Array<Record<string, unknown>>;
+    };
+
+    const validIds = new Set(items.map((it) => it.id));
+    const validDays = new Set(selectedDays);
+    const sanitizedAssignments = Array.isArray(parsed.assignments)
+      ? parsed.assignments
+          .filter((a): a is Record<string, unknown> => a !== null && typeof a === 'object')
+          .map((a) => {
+            const itemId = typeof a.itemId === 'string' ? a.itemId.trim() : '';
+            const day = Math.trunc(Number(a.dayOfWeek));
+            return {
+              itemId,
+              dayOfWeek: validDays.has(day) ? day : selectedDays[0],
+              partIndex: Math.max(1, Math.trunc(Number(a.partIndex) || 1)),
+              totalParts: Math.max(1, Math.trunc(Number(a.totalParts) || 1)),
+              plannedMinutes: Math.min(360, Math.max(5, Math.trunc(Number(a.plannedMinutes) || 45))),
+              targetQuestions: Math.min(1000, Math.max(0, Math.trunc(Number(a.targetQuestions) || 0))),
+              note: typeof a.note === 'string' ? a.note.trim().slice(0, 160) : null,
+            };
+          })
+          .filter((a) => validIds.has(a.itemId))
+      : [];
+
+    res.json({
+      strategySummary:
+        typeof parsed.strategySummary === 'string' && parsed.strategySummary.trim()
+          ? parsed.strategySummary.trim()
+          : 'Görevler mevcut gün yükleri ve koç tercihlerine göre dengeli biçimde dağıtıldı.',
+      assignments: sanitizedAssignments,
+      modelUsed: 'gemini-helium',
+    });
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : 'Yapay zekâ görev dağıtımı üretilemedi.';
+    res.status(502).json({
+      errorCode: 'AI_POOL_DISTRIBUTION_FAILED',
       message: message.slice(0, 300),
     });
   }

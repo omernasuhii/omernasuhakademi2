@@ -4,6 +4,7 @@ import {
   GraduationCap,
   Landmark,
   Layers,
+  Percent,
   Receipt,
   RefreshCw,
   ShieldCheck,
@@ -29,6 +30,7 @@ import {
 } from '@/lib/services/commerce-finance-admin.service';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import { useRbacStore } from '@/lib/stores/rbac.store';
+import { AdminAutoDiscountsTab } from './finance/AdminAutoDiscountsTab';
 import { CoachBalancesOverrideTab } from './finance/CoachBalancesOverrideTab';
 import { CouponsCampaignsTab } from './finance/CouponsCampaignsTab';
 import { FeatureCatalogPricingTab } from './finance/FeatureCatalogPricingTab';
@@ -40,6 +42,7 @@ type CommerceFinanceTabKey =
   | 'feature_pricing'
   | 'coach_balances'
   | 'coupons'
+  | 'auto_discounts'
   | 'gateway';
 
 export function AdminCommerceFinancePage({ page }: PageComponentProps) {
@@ -126,6 +129,11 @@ export function AdminCommerceFinancePage({ page }: PageComponentProps) {
       key: 'coupons',
       label: t('adminCommerceFinance.tabCoupons'),
       icon: <Tag className="h-4 w-4" />,
+    },
+    {
+      key: 'auto_discounts',
+      label: 'Otomatik İndirimler',
+      icon: <Percent className="h-4 w-4" />,
     },
     {
       key: 'gateway',
@@ -256,6 +264,7 @@ export function AdminCommerceFinancePage({ page }: PageComponentProps) {
         <CoachBalancesOverrideTab onBalanceChanged={() => void loadKpis()} />
       )}
       {activeTab === 'coupons' && <CouponsCampaignsTab />}
+      {activeTab === 'auto_discounts' && <AdminAutoDiscountsTab />}
       {activeTab === 'gateway' && (
         <PaymentGatewayPolicyTab onPolicySaved={() => void loadKpis()} />
       )}

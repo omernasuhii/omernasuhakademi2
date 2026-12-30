@@ -127,7 +127,7 @@ export function AppointmentDetailDrawer({
       const party = counterpartLabel || appointment.studentId;
       const result = await syncAppointmentToGoogleCalendar({
         appointment,
-        summary: `Allesta Koçluk Seansı — ${party}`,
+        summary: `FocusON Akademi Koçluk Seansı — ${party}`,
         description: sessionNotes.trim() || undefined,
         createMeetLink: appointment.isOnline,
         actorUid,

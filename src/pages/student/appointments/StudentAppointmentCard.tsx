@@ -3,6 +3,7 @@ import {
   AlertCircle,
   BookOpen,
   Calendar,
+  CalendarPlus,
   Clock,
   ExternalLink,
   GraduationCap,
@@ -29,6 +30,7 @@ export interface StudentAppointmentCardProps {
   changeWindowHours?: number;
   onReschedule: (appointment: AppointmentDoc) => void;
   onCancel: (appointment: AppointmentDoc) => void;
+  onSyncGoogleCalendar?: (appointment: AppointmentDoc, providerName: string) => void;
 }
 
 function getStatusBadgeTone(
@@ -75,6 +77,7 @@ export function StudentAppointmentCard({
   changeWindowHours = DEFAULT_CHANGE_WINDOW_HOURS,
   onReschedule,
   onCancel,
+  onSyncGoogleCalendar,
 }: StudentAppointmentCardProps) {
   const { t, locale } = useI18nStore();
 
@@ -253,6 +256,17 @@ export function StudentAppointmentCard({
                 <span>{t('studentAppointments.joinMeetingCta')}</span>
               </a>
             )}
+
+          {isModifiableStatus && onSyncGoogleCalendar && (
+            <Button
+              variant="secondary"
+              size="sm"
+              leftIcon={<CalendarPlus className="h-3.5 w-3.5" />}
+              onClick={() => onSyncGoogleCalendar(appointment, providerDisplayName)}
+            >
+              Google Takvim
+            </Button>
+          )}
 
           {isModifiableStatus && (
             <>

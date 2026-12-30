@@ -29,6 +29,7 @@ import { Button, Drawer, SkeletonLoader, ToastContainer } from '@/components/ui'
 import { getAccessToken, initAuth, logout } from '@/lib/infra/firebase';
 import { resolveRouteGuard } from '@/lib/routing/route-guard';
 import { captureReferralFromUrl } from '@/lib/services/auth-onboarding.service';
+import { presenceService } from '@/lib/services/presence.service';
 import { authStore, useAuthStore } from '@/lib/stores/auth.store';
 import { initCoreRuntime } from '@/lib/stores/bootstrap';
 import { contextStore } from '@/lib/stores/context.store';
@@ -164,8 +165,10 @@ export default function App() {
       (user, token) => {
         setFirebaseUser(user);
         setAccessToken(token || getAccessToken());
+        presenceService.start(user.uid);
       },
       () => {
+        presenceService.stop(true);
         setFirebaseUser(null);
         setAccessToken(null);
         void import('@/lib/integrations/google/incremental-oauth').then((mod) =>
@@ -173,7 +176,10 @@ export default function App() {
         );
       }
     );
-    return unsubscribe;
+    return () => {
+      unsubscribe();
+      presenceService.stop(false);
+    };
   }, []);
 
   // İzole Google Workspace Manuel OAuth mesaj dinleyicisi (statik adaptör importu olmadan)
@@ -230,6 +236,7 @@ export default function App() {
   };
 
   const handleLogout = async () => {
+    presenceService.stop(true);
     await logout();
     await authStore.signOut();
     const mod = await import('@/lib/integrations/google/incremental-oauth');

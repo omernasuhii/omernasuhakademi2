@@ -30,6 +30,7 @@ export interface PanelTopbarProps {
   onToggleTheme: () => void;
   userProfile: PanelTopbarUserProfile;
   profilePath?: string | null;
+  profileMenuSwitcherSlot?: (closeMenu: () => void) => ReactNode;
   onRestartTour?: () => void;
   onLogout: () => void | Promise<void>;
   isLoggingOut?: boolean;
@@ -63,6 +64,7 @@ export function PanelTopbar({
   onToggleTheme,
   userProfile,
   profilePath,
+  profileMenuSwitcherSlot,
   onRestartTour,
   onLogout,
   isLoggingOut,
@@ -230,7 +232,7 @@ export function PanelTopbar({
               <div
                 role="menu"
                 aria-label={t('panelShell.topbar.profileMenuAria')}
-                className="absolute right-0 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-[var(--shell-radius-lg,16px)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-[var(--shadow-glass)] z-[calc(var(--z-topbar,30)+10)] overflow-hidden py-1.5"
+                className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-[var(--shell-radius-lg,16px)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-[var(--shadow-glass)] z-[calc(var(--z-topbar,30)+10)] overflow-hidden py-1.5"
               >
                 <div className="px-3.5 py-2.5 border-b border-[var(--border-subtle)] space-y-1">
                   <p className="text-[length:var(--text-xs)] font-semibold text-[var(--text-primary)] truncate">
@@ -243,6 +245,12 @@ export function PanelTopbar({
                     {userProfile.roleLabel}
                   </span>
                 </div>
+
+                {profileMenuSwitcherSlot && (
+                  <div className="border-b border-[var(--border-subtle)]">
+                    {profileMenuSwitcherSlot(() => setIsProfileMenuOpen(false))}
+                  </div>
+                )}
 
                 {profilePath && (
                   <a

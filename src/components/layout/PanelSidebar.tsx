@@ -32,6 +32,7 @@ export interface PanelSidebarProps {
   homePath: string;
   organizationName?: string | null;
   selectedStudentContext?: PanelSidebarStudentContext | null;
+  renderStudentSelector?: (compact: boolean, closeDrawer: () => void) => ReactNode;
   onClearSelectedStudent?: () => void;
   footerSlot?: ReactNode;
 }
@@ -68,6 +69,7 @@ export function PanelSidebar({
   homePath,
   organizationName,
   selectedStudentContext,
+  renderStudentSelector,
   onClearSelectedStudent,
   footerSlot,
 }: PanelSidebarProps) {
@@ -179,7 +181,9 @@ export function PanelSidebar({
   };
 
   const renderSidebarContent = (compact: boolean, isMobileDrawer: boolean) => {
-    const showCoachCard = contextKey === 'coach_student_context' && Boolean(selectedStudentContext);
+    const showCoachCard =
+      contextKey === 'coach_student_context' &&
+      (Boolean(selectedStudentContext) || Boolean(renderStudentSelector));
 
     return (
       <div className="h-full flex flex-col min-w-0 bg-[var(--bg-surface)]">
@@ -238,16 +242,20 @@ export function PanelSidebar({
           </div>
         )}
 
-        {showCoachCard && selectedStudentContext && (
+        {showCoachCard && (
           <div className="shrink-0 px-3 pt-3">
             {compact ? (
               <div className="flex flex-col items-center gap-1.5 p-1.5 rounded-[var(--shell-radius-md,12px)] bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
-                <span
-                  title={selectedStudentContext.displayName}
-                  className="h-8 w-8 rounded-full bg-[var(--accent-primary-soft)] text-[var(--accent-primary)] font-semibold text-xs flex items-center justify-center shrink-0"
-                >
-                  {getInitials(selectedStudentContext.displayName)}
-                </span>
+                {renderStudentSelector ? (
+                  renderStudentSelector(true, onCloseMobile)
+                ) : selectedStudentContext ? (
+                  <span
+                    title={selectedStudentContext.displayName}
+                    className="h-8 w-8 rounded-full bg-[var(--accent-primary-soft)] text-[var(--accent-primary)] font-semibold text-xs flex items-center justify-center shrink-0"
+                  >
+                    {getInitials(selectedStudentContext.displayName)}
+                  </span>
+                ) : null}
                 {onClearSelectedStudent && (
                   <button
                     type="button"
@@ -265,25 +273,31 @@ export function PanelSidebar({
               </div>
             ) : (
               <div className="rounded-[var(--shell-radius-md,12px)] bg-[var(--bg-elevated)] border border-[color-mix(in_srgb,var(--accent-primary)_35%,transparent)] p-2.5 space-y-2">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span aria-hidden="true" className="h-8 w-8 rounded-full bg-[var(--accent-primary-soft)] text-[var(--accent-primary)] font-semibold text-xs flex items-center justify-center shrink-0">
-                    {getInitials(selectedStudentContext.displayName)}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)] truncate">{t('panelShell.sidebar.selectedStudentLabel')}</p>
-                    <p className="text-[length:var(--text-xs)] font-semibold text-[var(--text-primary)] overflow-hidden text-ellipsis whitespace-nowrap">
-                      {selectedStudentContext.displayName}
-                    </p>
-                    {selectedStudentContext.subtitle && (
-                      <p className="text-[11px] text-[var(--text-secondary)] truncate">{selectedStudentContext.subtitle}</p>
+                {renderStudentSelector ? (
+                  renderStudentSelector(false, onCloseMobile)
+                ) : selectedStudentContext ? (
+                  <>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span aria-hidden="true" className="h-8 w-8 rounded-full bg-[var(--accent-primary-soft)] text-[var(--accent-primary)] font-semibold text-xs flex items-center justify-center shrink-0">
+                        {getInitials(selectedStudentContext.displayName)}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)] truncate">{t('panelShell.sidebar.selectedStudentLabel')}</p>
+                        <p className="text-[length:var(--text-xs)] font-semibold text-[var(--text-primary)] overflow-hidden text-ellipsis whitespace-nowrap">
+                          {selectedStudentContext.displayName}
+                        </p>
+                        {selectedStudentContext.subtitle && (
+                          <p className="text-[11px] text-[var(--text-secondary)] truncate">{selectedStudentContext.subtitle}</p>
+                        )}
+                      </div>
+                    </div>
+                    {selectedStudentContext.relationBadge && (
+                      <div className="inline-flex max-w-full items-center px-2 py-0.5 rounded-[var(--radius-full)] bg-[var(--accent-warm-soft)] text-[var(--accent-gold)] text-[11px] font-medium truncate">
+                        {selectedStudentContext.relationBadge}
+                      </div>
                     )}
-                  </div>
-                </div>
-                {selectedStudentContext.relationBadge && (
-                  <div className="inline-flex max-w-full items-center px-2 py-0.5 rounded-[var(--radius-full)] bg-[var(--accent-warm-soft)] text-[var(--accent-gold)] text-[11px] font-medium truncate">
-                    {selectedStudentContext.relationBadge}
-                  </div>
-                )}
+                  </>
+                ) : null}
                 {onClearSelectedStudent && (
                   <button
                     type="button"

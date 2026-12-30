@@ -285,8 +285,10 @@ export function PanelRouteView({
             guardResult.page.routePath
           );
           if (LazyImplementedPage) {
+            const pageInstanceKey = `${guardResult.page.routePath}::${guardResult.params.studentId ?? ''}`;
             const pageNode = (
               <LazyImplementedPage
+                key={pageInstanceKey}
                 page={guardResult.page}
                 params={guardResult.params}
                 onNavigate={(to) => onNavigate(to)}
@@ -305,6 +307,7 @@ export function PanelRouteView({
                 isCoachStudentActionRoute(guardResult.page.routePath) &&
                 guardResult.params.studentId ? (
                 <LazyCoachStudentSubscriptionGuard
+                  key={guardResult.params.studentId}
                   studentId={guardResult.params.studentId}
                   onNavigate={(to) => onNavigate(to)}
                 >

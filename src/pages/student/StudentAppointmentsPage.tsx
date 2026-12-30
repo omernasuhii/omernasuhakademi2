@@ -4,6 +4,7 @@ import { CalendarClock, CalendarPlus, Link2, Plus } from 'lucide-react';
 import {
   Button,
   Card,
+  ConfirmModal,
   DataStateBoundary,
   EmptyState,
   FormField,
@@ -18,6 +19,7 @@ import {
   callIssueCalendarFeedToken,
   callSyncStudentPastAppointments,
 } from '@/lib/services/functions-client.service';
+import { syncAppointmentToGoogleCalendar } from '@/lib/services/google-calendar-meet.service';
 import {
   studentAppointmentsService,
   type StudentBookableProvider,
@@ -60,6 +62,11 @@ export function StudentAppointmentsPage({ onNavigate }: PageComponentProps) {
   const [cancelReason, setCancelReason] = useState<string>('');
   const [isCancelling, setIsCancelling] = useState<boolean>(false);
   const [isIssuingIcs, setIsIssuingIcs] = useState<boolean>(false);
+  const [googleSyncTarget, setGoogleSyncTarget] = useState<{
+    appointment: AppointmentDoc;
+    providerName: string;
+  } | null>(null);
+  const [isSyncingGoogle, setIsSyncingGoogle] = useState<boolean>(false);
 
   const handleCopyIcsFeedUrl = useCallback(async () => {
     if (!studentUid || isIssuingIcs) return;
@@ -204,6 +211,35 @@ export function StudentAppointmentsPage({ onNavigate }: PageComponentProps) {
       );
     } finally {
       setIsCancelling(false);
+    }
+  };
+
+  const handleConfirmGoogleCalendarSync = async () => {
+    if (!googleSyncTarget || !studentUid || isSyncingGoogle) return;
+    setIsSyncingGoogle(true);
+    try {
+      const { appointment, providerName } = googleSyncTarget;
+      const result = await syncAppointmentToGoogleCalendar({
+        appointment,
+        summary: `FocusON Akademi Görüşmesi — ${providerName}`,
+        description: appointment.studentNote?.trim() || undefined,
+        createMeetLink: Boolean(appointment.isOnline && !appointment.meetingUrl),
+        actorUid: studentUid,
+      });
+      toast.success(
+        result.meetingUrl
+          ? 'Randevu Google Takviminize eklendi ve Meet bağlantısı eşitlendi.'
+          : 'Randevu Google Takviminize başarıyla eklendi.'
+      );
+      setGoogleSyncTarget(null);
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : 'Google Takvim eşitlemesi tamamlanamadı.'
+      );
+    } finally {
+      setIsSyncingGoogle(false);
     }
   };
 
@@ -371,6 +407,12 @@ export function StudentAppointmentsPage({ onNavigate }: PageComponentProps) {
                         setCancelReason('');
                         setCancelTarget(target);
                       }}
+                      onSyncGoogleCalendar={(target, providerName) => {
+                        setGoogleSyncTarget({
+                          appointment: target,
+                          providerName,
+                        });
+                      }}
                     />
                   );
                 })}
@@ -446,6 +488,23 @@ export function StudentAppointmentsPage({ onNavigate }: PageComponentProps) {
           </FormField>
         </div>
       </Modal>
+
+      <ConfirmModal
+        open={Boolean(googleSyncTarget)}
+        onClose={() => {
+          if (!isSyncingGoogle) setGoogleSyncTarget(null);
+        }}
+        onConfirm={() => void handleConfirmGoogleCalendarSync()}
+        isSubmitting={isSyncingGoogle}
+        tone="primary"
+        title="Google Takvim & Meet Eşitleme Onayı"
+        description={
+          googleSyncTarget?.appointment.isOnline
+            ? `${googleSyncTarget.providerName} ile ${googleSyncTarget.appointment.appointmentDate} ${googleSyncTarget.appointment.startTime} randevunuz Google Takviminize eklenecek ve çevrim içi Meet bağlantısı oluşturulacaktır. Onaylıyor musunuz?`
+            : `${googleSyncTarget?.providerName ?? ''} ile ${googleSyncTarget?.appointment.appointmentDate ?? ''} ${googleSyncTarget?.appointment.startTime ?? ''} randevunuz Google Takviminize etkinlik olarak eklenecektir. Onaylıyor musunuz?`
+        }
+        confirmLabel="Google Takvime Ekle"
+      />
     </div>
   );
 }

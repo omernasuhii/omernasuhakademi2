@@ -1,7 +1,19 @@
 // FILE: src/pages/student/StudentCommunityPage.tsx
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
-import { Globe2, Plus, Search, Users } from 'lucide-react';
+import {
+  BookOpen,
+  FileUp,
+  Globe2,
+  MessageSquare,
+  Plus,
+  Search,
+  ShieldCheck,
+  Trophy,
+  UserCircle2,
+  Users,
+  UsersRound,
+} from 'lucide-react';
 import {
   Badge,
   Button,
@@ -9,26 +21,51 @@ import {
   ConfirmModal,
   DataStateBoundary,
   Input,
-  Select,
   Tabs,
   toast,
-  type SelectOption,
   type TabItem,
 } from '@/components/ui';
 import type { PageComponentProps } from '@/lib/config/page-registry';
 import {
-  COMMUNITY_POST_TYPES,
+  COMMUNITY_SECTION_POST_TYPES,
   communityService,
+  hasAcceptedCommunityRules,
   type CommunityPostType,
+  type CommunitySectionKey,
 } from '@/lib/services/community.service';
-import { useAuthStore } from '@/lib/stores/auth.store';
+import { authStore, useAuthStore } from '@/lib/stores/auth.store';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import type { CommunityPostDoc } from '@/lib/types/domains/engagement';
+import { CommunityLeaderboardPanel } from './community/CommunityLeaderboardPanel';
 import { CommunityPostCard } from './community/CommunityPostCard';
+import { CommunityProfilePanel } from './community/CommunityProfilePanel';
+import { CommunityRulesModal } from './community/CommunityRulesModal';
 import { CreateCommunityPostModal } from './community/CreateCommunityPostModal';
 import { PostCommentsDrawer } from './community/PostCommentsDrawer';
 
-type CommunityScopeTab = 'global' | 'org';
+type CommunityTopTab = 'global' | 'org' | 'profile';
+
+const SECTION_DEFAULT_POST_TYPE: Record<
+  Exclude<CommunitySectionKey, 'leaderboard'>,
+  CommunityPostType
+> = {
+  forum: 'forum',
+  study_groups: 'study_group',
+  file_share: 'file_share',
+  blog: 'blog',
+};
+
+const SUB_SECTIONS: ReadonlyArray<{
+  key: CommunitySectionKey;
+  label: string;
+  icon: React.ReactNode;
+}> = [
+  { key: 'leaderboard', label: 'Şampiyonlar Ligi', icon: <Trophy className="h-4 w-4" /> },
+  { key: 'forum', label: 'Forum', icon: <MessageSquare className="h-4 w-4" /> },
+  { key: 'study_groups', label: 'Çalışma Grupları', icon: <UsersRound className="h-4 w-4" /> },
+  { key: 'file_share', label: 'Dosya Paylaşımı', icon: <FileUp className="h-4 w-4" /> },
+  { key: 'blog', label: 'Blog', icon: <BookOpen className="h-4 w-4" /> },
+];
 
 export const StudentCommunityPage: React.FC<PageComponentProps> = () => {
   const { t } = useI18nStore();
@@ -41,10 +78,9 @@ export const StudentCommunityPage: React.FC<PageComponentProps> = () => {
     return full || profile?.username || t('community.youAuthorLabel');
   }, [profile?.firstName, profile?.lastName, profile?.username, t]);
 
-  const [scopeTab, setScopeTab] = useState<CommunityScopeTab>('global');
-  const [postTypeFilter, setPostTypeFilter] = useState<CommunityPostType | 'all'>(
-    'all'
-  );
+  const [topTab, setTopTab] = useState<CommunityTopTab>('global');
+  const [activeSection, setActiveSection] =
+    useState<CommunitySectionKey>('forum');
   const [tagFilter, setTagFilter] = useState('');
   const [searchText, setSearchText] = useState('');
 
@@ -56,6 +92,9 @@ export const StudentCommunityPage: React.FC<PageComponentProps> = () => {
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
+  const [rulesModalOpen, setRulesModalOpen] = useState(false);
+  const [pendingActionAfterRules, setPendingActionAfterRules] =
+    useState<boolean>(false);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [editingPost, setEditingPost] = useState<CommunityPostDoc | null>(null);
   const [commentsPost, setCommentsPost] = useState<CommunityPostDoc | null>(
@@ -67,15 +106,26 @@ export const StudentCommunityPage: React.FC<PageComponentProps> = () => {
   const [postToFlag, setPostToFlag] = useState<CommunityPostDoc | null>(null);
   const [isMutating, setIsMutating] = useState(false);
 
-  const activeOrgId = scopeTab === 'org' ? studentOrgId : null;
+  const rulesAccepted = hasAcceptedCommunityRules(profile);
+  const activeOrgId = topTab === 'org' ? studentOrgId : null;
+  const isFeedSection = topTab !== 'profile' && activeSection !== 'leaderboard';
+
+  const activePostTypes = useMemo(() => {
+    if (activeSection === 'leaderboard') return undefined;
+    return COMMUNITY_SECTION_POST_TYPES[activeSection];
+  }, [activeSection]);
 
   const loadPosts = useCallback(async () => {
+    if (!isFeedSection) {
+      setIsLoading(false);
+      return;
+    }
     setIsLoading(true);
     setLoadError(null);
     try {
       const page = await communityService.listCommunityPostsPaginated({
         orgId: activeOrgId,
-        postType: postTypeFilter,
+        postTypes: activePostTypes,
         tag: tagFilter,
         searchText,
         limit: 20,
@@ -90,19 +140,29 @@ export const StudentCommunityPage: React.FC<PageComponentProps> = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [activeOrgId, postTypeFilter, searchText, t, tagFilter]);
+  }, [activeOrgId, activePostTypes, isFeedSection, searchText, t, tagFilter]);
 
   useEffect(() => {
     void loadPosts();
   }, [loadPosts]);
 
+  const requestOpenCreateModal = (): void => {
+    if (!rulesAccepted) {
+      setPendingActionAfterRules(true);
+      setRulesModalOpen(true);
+      return;
+    }
+    setEditingPost(null);
+    setCreateModalOpen(true);
+  };
+
   const handleLoadMore = async (): Promise<void> => {
-    if (!cursor || isLoadingMore) return;
+    if (!cursor || isLoadingMore || !isFeedSection) return;
     setIsLoadingMore(true);
     try {
       const next = await communityService.listCommunityPostsPaginated({
         orgId: activeOrgId,
-        postType: postTypeFilter,
+        postTypes: activePostTypes,
         tag: tagFilter,
         searchText,
         limit: 20,
@@ -184,7 +244,7 @@ export const StudentCommunityPage: React.FC<PageComponentProps> = () => {
     );
   };
 
-  const scopeTabs: TabItem<CommunityScopeTab>[] = useMemo(
+  const topTabs: TabItem<CommunityTopTab>[] = useMemo(
     () => [
       {
         key: 'global',
@@ -197,20 +257,19 @@ export const StudentCommunityPage: React.FC<PageComponentProps> = () => {
         icon: <Users className="h-4 w-4" />,
         disabled: !studentOrgId,
       },
+      {
+        key: 'profile',
+        label: 'Topluluk Profilim',
+        icon: <UserCircle2 className="h-4 w-4" />,
+      },
     ],
     [studentOrgId, t]
   );
 
-  const typeOptions: SelectOption[] = useMemo(
-    () => [
-      { value: 'all', label: t('community.filterAllTypes') },
-      ...COMMUNITY_POST_TYPES.map((typeKey) => ({
-        value: typeKey,
-        label: t(`community.type_${typeKey}`),
-      })),
-    ],
-    [t]
-  );
+  const defaultPostType: CommunityPostType =
+    activeSection === 'leaderboard'
+      ? 'forum'
+      : SECTION_DEFAULT_POST_TYPE[activeSection];
 
   return (
     <div className="space-y-[var(--space-6)]">
@@ -223,23 +282,34 @@ export const StudentCommunityPage: React.FC<PageComponentProps> = () => {
             {t('community.pageSubtitle')}
           </p>
         </div>
-        <Button
-          variant="primary"
-          leftIcon={<Plus className="h-4 w-4" />}
-          onClick={() => {
-            setEditingPost(null);
-            setCreateModalOpen(true);
-          }}
-        >
-          {t('community.newPostCta')}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Button
+            variant="outline"
+            size="sm"
+            leftIcon={<ShieldCheck className="h-4 w-4" />}
+            onClick={() => {
+              setPendingActionAfterRules(false);
+              setRulesModalOpen(true);
+            }}
+          >
+            Topluluk Kuralları
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            leftIcon={<Plus className="h-4 w-4" />}
+            onClick={requestOpenCreateModal}
+          >
+            {t('community.newPostCta')}
+          </Button>
+        </div>
       </header>
 
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <Tabs
-          items={scopeTabs}
-          activeKey={scopeTab}
-          onChange={setScopeTab}
+          items={topTabs}
+          activeKey={topTab}
+          onChange={setTopTab}
           ariaLabel={t('community.scopeTabsAria')}
         />
         {!studentOrgId && (
@@ -247,76 +317,139 @@ export const StudentCommunityPage: React.FC<PageComponentProps> = () => {
         )}
       </div>
 
-      <Card padding="sm">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <Input
-            placeholder={t('community.searchPlaceholder')}
-            leftAddon={<Search className="h-4 w-4" />}
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
-          />
-          <Select
-            value={postTypeFilter}
-            options={typeOptions}
-            onChange={(e) =>
-              setPostTypeFilter(e.target.value as CommunityPostType | 'all')
-            }
-          />
-          <Input
-            placeholder={t('community.tagFilterPlaceholder')}
-            value={tagFilter}
-            onChange={(e) => setTagFilter(e.target.value)}
-          />
-        </div>
-      </Card>
+      {topTab === 'profile' ? (
+        <CommunityProfilePanel
+          currentUserId={currentUserId}
+          currentUserName={currentUserName}
+          profile={profile}
+          onOpenRules={() => {
+            setPendingActionAfterRules(false);
+            setRulesModalOpen(true);
+          }}
+          onCreatePost={requestOpenCreateModal}
+          onEditPost={(target) => {
+            setEditingPost(target);
+            setCreateModalOpen(true);
+          }}
+          onDeletePost={setPostToDelete}
+          onOpenComments={setCommentsPost}
+        />
+      ) : (
+        <div className="space-y-[var(--space-5)]">
+          {/* Genel & Kurum Alt Modül Navigasyonu */}
+          <nav
+            aria-label="Topluluk alt bölümleri"
+            className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-[var(--border-subtle)]"
+          >
+            {SUB_SECTIONS.map((sec) => {
+              const isSelected = activeSection === sec.key;
+              return (
+                <button
+                  key={sec.key}
+                  type="button"
+                  onClick={() => setActiveSection(sec.key)}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 text-[length:var(--text-sm)] font-medium rounded-t-[var(--radius-md)] border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'border-[var(--accent-primary)] text-[var(--accent-primary)] bg-[var(--accent-primary-soft)]/50'
+                      : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
+                  }`}
+                >
+                  {sec.icon}
+                  <span>{sec.label}</span>
+                </button>
+              );
+            })}
+          </nav>
 
-      <DataStateBoundary
-        loading={isLoading}
-        error={loadError}
-        onRetry={() => void loadPosts()}
-        isEmpty={!isLoading && !loadError && posts.length === 0}
-        emptyTitle={t('community.emptyTitle')}
-        emptyDescription={t('community.emptyDesc')}
-        emptyActionLabel={t('community.newPostCta')}
-        onEmptyAction={() => {
-          setEditingPost(null);
-          setCreateModalOpen(true);
-        }}
-      >
-        <div className="grid grid-cols-1 gap-[var(--space-4)]">
-          {posts.map((post) => (
-            <CommunityPostCard
-              key={post.id}
-              post={post}
+          {activeSection === 'leaderboard' ? (
+            <CommunityLeaderboardPanel
+              orgId={activeOrgId}
               currentUserId={currentUserId}
-              currentUserName={currentUserName}
-              onEdit={(target) => {
-                setEditingPost(target);
-                setCreateModalOpen(true);
-              }}
-              onRequestDelete={setPostToDelete}
-              onRequestFlag={setPostToFlag}
-              onTagToggle={(tag) =>
-                setTagFilter((prev) => (prev === tag ? '' : tag))
-              }
-              onLike={(target) => void handleLikePost(target)}
-              onOpenComments={setCommentsPost}
             />
-          ))}
+          ) : (
+            <div className="space-y-[var(--space-4)]">
+              <Card padding="sm">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <Input
+                    placeholder={t('community.searchPlaceholder')}
+                    leftAddon={<Search className="h-4 w-4" />}
+                    value={searchText}
+                    onChange={(e) => setSearchText(e.target.value)}
+                  />
+                  <Input
+                    placeholder={t('community.tagFilterPlaceholder')}
+                    value={tagFilter}
+                    onChange={(e) => setTagFilter(e.target.value)}
+                  />
+                </div>
+              </Card>
 
-          {hasMore && (
-            <div className="flex justify-center pt-2">
-              <Button
-                variant="outline"
-                isSubmitting={isLoadingMore}
-                onClick={() => void handleLoadMore()}
+              <DataStateBoundary
+                loading={isLoading}
+                error={loadError}
+                onRetry={() => void loadPosts()}
+                isEmpty={!isLoading && !loadError && posts.length === 0}
+                emptyTitle={t('community.emptyTitle')}
+                emptyDescription={t('community.emptyDesc')}
+                emptyActionLabel={t('community.newPostCta')}
+                onEmptyAction={requestOpenCreateModal}
               >
-                {t('community.loadMorePostsCta')}
-              </Button>
+                <div className="grid grid-cols-1 gap-[var(--space-4)]">
+                  {posts.map((post) => (
+                    <CommunityPostCard
+                      key={post.id}
+                      post={post}
+                      currentUserId={currentUserId}
+                      currentUserName={currentUserName}
+                      onEdit={(target) => {
+                        setEditingPost(target);
+                        setCreateModalOpen(true);
+                      }}
+                      onRequestDelete={setPostToDelete}
+                      onRequestFlag={setPostToFlag}
+                      onTagToggle={(tag) =>
+                        setTagFilter((prev) => (prev === tag ? '' : tag))
+                      }
+                      onLike={(target) => void handleLikePost(target)}
+                      onOpenComments={setCommentsPost}
+                    />
+                  ))}
+
+                  {hasMore && (
+                    <div className="flex justify-center pt-2">
+                      <Button
+                        variant="outline"
+                        isSubmitting={isLoadingMore}
+                        onClick={() => void handleLoadMore()}
+                      >
+                        {t('community.loadMorePostsCta')}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              </DataStateBoundary>
             </div>
           )}
         </div>
-      </DataStateBoundary>
+      )}
+
+      <CommunityRulesModal
+        open={rulesModalOpen}
+        onClose={() => {
+          setRulesModalOpen(false);
+          setPendingActionAfterRules(false);
+        }}
+        userId={currentUserId}
+        alreadyAccepted={rulesAccepted}
+        onAccepted={() => {
+          void authStore.reloadProfile();
+          if (pendingActionAfterRules) {
+            setPendingActionAfterRules(false);
+            setEditingPost(null);
+            setCreateModalOpen(true);
+          }
+        }}
+      />
 
       <CreateCommunityPostModal
         open={createModalOpen}
@@ -326,6 +459,7 @@ export const StudentCommunityPage: React.FC<PageComponentProps> = () => {
         }}
         authorId={currentUserId}
         orgId={activeOrgId}
+        defaultPostType={defaultPostType}
         editingPost={editingPost}
         onSaved={loadPosts}
       />

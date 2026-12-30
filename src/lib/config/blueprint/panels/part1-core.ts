@@ -327,7 +327,16 @@ export const PART1_CORE_PAGES: ReadonlyArray<BlueprintPageEntry> = [
   }),
   defineBlueprintPage({
     panelKey: 'coach', pageKey: 'genel_degerlendirme', category: 'Koç Paneli', section: 'Koçluk & İşletme',
-    title: 'Genel Değerlendirme & Raporlar', routePath: '/koc/genel-degerlendirme', iconName: 'FileSpreadsheet',
+    title: 'Genel Değerlendirme (Toplu Karşılaştırma)', routePath: '/koc/genel-degerlendirme', iconName: 'ClipboardList',
+    connectedCollections: ['student_provider_links', 'users', 'daily_programs', 'exam_results', 'risk_alerts'],
+    directFields: ['users.isOnline', 'users.lastSeenAt', 'users.xp', 'users.streakInfo', 'exam_results.totalNet'],
+    computedValues: ['weeklyComplianceScore', 'onlineStudentsCount', 'atRiskStudentsCount'],
+    conditionalRules: ["rbac.roleId == 'coach'"],
+    ragSummary: 'Koçun tüm aktif öğrencilerini haftalık uyum, son deneme neti, seri, risk ve canlı çevrimiçi durumuyla karşılaştırdığı toplu matris.',
+  }),
+  defineBlueprintPage({
+    panelKey: 'coach', pageKey: 'raporlar', category: 'Koç Paneli', section: 'Koçluk & İşletme',
+    title: 'Koç Raporları (Periyodik PDF)', routePath: '/koc/raporlar', iconName: 'FileSpreadsheet',
     connectedCollections: ['periodic_reports', 'communication_logs', 'student_provider_links'],
     directFields: ['periodic_reports.periodStart', 'periodic_reports.periodEnd', 'periodic_reports.coachEvaluation', 'periodic_reports.aiAnalysisText', 'periodic_reports.pdfStoragePath', 'periodic_reports.pdfDownloadUrl', 'periodic_reports.sentToParentAt'],
     computedValues: ['reportsGeneratedThisWeek', 'parentDeliverySuccessRate'],

@@ -3764,9 +3764,15 @@ export async function callListSystemErrorLogs(
   input?: ListSystemErrorLogsInput
 ): Promise<ListSystemErrorLogsResult> {
   const sanitized = stripUndefinedDeep(input ?? {});
-  return invokeCallable<ListSystemErrorLogsInput, ListSystemErrorLogsResult>(
+  return invokeWithFallback<ListSystemErrorLogsInput, ListSystemErrorLogsResult>(
     'listSystemErrorLogs',
-    sanitized
+    sanitized,
+    async (req) => {
+      const { fallbackListSystemErrorLogs } = await import(
+        './fallback-program-engagement.service'
+      );
+      return fallbackListSystemErrorLogs(req);
+    }
   );
 }
 
@@ -3774,10 +3780,15 @@ export async function callUpdateSystemErrorLogStatus(
   input: UpdateSystemErrorLogStatusInput
 ): Promise<UpdateSystemErrorLogStatusResult> {
   const sanitized = stripUndefinedDeep(input);
-  return invokeCallable<
+  return invokeWithFallback<
     UpdateSystemErrorLogStatusInput,
     UpdateSystemErrorLogStatusResult
-  >('updateSystemErrorLogStatus', sanitized);
+  >('updateSystemErrorLogStatus', sanitized, async (req) => {
+    const { fallbackUpdateSystemErrorLogStatus } = await import(
+      './fallback-program-engagement.service'
+    );
+    return fallbackUpdateSystemErrorLogStatus(req);
+  });
 }
 
 export async function reportClientErrorSafely(
@@ -3861,9 +3872,15 @@ export async function callDeactivateUserFcmToken(
 }
 
 export async function callGetPushChannelStatus(): Promise<GetPushChannelStatusResult> {
-  return invokeCallable<Record<string, never>, GetPushChannelStatusResult>(
+  return invokeWithFallback<Record<string, never>, GetPushChannelStatusResult>(
     'getPushChannelStatus',
-    {}
+    {},
+    async () => {
+      const { fallbackGetPushChannelStatus } = await import(
+        './fallback-program-engagement.service'
+      );
+      return fallbackGetPushChannelStatus();
+    }
   );
 }
 
@@ -3871,9 +3888,15 @@ export async function callMarkNotificationsRead(
   input: MarkNotificationsReadInput
 ): Promise<MarkNotificationsReadResult> {
   const sanitized = stripUndefinedDeep(input);
-  return invokeCallable<MarkNotificationsReadInput, MarkNotificationsReadResult>(
+  return invokeWithFallback<MarkNotificationsReadInput, MarkNotificationsReadResult>(
     'markNotificationsRead',
-    sanitized
+    sanitized,
+    async (req) => {
+      const { fallbackMarkNotificationsRead } = await import(
+        './fallback-program-engagement.service'
+      );
+      return fallbackMarkNotificationsRead(req);
+    }
   );
 }
 
@@ -4022,9 +4045,15 @@ export interface MarkConversationReadResult {
 }
 
 export async function callListAuthorizedChatContacts(): Promise<ListAuthorizedChatContactsResult> {
-  return invokeCallable<Record<string, never>, ListAuthorizedChatContactsResult>(
+  return invokeWithFallback<Record<string, never>, ListAuthorizedChatContactsResult>(
     'listAuthorizedChatContacts',
-    {}
+    {},
+    async () => {
+      const { fallbackListAuthorizedChatContacts } = await import(
+        './fallback-program-engagement.service'
+      );
+      return fallbackListAuthorizedChatContacts();
+    }
   );
 }
 
@@ -4077,10 +4106,15 @@ export async function callMarkOnboardingTourCompleted(
   input: MarkOnboardingTourCompletedInput
 ): Promise<MarkOnboardingTourCompletedResult> {
   const sanitized = stripUndefinedDeep(input);
-  return invokeCallable<
+  return invokeWithFallback<
     MarkOnboardingTourCompletedInput,
     MarkOnboardingTourCompletedResult
-  >('markOnboardingTourCompleted', sanitized);
+  >('markOnboardingTourCompleted', sanitized, async (req) => {
+    const { fallbackMarkOnboardingTourCompleted } = await import(
+      './fallback-program-engagement.service'
+    );
+    return fallbackMarkOnboardingTourCompleted(req);
+  });
 }
 
 export async function markOnboardingTourCompletedSafely(
@@ -4185,20 +4219,30 @@ export async function callPreviewCatalogImportDryRun(
   input: PreviewCatalogImportDryRunInput
 ): Promise<PreviewCatalogImportDryRunResult> {
   const sanitized = stripUndefinedDeep(input);
-  return invokeCallable<PreviewCatalogImportDryRunInput, PreviewCatalogImportDryRunResult>(
-    'previewCatalogImportDryRun',
-    sanitized
-  );
+  return invokeWithFallback<
+    PreviewCatalogImportDryRunInput,
+    PreviewCatalogImportDryRunResult
+  >('previewCatalogImportDryRun', sanitized, async (req) => {
+    const { fallbackPreviewCatalogImportDryRun } = await import(
+      './fallback-catalog-import.service'
+    );
+    return fallbackPreviewCatalogImportDryRun(req);
+  });
 }
 
 export async function callCommitCatalogImportBatch(
   input: CommitCatalogImportBatchInput
 ): Promise<CommitCatalogImportBatchResult> {
   const sanitized = stripUndefinedDeep(input);
-  return invokeCallable<CommitCatalogImportBatchInput, CommitCatalogImportBatchResult>(
-    'commitCatalogImportBatch',
-    sanitized
-  );
+  return invokeWithFallback<
+    CommitCatalogImportBatchInput,
+    CommitCatalogImportBatchResult
+  >('commitCatalogImportBatch', sanitized, async (req) => {
+    const { fallbackCommitCatalogImportBatch } = await import(
+      './fallback-catalog-import.service'
+    );
+    return fallbackCommitCatalogImportBatch(req);
+  });
 }
 
 // ============================================================================
@@ -4690,9 +4734,15 @@ export async function callAiDistributeWeeklyTasks(
   input: AiDistributeWeeklyTasksInput
 ): Promise<AiDistributeWeeklyTasksResult> {
   const sanitized = stripUndefinedDeep(input);
-  return invokeCallable<AiDistributeWeeklyTasksInput, AiDistributeWeeklyTasksResult>(
+  return invokeWithFallback<AiDistributeWeeklyTasksInput, AiDistributeWeeklyTasksResult>(
     'aiDistributeWeeklyTasks',
-    sanitized
+    sanitized,
+    async (req) => {
+      const { fallbackAiDistributeWeeklyTasks } = await import(
+        './fallback-program-engagement.service'
+      );
+      return fallbackAiDistributeWeeklyTasks(req);
+    }
   );
 }
 
@@ -4774,9 +4824,15 @@ export async function callSearchDepartments(
   input: SearchDepartmentsInput
 ): Promise<SearchDepartmentsResult> {
   const sanitized = stripUndefinedDeep(input);
-  return invokeCallable<SearchDepartmentsInput, SearchDepartmentsResult>(
+  return invokeWithFallback<SearchDepartmentsInput, SearchDepartmentsResult>(
     'searchDepartments',
-    sanitized
+    sanitized,
+    async (req) => {
+      const { fallbackSearchDepartments } = await import(
+        './fallback-program-engagement.service'
+      );
+      return fallbackSearchDepartments(req);
+    }
   );
 }
 
@@ -4784,9 +4840,15 @@ export async function callGetTercihAiRecommendation(
   input: GetTercihAiRecommendationInput
 ): Promise<GetTercihAiRecommendationResult> {
   const sanitized = stripUndefinedDeep(input);
-  return invokeCallable<GetTercihAiRecommendationInput, GetTercihAiRecommendationResult>(
+  return invokeWithFallback<GetTercihAiRecommendationInput, GetTercihAiRecommendationResult>(
     'getTercihAiRecommendation',
-    sanitized
+    sanitized,
+    async (req) => {
+      const { fallbackGetTercihAiRecommendation } = await import(
+        './fallback-program-engagement.service'
+      );
+      return fallbackGetTercihAiRecommendation(req);
+    }
   );
 }
 
