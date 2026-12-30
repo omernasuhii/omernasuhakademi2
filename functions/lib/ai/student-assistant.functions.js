@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.solveQuestionPhotoAi = exports.sendStudentAiMessage = void 0;
+exports.sanitizeAiDiagramSvg = sanitizeAiDiagramSvg;
 // FILE: functions/src/ai/student-assistant.functions.ts
 const storage_1 = require("firebase-admin/storage");
 const https_1 = require("firebase-functions/v2/https");
@@ -301,6 +302,26 @@ async function buildStudentPedagogicalContext(firestore, params) {
         strictInjectionBlock,
     };
 }
+function sanitizeAiDiagramSvg(rawSvg) {
+    if (typeof rawSvg !== 'string')
+        return null;
+    const trimmed = rawSvg.trim();
+    if (!trimmed || trimmed.length > 24_000)
+        return null;
+    const startIdx = trimmed.toLowerCase().indexOf('<svg');
+    const endIdx = trimmed.toLowerCase().lastIndexOf('</svg>');
+    if (startIdx === -1 || endIdx === -1 || endIdx <= startIdx)
+        return null;
+    let svg = trimmed.slice(startIdx, endIdx + 6);
+    svg = svg
+        .replace(/<\s*(script|foreignObject|iframe|object|embed|style)[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+        .replace(/<\s*(script|foreignObject|iframe|object|embed)\b[^>]*\/?>/gi, '')
+        .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+        .replace(/(?:href|xlink:href)\s*=\s*(?:"\s*javascript:[^"]*"|'\s*javascript:[^']*')/gi, '');
+    return svg.toLowerCase().startsWith('<svg') && svg.toLowerCase().endsWith('</svg>')
+        ? svg
+        : null;
+}
 function parseStructuredPhotoSolution(rawText) {
     const cleaned = rawText
         .replace(/^```json\s*/i, '')
@@ -312,25 +333,35 @@ function parseStructuredPhotoSolution(rawText) {
         const pick = (key, fallback) => typeof parsed[key] === 'string' && String(parsed[key]).trim().length > 0
             ? String(parsed[key]).trim()
             : fallback;
+        const summary = pick('summary', 'Soru görseli çözümlendi.');
+        const stepByStepSolution = pick('stepByStepSolution', cleaned);
+        const finalAnswer = pick('finalAnswer', 'Çözüm adımlarında belirtilmiştir.');
+        const diagramSvg = sanitizeAiDiagramSvg(parsed.diagramSvg);
+        const ttsScript = pick('ttsScript', `${summary} ${stepByStepSolution} Sonuç: ${finalAnswer}`.slice(0, 2200));
         return {
-            summary: pick('summary', 'Soru görseli çözümlendi.'),
+            summary,
             detectedSubjectTopic: pick('detectedSubjectTopic', 'Genel Sınav Sorusu'),
             hint: pick('hint', 'Verilen bilgileri ve istenen ifadeyi denklem veya kavramsal ilişki olarak yazarak başla.'),
-            stepByStepSolution: pick('stepByStepSolution', cleaned),
+            stepByStepSolution,
             keyConcept: pick('keyConcept', 'Temel kavram ve işlem adımları.'),
             commonMistakeWarning: pick('commonMistakeWarning', 'Soru kökündeki koşul ve işaretlere dikkat et.'),
-            finalAnswer: pick('finalAnswer', 'Çözüm adımlarında belirtilmiştir.'),
+            finalAnswer,
+            diagramSvg,
+            ttsScript,
         };
     }
     catch {
+        const fallbackSolution = cleaned || 'Çözüm metni üretilemedi.';
         return {
             summary: 'Soru görseli analiz edildi.',
             detectedSubjectTopic: 'Genel Sınav Sorusu',
             hint: 'Çözüm adımlarındaki ilk ilişkiden başlayarak soruyu kendin kurgulamayı dene.',
-            stepByStepSolution: cleaned || 'Çözüm metni üretilemedi.',
+            stepByStepSolution: fallbackSolution,
             keyConcept: 'Kavramsal özet çözüm içerisinde yer almaktadır.',
             commonMistakeWarning: 'İşlem ve soru kökü detaylarını tekrar kontrol et.',
             finalAnswer: 'Adım adım çözümün sonunda yer alır.',
+            diagramSvg: null,
+            ttsScript: fallbackSolution.slice(0, 2200),
         };
     }
 }
@@ -615,7 +646,9 @@ exports.solveQuestionPhotoAi = (0, https_1.onCall)({
     const visionSystemInstruction = [
         context.systemInstruction,
         'Fotoğraftaki sınav/ders sorusunu analiz et ve SADECE geçerli bir JSON nesnesi döndür.',
-        'JSON alanları: summary, detectedSubjectTopic, hint, stepByStepSolution, keyConcept, commonMistakeWarning, finalAnswer (tamamı Türkçe metin).',
+        'JSON alanları: summary, detectedSubjectTopic, hint, stepByStepSolution, keyConcept, commonMistakeWarning, finalAnswer, diagramSvg, ttsScript.',
+        'diagramSvg: Soru geometri, fizik, grafik, devre veya şema içeriyorsa temiz, ölçeklenebilir ve XSS-güvenli (script/event içermeyen) <svg viewBox="0 0 360 220" xmlns="http://www.w3.org/2000/svg">...</svg> çizimi ver; diyagram gerekmiyorsa null ver.',
+        'ttsScript: Öğrenciye sesli okunacak akıcı, formülleri konuşma diliyle ifade eden Türkçe anlatım metni (en fazla 1200 karakter).',
         solutionStyle === 'hint_first'
             ? 'hint alanında cevabı söylemeden öğrenciye çok net bir başlangıç ipucu ver; stepByStepSolution alanında ayrıntılı numaralı çözüm adımlarını ver.'
             : 'stepByStepSolution alanında açık ve pedagojik numaralı adımlar sun; hint alanını da kısa özet ipucuyla doldur.',
@@ -636,7 +669,7 @@ exports.solveQuestionPhotoAi = (0, https_1.onCall)({
             userPrompt: visionUserPrompt,
             responseMimeType: 'application/json',
             mediaParts: [{ mimeType, bytes: imageBytes }],
-            maxOutputTokens: Math.max(context.maxOutputTokens, 1400),
+            maxOutputTokens: Math.max(context.maxOutputTokens, 1600),
             temperature: 0.25,
             actorUserId: uid,
             routeContext: '/ogrenci/yapay-zeka-asistan',
@@ -685,7 +718,7 @@ exports.solveQuestionPhotoAi = (0, https_1.onCall)({
                 ...solution,
                 storagePath,
             }),
-            aiDiagramSvg: null,
+            aiDiagramSvg: solution.diagramSvg,
             aiAudioUrl: null,
             tutorNotes: null,
             status: 'needs_review',

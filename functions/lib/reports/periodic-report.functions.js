@@ -10,7 +10,7 @@ const https_1 = require("firebase-functions/v2/https");
 const server_secrets_js_1 = require("../config/server-secrets.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
-const minimal_pdf_builder_js_1 = require("../utils/minimal-pdf-builder.js");
+const turkish_ttf_pdf_builder_js_1 = require("../utils/turkish-ttf-pdf-builder.js");
 const FUNCTION_OPTIONS = {
     region: 'europe-west1',
     cors: true,
@@ -179,7 +179,7 @@ exports.generatePeriodicReportPdf = (0, https_1.onCall)(FUNCTION_OPTIONS, async 
         : undefined, coachId ? `Koç (${coachId.slice(0, 8)})` : 'Akademi Koçu');
     const parsedEval = parseEvaluationAndTargets(reportData.coachEvaluation);
     const generatedAtIso = new Date().toISOString();
-    const pdfBuffer = (0, minimal_pdf_builder_js_1.buildPeriodicReportPdfBuffer)({
+    const pdfBuffer = await (0, turkish_ttf_pdf_builder_js_1.buildTurkishPeriodicReportPdfBuffer)({
         reportId,
         studentName,
         coachName,

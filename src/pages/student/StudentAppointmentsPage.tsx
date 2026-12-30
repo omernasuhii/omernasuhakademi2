@@ -1,6 +1,6 @@
 // FILE: src/pages/student/StudentAppointmentsPage.tsx
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarClock, Link2, Plus } from 'lucide-react';
+import { CalendarClock, CalendarPlus, Link2, Plus } from 'lucide-react';
 import {
   Button,
   Card,
@@ -15,6 +15,7 @@ import {
 import type { PageComponentProps } from '@/lib/config/page-registry';
 import {
   callCancelStudentAppointment,
+  callIssueCalendarFeedToken,
   callSyncStudentPastAppointments,
 } from '@/lib/services/functions-client.service';
 import {
@@ -58,6 +59,23 @@ export function StudentAppointmentsPage({ onNavigate }: PageComponentProps) {
   const [cancelTarget, setCancelTarget] = useState<AppointmentDoc | null>(null);
   const [cancelReason, setCancelReason] = useState<string>('');
   const [isCancelling, setIsCancelling] = useState<boolean>(false);
+  const [isIssuingIcs, setIsIssuingIcs] = useState<boolean>(false);
+
+  const handleCopyIcsFeedUrl = useCallback(async () => {
+    if (!studentUid || isIssuingIcs) return;
+    setIsIssuingIcs(true);
+    try {
+      const res = await callIssueCalendarFeedToken();
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(res.feedUrl);
+      }
+      toast.success(t('studentAppointments.icsFeedCopied'));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('studentAppointments.icsFeedError'));
+    } finally {
+      setIsIssuingIcs(false);
+    }
+  }, [studentUid, isIssuingIcs, t]);
 
   const pastSyncExecutedRef = useRef<string | null>(null);
 
@@ -209,6 +227,15 @@ export function StudentAppointmentsPage({ onNavigate }: PageComponentProps) {
         </div>
 
         <div className="flex flex-col items-start sm:items-end gap-1 shrink-0">
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={isIssuingIcs}
+            leftIcon={<CalendarPlus className="h-4 w-4" />}
+            onClick={() => void handleCopyIcsFeedUrl()}
+          >
+            {t('studentAppointments.copyIcsFeedBtn')}
+          </Button>
           <Button
             variant="primary"
             disabled={!hasAnyProvider}

@@ -10,6 +10,7 @@ import {
   Sparkles,
   Upload,
 } from 'lucide-react';
+import { SvgDiagramAndTtsPlayer } from '@/components/ai/SvgDiagramAndTtsPlayer';
 import {
   Badge,
   Button,
@@ -401,6 +402,16 @@ export function PhotoQuestionSolverTab({
                 {solveResult.solution.hint}
               </p>
             </div>
+
+            <SvgDiagramAndTtsPlayer
+              diagramSvg={solveResult.solution.diagramSvg}
+              ttsScript={solveResult.solution.ttsScript}
+              fallbackText={
+                showFullSteps
+                  ? `${solveResult.solution.summary} ${solveResult.solution.stepByStepSolution}`
+                  : `${solveResult.solution.summary} ${solveResult.solution.hint}`
+              }
+            />
 
             {!showFullSteps ? (
               <Button

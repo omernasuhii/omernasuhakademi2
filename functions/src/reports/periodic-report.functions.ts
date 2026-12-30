@@ -5,10 +5,8 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { getServerSecret } from '../config/server-secrets.js';
 import { adminApp, db, Timestamp } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
-import {
-  buildPeriodicReportPdfBuffer,
-  type PeriodicReportPdfMetricRow,
-} from '../utils/minimal-pdf-builder.js';
+import { type PeriodicReportPdfMetricRow } from '../utils/minimal-pdf-builder.js';
+import { buildTurkishPeriodicReportPdfBuffer } from '../utils/turkish-ttf-pdf-builder.js';
 
 const FUNCTION_OPTIONS = {
   region: 'europe-west1' as const,
@@ -236,7 +234,7 @@ export const generatePeriodicReportPdf = onCall(
     const parsedEval = parseEvaluationAndTargets(reportData.coachEvaluation);
     const generatedAtIso = new Date().toISOString();
 
-    const pdfBuffer = buildPeriodicReportPdfBuffer({
+    const pdfBuffer = await buildTurkishPeriodicReportPdfBuffer({
       reportId,
       studentName,
       coachName,

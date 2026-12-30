@@ -1313,6 +1313,8 @@ export interface StructuredPhotoSolution {
   keyConcept: string;
   commonMistakeWarning: string;
   finalAnswer: string;
+  diagramSvg?: string | null;
+  ttsScript?: string;
 }
 
 export interface SolveQuestionPhotoAiInput {
@@ -4750,6 +4752,19 @@ export async function callGetTercihAiRecommendation(
   return invokeCallable<GetTercihAiRecommendationInput, GetTercihAiRecommendationResult>(
     'getTercihAiRecommendation',
     sanitized
+  );
+}
+
+export interface IssueCalendarFeedTokenResult {
+  token: string;
+  expiresAtIso: string;
+  feedUrl: string;
+}
+
+export async function callIssueCalendarFeedToken(): Promise<IssueCalendarFeedTokenResult> {
+  return invokeCallable<Record<string, never>, IssueCalendarFeedTokenResult>(
+    'issueCalendarFeedToken',
+    {}
   );
 }
 

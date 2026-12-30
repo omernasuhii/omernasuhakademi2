@@ -242,3 +242,10 @@ export {
   searchDepartments,
   getTercihAiRecommendation,
 } from './guidance/tercih.functions.js';
+
+export {
+  issueCalendarFeedToken,
+  calendarFeedIcs,
+} from './appointments/calendar-ics.functions.js';
+
+export { weeklyMondayPeriodicReportCron } from './reports/weekly-report.cron.js';
