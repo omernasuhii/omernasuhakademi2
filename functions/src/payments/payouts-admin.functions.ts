@@ -1,5 +1,6 @@
 // FILE: functions/src/payments/payouts-admin.functions.ts
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { assertHqOrSuperAdminActor } from '../auth/staff-permissions.js';
 import { db, Timestamp } from '../infra/firebase-admin.js';
 import { assertValidSegment, buildTtlTimestamp } from '../utils/link-guards.js';
 
@@ -8,10 +9,10 @@ const FUNCTION_OPTIONS = {
   cors: true,
 };
 
-function requireHqOrSuperAdmin(auth?: {
+async function requireHqOrSuperAdmin(auth?: {
   uid?: string;
   token?: Record<string, unknown>;
-} | null): string {
+} | null): Promise<string> {
   const uid = auth?.uid?.trim();
   if (!uid) {
     throw new HttpsError(
@@ -19,20 +20,12 @@ function requireHqOrSuperAdmin(auth?: {
       'Bu işlem için oturum açmanız gerekir.'
     );
   }
-  const claims = auth?.token ?? {};
-  const allowed =
-    claims.isSuperAdmin === true ||
-    claims.role === 'super_admin' ||
-    claims.super_admin === true ||
-    claims.isHqAdmin === true ||
-    claims.role === 'hq_admin' ||
-    claims.hq_admin === true;
-  if (!allowed) {
-    throw new HttpsError(
-      'permission-denied',
-      'PAYOUT_ADMIN_REQUIRED: Hakediş ödeme durumu yalnızca HQ/SuperAdmin tarafından güncellenebilir.'
-    );
-  }
+  await assertHqOrSuperAdminActor(
+    db,
+    uid,
+    auth?.token,
+    'PAYOUT_ADMIN_REQUIRED: Hakediş ödeme durumu yalnızca HQ/SuperAdmin tarafından güncellenebilir.'
+  );
   return uid;
 }
 
@@ -65,7 +58,7 @@ export interface UpdatePayoutAccrualStatusResult {
 export const updatePayoutAccrualStatus = onCall(
   FUNCTION_OPTIONS,
   async (request): Promise<UpdatePayoutAccrualStatusResult> => {
-    const actorUid = requireHqOrSuperAdmin(request.auth);
+    const actorUid = await requireHqOrSuperAdmin(request.auth);
     const raw = (request.data ?? {}) as Partial<UpdatePayoutAccrualStatusInput>;
 
     const accrualId = assertValidSegment(raw.accrualId, 'accrualId');

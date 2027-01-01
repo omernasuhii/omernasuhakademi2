@@ -7,6 +7,7 @@ exports.verifyPeriodicReportShareToken = verifyPeriodicReportShareToken;
 const node_crypto_1 = require("node:crypto");
 const storage_1 = require("firebase-admin/storage");
 const https_1 = require("firebase-functions/v2/https");
+const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const server_secrets_js_1 = require("../config/server-secrets.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
@@ -155,12 +156,8 @@ exports.generatePeriodicReportPdf = (0, https_1.onCall)(FUNCTION_OPTIONS, async 
     }
     const reportData = (reportSnap.data() ?? {});
     const tokenClaims = (request.auth?.token ?? {});
-    const isSuperAdmin = tokenClaims.isSuperAdmin === true ||
-        tokenClaims.role === 'super_admin' ||
-        tokenClaims.super_admin === true;
-    const isHqAdmin = isSuperAdmin ||
-        tokenClaims.isHqAdmin === true ||
-        tokenClaims.role === 'hq_admin';
+    const actorAccess = await (0, staff_permissions_js_1.isHqOrSuperAdminActor)(firebase_admin_js_1.db, uid, tokenClaims);
+    const isHqAdmin = actorAccess.isSuperAdmin || actorAccess.isHqAdmin;
     const coachId = typeof reportData.coachId === 'string' ? reportData.coachId : null;
     const studentId = typeof reportData.studentId === 'string' ? reportData.studentId : '';
     if (!studentId) {
@@ -280,10 +277,8 @@ exports.getSharedPeriodicReport = (0, https_1.onCall)(FUNCTION_OPTIONS, async (r
             throw new https_1.HttpsError('permission-denied', 'Bu raporu görüntülemek için geçerli bir paylaşım bağlantısı veya yetkili oturum gereklidir.');
         }
         const claims = (request.auth?.token ?? {});
-        const isPrivileged = claims.isSuperAdmin === true ||
-            claims.isHqAdmin === true ||
-            claims.role === 'super_admin' ||
-            claims.role === 'hq_admin';
+        const actorAccess = await (0, staff_permissions_js_1.isHqOrSuperAdminActor)(firebase_admin_js_1.db, callerUid, claims);
+        const isPrivileged = actorAccess.isSuperAdmin || actorAccess.isHqAdmin;
         const studentId = typeof reportData.studentId === 'string' ? reportData.studentId : '';
         const coachId = typeof reportData.coachId === 'string' ? reportData.coachId : '';
         let isApprovedParent = false;

@@ -6,6 +6,7 @@ exports.settlePaymentSessionIdempotent = settlePaymentSessionIdempotent;
 const node_crypto_1 = require("node:crypto");
 const firestore_1 = require("firebase-admin/firestore");
 const https_1 = require("firebase-functions/v2/https");
+const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const server_secrets_js_1 = require("../config/server-secrets.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const payment_math_js_1 = require("./payment-math.js");
@@ -502,8 +503,8 @@ exports.simulateMockPaymentWebhook = (0, https_1.onCall)({ region: REGION, maxIn
         throw new https_1.HttpsError('not-found', 'Ödeme oturumu bulunamadı.');
     }
     const sessionData = sessionSnap.data() ?? {};
-    const isAdmin = request.auth.token.isSuperAdmin === true ||
-        request.auth.token.isHqAdmin === true;
+    const adminAccess = await (0, staff_permissions_js_1.isHqOrSuperAdminActor)(firebase_admin_js_1.db, request.auth.uid, request.auth.token);
+    const isAdmin = adminAccess.isSuperAdmin || adminAccess.isHqAdmin;
     if (sessionData.userId !== request.auth.uid && !isAdmin) {
         throw new https_1.HttpsError('permission-denied', 'Yalnızca kendi ödeme oturumunuzu simüle edebilirsiniz.');
     }

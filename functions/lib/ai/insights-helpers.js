@@ -8,6 +8,7 @@ exports.buildExamDeepReadingPrompt = buildExamDeepReadingPrompt;
 // FILE: functions/src/ai/insights-helpers.ts
 const https_1 = require("firebase-functions/v2/https");
 const firestore_1 = require("firebase-admin/firestore");
+const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const pii_rag_sanitizer_js_1 = require("./pii-rag-sanitizer.js");
 const DEFAULT_COOLDOWN_SECONDS = 300;
 const ERROR_REASON_LABELS = {
@@ -20,14 +21,7 @@ const ERROR_REASON_LABELS = {
 };
 const PDR_CLINICAL_BOUNDARY_RULE = 'KESİN PEDAGOJİK VE PDR GÜVENLİK SINIRI: Tıbbi, psikiyatrik veya klinik teşhis koyma; ilaç, tedavi veya psikopatolojik etiketleme önerme. Yalnızca eğitsel rehberlik, öğrenme stratejisi, motivasyon ve çalışma alışkanlığı önerileri sun. Yanıtı Türkçe, destekleyici, net başlıklarla ve 250-450 kelime aralığında yapılandır.';
 function hasSuperAdminClaim(claims) {
-    const bootstrapEmail = process.env.BOOTSTRAP_SUPER_ADMIN_EMAIL?.trim().toLowerCase() ?? '';
-    const email = typeof claims.email === 'string' ? claims.email.trim().toLowerCase() : '';
-    return (claims.isSuperAdmin === true ||
-        claims.role === 'super_admin' ||
-        claims.super_admin === true ||
-        (bootstrapEmail.length > 0 &&
-            email === bootstrapEmail &&
-            claims.email_verified === true));
+    return (0, staff_permissions_js_1.isSuperAdminClaims)(claims);
 }
 function neutralizeUntrustedText(rawText, maxLen = 320) {
     const sanitized = (0, pii_rag_sanitizer_js_1.sanitizeForRagAndPrompt)(rawText).slice(0, maxLen);
@@ -50,7 +44,7 @@ async function assertCanGenerateStudentInsight(db, actorUid, actorClaims, studen
     if (!cleanActor || !cleanStudent) {
         throw new https_1.HttpsError('permission-denied', 'INSIGHT_GENERATION_FORBIDDEN: Geçerli bir kullanıcı veya öğrenci kimliği doğrulanamadı.');
     }
-    if (hasSuperAdminClaim(actorClaims)) {
+    if (hasSuperAdminClaim(actorClaims) || (await (0, staff_permissions_js_1.isSuperAdminActor)(db, cleanActor, actorClaims))) {
         return {
             actorRole: 'super_admin',
             isSuperAdmin: true,

@@ -1,7 +1,7 @@
 // FILE: functions/src/program/exam-program-autoclose.trigger.ts
 import { logger } from 'firebase-functions/v2';
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
-import { db, FieldValue } from '../infra/firebase-admin.js';
+import { db, FieldValue, FIRESTORE_DATABASE_ID } from '../infra/firebase-admin.js';
 import {
   DAILY_PROGRAMS_COLLECTION,
   txReadDayTasks,
@@ -53,6 +53,7 @@ export function selectAutoClosableExamBlockIndex(
 export const onExamResultCreatedAutoCloseTask = onDocumentCreated(
   {
     document: 'exam_results/{examId}',
+    database: FIRESTORE_DATABASE_ID,
     region: 'europe-west1',
   },
   async (event) => {

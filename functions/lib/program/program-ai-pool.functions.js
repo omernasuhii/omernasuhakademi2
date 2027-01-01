@@ -5,6 +5,7 @@ exports.aiDistributeTaskPool = void 0;
 const genai_1 = require("@google/genai");
 const https_1 = require("firebase-functions/v2/https");
 const pii_rag_sanitizer_js_1 = require("../ai/pii-rag-sanitizer.js");
+const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const server_secrets_js_1 = require("../config/server-secrets.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
@@ -26,7 +27,7 @@ async function assertAuthorizedPoolDistributor(auth) {
         throw new https_1.HttpsError('unauthenticated', 'Yapay zekâ dağıtımı için aktif oturum gereklidir.');
     }
     const claims = (auth.token ?? {});
-    if (claims.isSuperAdmin === true) {
+    if (await (0, staff_permissions_js_1.isSuperAdminActor)(firebase_admin_js_1.db, auth.uid, claims)) {
         return { uid: auth.uid, roleId: 'super_admin' };
     }
     if (claims.roleId === 'parent') {

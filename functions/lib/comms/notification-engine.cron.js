@@ -245,15 +245,14 @@ async function assertActorCanScheduleForTarget(actorUid, token, targetUserId) {
         return { actorRoleId };
     }
     // 2. Süper Admin / HQ / Yetkili Personel
-    const isAdminToken = (0, staff_permissions_js_1.isSuperAdminClaims)(token) ||
-        token.isHqAdmin === true ||
-        token.roleId === 'super_admin' ||
-        token.roleId === 'hq_admin' ||
-        token.role === 'hq_admin' ||
+    const actorAdmin = await (0, staff_permissions_js_1.isHqOrSuperAdminActor)(firebase_admin_js_1.db, actorUid, token);
+    const isAdminToken = actorAdmin.isSuperAdmin ||
+        actorAdmin.isHqAdmin ||
+        (0, staff_permissions_js_1.isSuperAdminClaims)(token) ||
         actorRoleId === 'super_admin' ||
         actorRoleId === 'hq_admin';
     if (isAdminToken) {
-        return { actorRoleId };
+        return { actorRoleId: actorAdmin.isSuperAdmin ? 'super_admin' : actorRoleId };
     }
     if (await hasAnyStaffPermission(actorUid, token, ['comms.manage_templates', 'users.manage'])) {
         return { actorRoleId };
@@ -447,11 +446,8 @@ exports.cancelScheduledNotification = (0, https_1.onCall)({ region: REGION, cors
     const data = (request.data ?? {});
     const logId = sanitizeText(data.logId, 1, 160, 'INVALID_LOG_ID');
     const cleanReason = sanitizeOptionalText(data.reason, 240);
-    const isAdminActor = (0, staff_permissions_js_1.isSuperAdminClaims)(token) ||
-        token.isHqAdmin === true ||
-        token.roleId === 'super_admin' ||
-        token.roleId === 'hq_admin' ||
-        token.role === 'hq_admin';
+    const actorAdmin = await (0, staff_permissions_js_1.isHqOrSuperAdminActor)(firebase_admin_js_1.db, actorUid, token);
+    const isAdminActor = actorAdmin.isSuperAdmin || actorAdmin.isHqAdmin;
     const logRef = firebase_admin_js_1.db.collection(NOTIFICATION_LOGS_COLLECTION).doc(logId);
     const auditRef = firebase_admin_js_1.db.collection('audit_logs').doc();
     await firebase_admin_js_1.db.runTransaction(async (tx) => {

@@ -34,6 +34,7 @@ service cloud.firestore {
       return request.auth != null && (
         request.auth.token.get('isSuperAdmin', false) == true ||
         request.auth.token.get('role', '') == 'super_admin' ||
+        request.auth.token.get('roleId', '') == 'super_admin' ||
         request.auth.token.get('super_admin', false) == true
       );
     }
@@ -42,6 +43,7 @@ service cloud.firestore {
       return request.auth != null && (
         request.auth.token.get('isSuperAdmin', false) == true ||
         request.auth.token.get('role', '') in ['super_admin', 'hq_admin'] ||
+        request.auth.token.get('roleId', '') in ['super_admin', 'hq_admin'] ||
         request.auth.token.get('super_admin', false) == true ||
         request.auth.token.get('isHqAdmin', false) == true ||
         request.auth.token.get('hq_admin', false) == true
@@ -199,7 +201,14 @@ service cloud.firestore {
       return changedKeys().hasAny([
         'isAdmin',
         'isSuperAdmin',
+        'isHqAdmin',
+        'super_admin',
+        'hq_admin',
         'role',
+        'roleId',
+        'primaryRole',
+        'primaryRoleId',
+        'hqStaffRoleId',
         'uid',
         'email',
         'status',
@@ -448,7 +457,14 @@ service cloud.firestore {
           !request.resource.data.keys().hasAny([
             'isAdmin',
             'isSuperAdmin',
+            'isHqAdmin',
+            'super_admin',
+            'hq_admin',
             'role',
+            'roleId',
+            'primaryRole',
+            'primaryRoleId',
+            'hqStaffRoleId',
             'walletBalance',
             'systemBalance',
             'subscriptionStatus',
@@ -694,15 +710,15 @@ service cloud.firestore {
           data.createdAt is timestamp;
       }
 
-        allow get: if (request.auth != null && request.auth.uid == userId);
-        allow list: if (request.auth != null && request.auth.uid == userId) && resource.data.userId == request.auth.uid;
+        allow get: if isSuperAdmin() || (request.auth != null && request.auth.uid == userId);
+        allow list: if isSuperAdmin() || ((request.auth != null && request.auth.uid == userId) && resource.data.userId == request.auth.uid);
         allow create: if (request.auth != null && request.auth.uid == userId) &&
           request.auth.token.get('email_verified', false) == true &&
           isValidBookmark(request.resource.data, userId) &&
           request.resource.data.createdAt == request.time &&
           exists(/databases/$(database)/documents/users/$(userId));
         allow update: if false;
-        allow delete: if (request.auth != null && request.auth.uid == userId);
+        allow delete: if isSuperAdmin() || (request.auth != null && request.auth.uid == userId);
       }
 
       match /logs/{logId} {
@@ -716,15 +732,15 @@ service cloud.firestore {
           data.createdAt is timestamp;
       }
 
-        allow get: if (request.auth != null && request.auth.uid == userId);
-        allow list: if (request.auth != null && request.auth.uid == userId) && resource.data.userId == request.auth.uid;
+        allow get: if isSuperAdmin() || (request.auth != null && request.auth.uid == userId);
+        allow list: if isSuperAdmin() || ((request.auth != null && request.auth.uid == userId) && resource.data.userId == request.auth.uid);
         allow create: if (request.auth != null && request.auth.uid == userId) &&
           request.auth.token.get('email_verified', false) == true &&
           isValidIntegrationLog(request.resource.data, userId) &&
           request.resource.data.createdAt == request.time &&
           exists(/databases/$(database)/documents/users/$(userId));
         allow update: if false;
-        allow delete: if (request.auth != null && request.auth.uid == userId);
+        allow delete: if isSuperAdmin() || (request.auth != null && request.auth.uid == userId);
       }
     }
 
@@ -1438,7 +1454,7 @@ service cloud.firestore {
         request.resource.data.userId.size() > 0 &&
         request.resource.data.userId.size() <= 160;
       allow update: if request.auth != null &&
-        resource.data.userId == request.auth.uid &&
+        (resource.data.userId == request.auth.uid || isSuperAdmin()) &&
         changedKeys().hasOnly(['isRead']) &&
         request.resource.data.isRead is bool;
       allow delete: if false;
@@ -3387,8 +3403,8 @@ service cloud.firestore {
           (resource.data.targetStudentId != null && isActiveCoachOf(resource.data.targetStudentId))
         )
       );
-      allow create: if (request.auth != null) && request.resource.data.userId == request.auth.uid;
-      allow update: if (request.auth != null) && resource.data.userId == request.auth.uid &&
+      allow create: if (request.auth != null) && (request.resource.data.userId == request.auth.uid || isSuperAdmin());
+      allow update: if (request.auth != null) && (resource.data.userId == request.auth.uid || isSuperAdmin()) &&
         request.resource.data.userId == resource.data.userId &&
         changedKeys().hasOnly(['messageCount', 'lastMessageAt', 'lastCoachViewedCount', 'title', 'updatedAt']);
       allow delete: if false;
@@ -3405,9 +3421,11 @@ service cloud.firestore {
             )
           )
         );
-        allow create: if (request.auth != null) &&
+        allow create: if isSuperAdmin() || (
+          (request.auth != null) &&
           exists(/databases/$(database)/documents/ai_chats/$(chatId)) &&
-          get(/databases/$(database)/documents/ai_chats/$(chatId)).data.userId == request.auth.uid;
+          get(/databases/$(database)/documents/ai_chats/$(chatId)).data.userId == request.auth.uid
+        );
         allow update, delete: if false;
       }
     }
@@ -3430,9 +3448,10 @@ service cloud.firestore {
         )
       );
       allow create: if (request.auth != null) &&
-        request.resource.data.studentId == request.auth.uid &&
+        (request.resource.data.studentId == request.auth.uid || isSuperAdmin()) &&
         request.resource.data.id == itemId;
       allow update: if (
+        isSuperAdmin() ||
         (
           (request.auth != null) &&
           resource.data.studentId == request.auth.uid &&
@@ -4154,7 +4173,7 @@ service cloud.firestore {
             'isSharedInOrg', 'createdAt', 'updatedAt', 'isDeleted'
           ]) &&
           data.id == templateId &&
-          data.ownerUserId == request.auth.uid &&
+          (data.ownerUserId == request.auth.uid || isSuperAdmin()) &&
           (!('orgId' in data) || data.orgId == null || strRange(data.orgId, 1, 128)) &&
           data.ownerRoleId in [
             'coach', 'private_tutor', 'institution_admin', 'library_admin',
@@ -4172,9 +4191,12 @@ service cloud.firestore {
           (!('deletedAt' in data) || data.deletedAt == null || data.deletedAt is timestamp) &&
           (!('deletedBy' in data) || data.deletedBy == null || strRange(data.deletedBy, 1, 128)) &&
           (
-            data.get('orgId', null) == null
-              ? (data.isSharedInOrg == false || isHqAdmin())
-              : hasOrgRole(data.orgId, ['coach', 'private_tutor', 'institution_admin', 'library_admin'])
+            isSuperAdmin() ||
+            (
+              data.get('orgId', null) == null
+                ? (data.isSharedInOrg == false || isHqAdmin())
+                : hasOrgRole(data.orgId, ['coach', 'private_tutor', 'institution_admin', 'library_admin'])
+            )
           );
       }
 
@@ -4193,7 +4215,7 @@ service cloud.firestore {
         isValidProgramTemplate(request.resource.data);
 
       allow update: if request.auth != null &&
-        resource.data.ownerUserId == request.auth.uid &&
+        (resource.data.ownerUserId == request.auth.uid || isSuperAdmin()) &&
         isValidProgramTemplate(request.resource.data) &&
         request.resource.data.ownerUserId == resource.data.ownerUserId &&
         request.resource.data.ownerRoleId == resource.data.ownerRoleId &&

@@ -4,6 +4,7 @@ exports.generateCoachCopilotResponse = void 0;
 // FILE: functions/src/ai/coach-copilot.functions.ts
 const https_1 = require("firebase-functions/v2/https");
 const firestore_1 = require("firebase-admin/firestore");
+const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
 const ai_quota_service_js_1 = require("./ai-quota.service.js");
@@ -87,15 +88,7 @@ async function ensureCoachAiSubscriptionExists(firestore, coachUid, orgId) {
     }, { merge: true });
 }
 async function assertCallerIsCoachOrAdmin(firestore, uid, claims) {
-    const bootstrapEmail = process.env.BOOTSTRAP_SUPER_ADMIN_EMAIL?.trim().toLowerCase() ?? '';
-    const email = typeof claims.email === 'string' ? claims.email.trim().toLowerCase() : '';
-    const isSuperAdmin = claims.isSuperAdmin === true ||
-        claims.role === 'super_admin' ||
-        claims.super_admin === true ||
-        (bootstrapEmail.length > 0 &&
-            email === bootstrapEmail &&
-            claims.email_verified === true);
-    if (isSuperAdmin) {
+    if (await (0, staff_permissions_js_1.isSuperAdminActor)(firestore, uid, claims)) {
         return { isSuperAdmin: true, defaultOrgId: null };
     }
     const userSnap = await firestore.collection('users').doc(uid).get();
@@ -103,7 +96,11 @@ async function assertCallerIsCoachOrAdmin(firestore, uid, claims) {
         throw new https_1.HttpsError('permission-denied', 'Koç ON Asistan kullanımı için aktif bir koç profili zorunludur.');
     }
     const userData = userSnap.data() ?? {};
-    const primaryRole = typeof userData.primaryRole === 'string' ? userData.primaryRole : '';
+    const primaryRole = typeof userData.primaryRoleId === 'string'
+        ? userData.primaryRoleId
+        : typeof userData.primaryRole === 'string'
+            ? userData.primaryRole
+            : '';
     const activeOrgId = typeof userData.activeCoachOrgId === 'string'
         ? userData.activeCoachOrgId
         : typeof userData.activeCourseOrgId === 'string'
@@ -113,7 +110,7 @@ async function assertCallerIsCoachOrAdmin(firestore, uid, claims) {
         primaryRole === 'private_tutor' ||
         primaryRole === 'super_admin' ||
         primaryRole === 'hq_admin') {
-        return { isSuperAdmin: false, defaultOrgId: activeOrgId };
+        return { isSuperAdmin: primaryRole === 'super_admin', defaultOrgId: activeOrgId };
     }
     const providerSnap = await firestore
         .collection('provider_profiles')
@@ -589,7 +586,7 @@ exports.generateCoachCopilotResponse = (0, https_1.onCall)({
         if (!chatSnap.exists) {
             throw new https_1.HttpsError('not-found', 'Seçili Koç Copilot oturumu bulunamadı.');
         }
-        if (chatSnap.data()?.userId !== coachUid) {
+        if (chatSnap.data()?.userId !== coachUid && !callerMeta.isSuperAdmin) {
             throw new https_1.HttpsError('permission-denied', 'Yalnızca kendi Koç Copilot oturumlarınıza mesaj gönderebilirsiniz.');
         }
         const recentMsgs = await chatRef

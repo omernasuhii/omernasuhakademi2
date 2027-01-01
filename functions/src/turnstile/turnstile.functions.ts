@@ -1,6 +1,7 @@
 // FILE: functions/src/turnstile/turnstile.functions.ts
 import type { Firestore, Timestamp as FirestoreTimestampType } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { isHqOrSuperAdminActor } from '../auth/staff-permissions.js';
 import { db, Timestamp } from '../infra/firebase-admin.js';
 import { assertValidSegment, buildTtlTimestamp } from '../utils/link-guards.js';
 
@@ -41,17 +42,6 @@ function requireAuthUid(auth?: { uid?: string } | null): string {
     throw new HttpsError('unauthenticated', 'Bu işlem için oturum açmanız gerekir.');
   }
   return uid;
-}
-
-function isHqOrSuperAdmin(claims: Record<string, unknown>): boolean {
-  return (
-    claims.isSuperAdmin === true ||
-    claims.role === 'super_admin' ||
-    claims.super_admin === true ||
-    claims.isHqAdmin === true ||
-    claims.role === 'hq_admin' ||
-    claims.hq_admin === true
-  );
 }
 
 function getTodayIsoInIstanbul(): string {
@@ -149,7 +139,8 @@ export async function assertTurnstileOperator(
     );
   }
 
-  if (isHqOrSuperAdmin(claims)) {
+  const actorAdmin = await isHqOrSuperAdminActor(firestoreDb, actorUid, claims);
+  if (actorAdmin.isSuperAdmin || actorAdmin.isHqAdmin) {
     return { orgId: cleanOrgId, orgData, isAdminBypass: true };
   }
 
@@ -501,6 +492,8 @@ export const recordTurnstilePass = onCall(
       };
     }
 
+    const actorAdmin = await isHqOrSuperAdminActor(db, actorUid, claims);
+    const isAdminActorBypass = actorAdmin.isSuperAdmin || actorAdmin.isHqAdmin;
     const upperCode = rawScanCode.toUpperCase();
 
     // 2) ETKİNLİK BİLETİ (EVT-...)
@@ -554,7 +547,7 @@ export const recordTurnstilePass = onCall(
             ? eventData.orgId
             : null;
 
-      if (eventOrgId && eventOrgId !== orgId && !isHqOrSuperAdmin(claims)) {
+      if (eventOrgId && eventOrgId !== orgId && !isAdminActorBypass) {
         await recordDeniedAuditLog({
           orgId,
           actorUid,
@@ -784,7 +777,7 @@ export const recordTurnstilePass = onCall(
       const resDoc = resSnap.docs[0];
       const resData = resDoc.data();
 
-      if (resData.orgId !== orgId && !isHqOrSuperAdmin(claims)) {
+      if (resData.orgId !== orgId && !isAdminActorBypass) {
         await recordDeniedAuditLog({
           orgId,
           actorUid,

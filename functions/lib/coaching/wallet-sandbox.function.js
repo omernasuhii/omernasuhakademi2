@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.topUpWalletSandbox = void 0;
 // FILE: functions/src/coaching/wallet-sandbox.function.ts
 const https_1 = require("firebase-functions/v2/https");
+const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
 const FUNCTION_OPTIONS = {
@@ -23,9 +24,7 @@ exports.topUpWalletSandbox = (0, https_1.onCall)(FUNCTION_OPTIONS, async (reques
         Boolean(process.env.FIREBASE_EMULATOR_HUB);
     const allowSandboxEnv = process.env.ALLOW_WALLET_SANDBOX === 'true';
     const token = (request.auth?.token ?? {});
-    const isSuperAdmin = token.isSuperAdmin === true ||
-        token.role === 'super_admin' ||
-        token.super_admin === true;
+    const isSuperAdmin = await (0, staff_permissions_js_1.isSuperAdminActor)(firebase_admin_js_1.db, uid, token);
     if (!isEmulator && !allowSandboxEnv && !isSuperAdmin) {
         throw new https_1.HttpsError('failed-precondition', 'SANDBOX_TOPUP_DISABLED_IN_PRODUCTION: Test bakiye yükleme canlı üretim ortamında devre dışıdır.');
     }

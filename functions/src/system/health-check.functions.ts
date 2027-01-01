@@ -1,5 +1,9 @@
 // FILE: functions/src/system/health-check.functions.ts
 import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
+import {
+  isHqOrSuperAdminActor,
+  isSuperAdminActor,
+} from '../auth/staff-permissions.js';
 import { hasServerSecret } from '../config/server-secrets.js';
 import { db, FieldValue } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
@@ -68,7 +72,7 @@ export const systemHealthPing = onRequest(
     region: REGION,
     cors: true,
     timeoutSeconds: 10,
-    memory: '128MiB',
+    memory: '256MiB',
   },
   (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -112,7 +116,7 @@ export const getSystemGoLiveReadiness = onCall(
     }
 
     const token = request.auth.token as Record<string, unknown>;
-    if (token.isSuperAdmin !== true) {
+    if (!(await isSuperAdminActor(db, request.auth.uid, token))) {
       throw new HttpsError(
         'permission-denied',
         'Canlıya geçiş hazırlık denetimi yalnızca Süper Admin yetkisiyle çalıştırılabilir.'
@@ -278,7 +282,7 @@ export const getServerSecretsStatus = onCall(
     region: REGION,
     cors: true,
     timeoutSeconds: 15,
-    memory: '128MiB',
+    memory: '256MiB',
   },
   async (request): Promise<{ secrets: GoLiveReadinessReport['secrets'] }> => {
     if (!request.auth?.uid) {
@@ -289,37 +293,8 @@ export const getServerSecretsStatus = onCall(
     }
 
     const token = (request.auth.token ?? {}) as Record<string, unknown>;
-    const email = typeof token.email === 'string' ? token.email.toLowerCase() : '';
-    const bootstrapAdminEmail = (
-      process.env.BOOTSTRAP_SUPER_ADMIN_EMAIL?.trim().toLowerCase() ?? ''
-    );
-    const tokenRole =
-      typeof token.role === 'string'
-        ? token.role
-        : typeof token.roleId === 'string'
-          ? token.roleId
-          : '';
-
-    let isAllowed =
-      token.isSuperAdmin === true ||
-      token.isHqAdmin === true ||
-      tokenRole === 'super_admin' ||
-      tokenRole === 'hq_admin' ||
-      (Boolean(bootstrapAdminEmail) && email === bootstrapAdminEmail);
-
-    if (!isAllowed) {
-      const userSnap = await db.collection('users').doc(request.auth.uid).get();
-      const userData = userSnap.data();
-      const dbRole =
-        typeof userData?.primaryRoleId === 'string'
-          ? userData.primaryRoleId
-          : typeof userData?.roleId === 'string'
-            ? userData.roleId
-            : '';
-      isAllowed = dbRole === 'super_admin' || dbRole === 'hq_admin';
-    }
-
-    if (!isAllowed) {
+    const actorAccess = await isHqOrSuperAdminActor(db, request.auth.uid, token);
+    if (!actorAccess.isSuperAdmin && !actorAccess.isHqAdmin) {
       throw new HttpsError(
         'permission-denied',
         'Bu işlem için Genel Merkez yöneticisi yetkisi gereklidir.'

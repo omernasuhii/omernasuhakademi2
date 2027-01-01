@@ -58,7 +58,7 @@ exports.getGoogleMapsConfig = (0, https_1.onCall)({
     region: REGION,
     cors: true,
     timeoutSeconds: 15,
-    memory: '128MiB',
+    memory: '256MiB',
 }, async () => {
     const apiKey = (process.env.VITE_GOOGLE_MAPS_API_KEY ||
         process.env.GOOGLE_MAPS_API_KEY ||
@@ -72,7 +72,7 @@ exports.getManualOAuthUrl = (0, https_1.onCall)({
     region: REGION,
     cors: true,
     timeoutSeconds: 15,
-    memory: '128MiB',
+    memory: '256MiB',
 }, async (request) => {
     if (!request.auth?.uid) {
         throw new https_1.HttpsError('unauthenticated', 'OAuth bağlantısı başlatmak için oturum açmanız gerekiyor.');

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
+import { isSuperAdminActor } from '../auth/staff-permissions.js';
 import { db } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
 import {
@@ -119,23 +120,8 @@ async function assertSuperAdminCaller(
     );
   }
 
-  const token = auth.token as Record<string, unknown>;
-  const hasSuperClaim =
-    token.role === 'super_admin' ||
-    token.super_admin === true ||
-    token.isSuperAdmin === true;
-
-  if (hasSuperClaim) {
-    return { uid: auth.uid };
-  }
-
-  const userSnap = await db.collection('users').doc(auth.uid).get();
-  const userData = userSnap.data();
-  if (
-    userSnap.exists &&
-    userData?.isDeleted !== true &&
-    userData?.primaryRoleId === 'super_admin'
-  ) {
+  const token = (auth.token ?? {}) as Record<string, unknown>;
+  if (await isSuperAdminActor(db, auth.uid, token)) {
     return { uid: auth.uid };
   }
 

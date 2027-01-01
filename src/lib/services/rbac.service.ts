@@ -59,9 +59,14 @@ export const DEMO_UPGRADE_ROUTE = '/demo/paket-gecis';
  * `revoke` anahtarlarını `false` ile ezer (`revoke` her zaman baskındır).
  */
 export function computeEffectivePermissions(
-  roleDoc: Pick<RbacRoleDoc, 'permissions'> | null | undefined,
-  overrides?: PermissionOverrides | null
+  roleDoc: (Pick<RbacRoleDoc, 'permissions'> & { id?: string }) | null | undefined,
+  overrides?: PermissionOverrides | null,
+  options?: { isSuperAdmin?: boolean }
 ): Record<string, boolean> {
+  if (options?.isSuperAdmin || roleDoc?.id === ROLE_IDS.SUPER_ADMIN) {
+    return { '*': true };
+  }
+
   const effective: Record<string, boolean> = {
     ...(roleDoc?.permissions ?? {}),
   };

@@ -4483,6 +4483,9 @@ export const I18N_FALLBACK_DICTIONARY: Record<
       quotaExhaustedMessage:
         'Aylık yapay zekâ kullanım kotanız tükendi. Paket yükseltmek için Abonelikler sayfasını ziyaret edebilirsiniz.',
       upgradeQuotaCta: 'Aboneliklere Git',
+      mode_socratic_tutor: 'Sokratik Rehber',
+      mode_concept_explainer: 'Konu Anlatımı',
+      mode_study_coach: 'Çalışma Koçu',
     },
     photoSolver: {
       uploadCardTitle: 'Soru Fotoğrafı Yükle',

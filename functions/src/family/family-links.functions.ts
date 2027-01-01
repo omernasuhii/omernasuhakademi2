@@ -1,5 +1,6 @@
 // FILE: functions/src/family/family-links.functions.ts
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { isSuperAdminActor } from '../auth/staff-permissions.js';
 import { db, Timestamp } from '../infra/firebase-admin.js';
 import { assertValidSegment, buildTtlTimestamp } from '../utils/link-guards.js';
 
@@ -42,21 +43,6 @@ function requireAuthUid(auth?: { uid?: string } | null): string {
     );
   }
   return uid;
-}
-
-function isSuperAdminToken(token?: Record<string, unknown> | null): boolean {
-  if (!token) return false;
-  const bootstrapEmail =
-    process.env.BOOTSTRAP_SUPER_ADMIN_EMAIL?.trim().toLowerCase() ?? '';
-  const email = typeof token.email === 'string' ? token.email.trim().toLowerCase() : '';
-  return (
-    token.isSuperAdmin === true ||
-    token.role === 'super_admin' ||
-    token.super_admin === true ||
-    (bootstrapEmail.length > 0 &&
-      email === bootstrapEmail &&
-      token.email_verified === true)
-  );
 }
 
 function resolveFullName(
@@ -311,7 +297,9 @@ export const respondToFamilyLink = onCall(FUNCTION_OPTIONS, async (request) => {
     );
   }
   const decision = raw.decision;
-  const isSuperAdmin = isSuperAdminToken(
+  const isSuperAdmin = await isSuperAdminActor(
+    db,
+    actorUid,
     (request.auth?.token ?? {}) as Record<string, unknown>
   );
 
@@ -542,7 +530,9 @@ export const revokeFamilyLink = onCall(FUNCTION_OPTIONS, async (request) => {
   const actorUid = requireAuthUid(request.auth);
   const raw = (request.data ?? {}) as { linkId?: unknown };
   const linkId = assertValidSegment(raw.linkId, 'linkId', true);
-  const isSuperAdmin = isSuperAdminToken(
+  const isSuperAdmin = await isSuperAdminActor(
+    db,
+    actorUid,
     (request.auth?.token ?? {}) as Record<string, unknown>
   );
 

@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import type { DocumentData, Firestore } from 'firebase-admin/firestore';
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
-import { isSuperAdminClaims } from '../auth/staff-permissions.js';
+import { isSuperAdminActor } from '../auth/staff-permissions.js';
 
 export const USERS_COLLECTION = 'users' as const;
 export const STUDENT_PROVIDER_LINKS_COLLECTION = 'student_provider_links' as const;
@@ -366,7 +366,7 @@ export async function resolveActorProgramAccess(db: Firestore, auth: CallableReq
   const claims = (auth.token ?? {}) as Record<string, unknown>;
   const memSnap = await db.collection(MEMBERSHIPS_COLLECTION).where('userId', '==', actorUid).limit(20).get();
   const actorOrgIds = Array.from(new Set(memSnap.docs.filter((doc) => doc.data().isDeleted !== true && doc.data().status === 'active').map((doc) => cleanTextField(doc.data().orgId, 128)).filter((x): x is string => x !== null)));
-  if (claims.isSuperAdmin === true || claims.roleId === 'super_admin' || isSuperAdminClaims(claims)) return makeAccess(actorUid, 'super_admin', actorOrgIds);
+  if (await isSuperAdminActor(db, actorUid, claims)) return makeAccess(actorUid, 'super_admin', actorOrgIds);
   if (actorUid === studentUid) return makeAccess(actorUid, 'student', actorOrgIds);
   const [pA, pB, fA, fB] = await Promise.all([
     db.collection(STUDENT_PROVIDER_LINKS_COLLECTION).where('providerId', '==', actorUid).limit(100).get(),

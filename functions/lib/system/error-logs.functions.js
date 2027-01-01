@@ -391,8 +391,7 @@ async function assertCanManageSystemErrorLogs(request) {
     }
     const actorUid = request.auth.uid;
     const token = (request.auth.token ?? {});
-    if ((0, staff_permissions_js_1.isSuperAdminClaims)(token) ||
-        token['roleId'] === 'super_admin') {
+    if (await (0, staff_permissions_js_1.isSuperAdminActor)(firebase_admin_js_1.db, actorUid, token)) {
         return { actorUid, roleId: 'super_admin' };
     }
     try {

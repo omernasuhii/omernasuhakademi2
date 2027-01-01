@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.manualBulkCheckoutOpenEntries = exports.revokeAccessCard = exports.bindAccessCardToUser = exports.recordTurnstilePass = void 0;
 exports.assertTurnstileOperator = assertTurnstileOperator;
 const https_1 = require("firebase-functions/v2/https");
+const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
 const FUNCTION_OPTIONS = {
@@ -24,14 +25,6 @@ function requireAuthUid(auth) {
         throw new https_1.HttpsError('unauthenticated', 'Bu işlem için oturum açmanız gerekir.');
     }
     return uid;
-}
-function isHqOrSuperAdmin(claims) {
-    return (claims.isSuperAdmin === true ||
-        claims.role === 'super_admin' ||
-        claims.super_admin === true ||
-        claims.isHqAdmin === true ||
-        claims.role === 'hq_admin' ||
-        claims.hq_admin === true);
 }
 function getTodayIsoInIstanbul() {
     return new Intl.DateTimeFormat('en-CA', {
@@ -113,7 +106,8 @@ async function assertTurnstileOperator(firestoreDb, actorUid, actorClaims, orgId
     if (orgData.status !== 'active' && orgData.status !== 'trial') {
         throw new https_1.HttpsError('failed-precondition', 'ORG_SUSPENDED: Kurum hesabı şu anda askıda veya aktif değil.');
     }
-    if (isHqOrSuperAdmin(claims)) {
+    const actorAdmin = await (0, staff_permissions_js_1.isHqOrSuperAdminActor)(firestoreDb, actorUid, claims);
+    if (actorAdmin.isSuperAdmin || actorAdmin.isHqAdmin) {
         return { orgId: cleanOrgId, orgData, isAdminBypass: true };
     }
     if (!membershipSnap.exists) {
@@ -352,6 +346,8 @@ exports.recordTurnstilePass = (0, https_1.onCall)(FUNCTION_OPTIONS, async (reque
             occurredAtMs: nowMs,
         };
     }
+    const actorAdmin = await (0, staff_permissions_js_1.isHqOrSuperAdminActor)(firebase_admin_js_1.db, actorUid, claims);
+    const isAdminActorBypass = actorAdmin.isSuperAdmin || actorAdmin.isHqAdmin;
     const upperCode = rawScanCode.toUpperCase();
     // 2) ETKİNLİK BİLETİ (EVT-...)
     if (upperCode.startsWith('EVT-')) {
@@ -400,7 +396,7 @@ exports.recordTurnstilePass = (0, https_1.onCall)(FUNCTION_OPTIONS, async (reque
             : typeof eventData.orgId === 'string'
                 ? eventData.orgId
                 : null;
-        if (eventOrgId && eventOrgId !== orgId && !isHqOrSuperAdmin(claims)) {
+        if (eventOrgId && eventOrgId !== orgId && !isAdminActorBypass) {
             await recordDeniedAuditLog({
                 orgId,
                 actorUid,
@@ -606,7 +602,7 @@ exports.recordTurnstilePass = (0, https_1.onCall)(FUNCTION_OPTIONS, async (reque
         }
         const resDoc = resSnap.docs[0];
         const resData = resDoc.data();
-        if (resData.orgId !== orgId && !isHqOrSuperAdmin(claims)) {
+        if (resData.orgId !== orgId && !isAdminActorBypass) {
             await recordDeniedAuditLog({
                 orgId,
                 actorUid,

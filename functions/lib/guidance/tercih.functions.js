@@ -236,7 +236,7 @@ exports.getTercihAiRecommendation = (0, https_1.onCall)({ region: 'europe-west1'
         throw new https_1.HttpsError('unauthenticated', 'AI Tercih önerisi için oturum açmanız gerekiyor.');
     }
     const uid = request.auth.uid;
-    const isSuperAdmin = (0, staff_permissions_js_1.isSuperAdminClaims)(request.auth.token);
+    const isSuperAdmin = await (0, staff_permissions_js_1.isSuperAdminActor)(firebase_admin_js_1.db, uid, (request.auth.token ?? {}));
     const body = (request.data ?? {});
     const rawScore = cleanOptString(body.scoreType, 16)?.toUpperCase() ?? 'SAY';
     const scoreType = (VALID_SCORE_TYPES.has(rawScore) ? rawScore : 'SAY');

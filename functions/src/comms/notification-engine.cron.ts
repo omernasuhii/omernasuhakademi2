@@ -3,7 +3,11 @@ import type { DocumentData, QueryDocumentSnapshot, Timestamp } from 'firebase-ad
 import { getMessaging } from 'firebase-admin/messaging';
 import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
-import { assertStaffPermission, isSuperAdminClaims } from '../auth/staff-permissions.js';
+import {
+  assertStaffPermission,
+  isHqOrSuperAdminActor,
+  isSuperAdminClaims,
+} from '../auth/staff-permissions.js';
 import { adminApp, db, FieldValue, Timestamp as AdminTimestamp } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
 
@@ -324,17 +328,16 @@ async function assertActorCanScheduleForTarget(
   }
 
   // 2. Süper Admin / HQ / Yetkili Personel
+  const actorAdmin = await isHqOrSuperAdminActor(db, actorUid, token);
   const isAdminToken =
+    actorAdmin.isSuperAdmin ||
+    actorAdmin.isHqAdmin ||
     isSuperAdminClaims(token) ||
-    token.isHqAdmin === true ||
-    token.roleId === 'super_admin' ||
-    token.roleId === 'hq_admin' ||
-    token.role === 'hq_admin' ||
     actorRoleId === 'super_admin' ||
     actorRoleId === 'hq_admin';
 
   if (isAdminToken) {
-    return { actorRoleId };
+    return { actorRoleId: actorAdmin.isSuperAdmin ? 'super_admin' : actorRoleId };
   }
 
   if (await hasAnyStaffPermission(actorUid, token, ['comms.manage_templates', 'users.manage'])) {
@@ -572,12 +575,8 @@ export const cancelScheduledNotification = onCall(
     const logId = sanitizeText(data.logId, 1, 160, 'INVALID_LOG_ID');
     const cleanReason = sanitizeOptionalText(data.reason, 240);
 
-    const isAdminActor =
-      isSuperAdminClaims(token) ||
-      token.isHqAdmin === true ||
-      token.roleId === 'super_admin' ||
-      token.roleId === 'hq_admin' ||
-      token.role === 'hq_admin';
+    const actorAdmin = await isHqOrSuperAdminActor(db, actorUid, token);
+    const isAdminActor = actorAdmin.isSuperAdmin || actorAdmin.isHqAdmin;
 
     const logRef = db.collection(NOTIFICATION_LOGS_COLLECTION).doc(logId);
     const auditRef = db.collection('audit_logs').doc();

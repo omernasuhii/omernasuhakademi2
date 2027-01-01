@@ -7,7 +7,7 @@ import {
   reserveAndConsumeAiQuota,
 } from '../ai/ai-quota.service.js';
 import { callGeminiStructured } from '../ai/gemini-client.js';
-import { isSuperAdminClaims } from '../auth/staff-permissions.js';
+import { isSuperAdminActor } from '../auth/staff-permissions.js';
 import { db } from '../infra/firebase-admin.js';
 
 const GUIDANCE_DEPARTMENTS_COLLECTION = 'guidance_departments' as const;
@@ -282,7 +282,11 @@ export const getTercihAiRecommendation = onCall(
     }
 
     const uid = request.auth.uid;
-    const isSuperAdmin = isSuperAdminClaims(request.auth.token);
+    const isSuperAdmin = await isSuperAdminActor(
+      db,
+      uid,
+      (request.auth.token ?? {}) as Record<string, unknown>
+    );
     const body = (request.data ?? {}) as Record<string, unknown>;
     const rawScore = cleanOptString(body.scoreType, 16)?.toUpperCase() ?? 'SAY';
     const scoreType = (VALID_SCORE_TYPES.has(rawScore) ? rawScore : 'SAY') as ServerGuidanceScoreType;

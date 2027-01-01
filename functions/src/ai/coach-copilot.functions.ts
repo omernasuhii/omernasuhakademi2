@@ -5,6 +5,7 @@ import {
   Timestamp,
   type Firestore,
 } from 'firebase-admin/firestore';
+import { isSuperAdminActor } from '../auth/staff-permissions.js';
 import { db } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
 import {
@@ -209,18 +210,7 @@ async function assertCallerIsCoachOrAdmin(
   uid: string,
   claims: Record<string, unknown>
 ): Promise<{ isSuperAdmin: boolean; defaultOrgId: string | null }> {
-  const bootstrapEmail =
-    process.env.BOOTSTRAP_SUPER_ADMIN_EMAIL?.trim().toLowerCase() ?? '';
-  const email = typeof claims.email === 'string' ? claims.email.trim().toLowerCase() : '';
-  const isSuperAdmin =
-    claims.isSuperAdmin === true ||
-    claims.role === 'super_admin' ||
-    claims.super_admin === true ||
-    (bootstrapEmail.length > 0 &&
-      email === bootstrapEmail &&
-      claims.email_verified === true);
-
-  if (isSuperAdmin) {
+  if (await isSuperAdminActor(firestore, uid, claims)) {
     return { isSuperAdmin: true, defaultOrgId: null };
   }
 
@@ -233,7 +223,11 @@ async function assertCallerIsCoachOrAdmin(
   }
   const userData = userSnap.data() ?? {};
   const primaryRole =
-    typeof userData.primaryRole === 'string' ? userData.primaryRole : '';
+    typeof userData.primaryRoleId === 'string'
+      ? userData.primaryRoleId
+      : typeof userData.primaryRole === 'string'
+        ? userData.primaryRole
+        : '';
   const activeOrgId =
     typeof userData.activeCoachOrgId === 'string'
       ? userData.activeCoachOrgId
@@ -247,7 +241,7 @@ async function assertCallerIsCoachOrAdmin(
     primaryRole === 'super_admin' ||
     primaryRole === 'hq_admin'
   ) {
-    return { isSuperAdmin: false, defaultOrgId: activeOrgId };
+    return { isSuperAdmin: primaryRole === 'super_admin', defaultOrgId: activeOrgId };
   }
 
   const providerSnap = await firestore
@@ -899,7 +893,7 @@ export const generateCoachCopilotResponse = onCall<
           'Seçili Koç Copilot oturumu bulunamadı.'
         );
       }
-      if (chatSnap.data()?.userId !== coachUid) {
+      if (chatSnap.data()?.userId !== coachUid && !callerMeta.isSuperAdmin) {
         throw new HttpsError(
           'permission-denied',
           'Yalnızca kendi Koç Copilot oturumlarınıza mesaj gönderebilirsiniz.'

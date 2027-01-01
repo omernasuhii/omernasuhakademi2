@@ -9,6 +9,7 @@ exports.requireHqOrSuperAdmin = requireHqOrSuperAdmin;
 exports.assertPublicSubmissionSafe = assertPublicSubmissionSafe;
 // FILE: functions/src/crm-hr/public-intake-guard.ts
 const https_1 = require("firebase-functions/v2/https");
+const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const RATE_WINDOW_MS = 15 * 60 * 1000;
 const MAX_EMAIL_REQUESTS_IN_WINDOW = 3;
 const MAX_IP_REQUESTS_IN_WINDOW = 8;
@@ -134,13 +135,7 @@ function requireHqOrSuperAdmin(auth) {
         throw new https_1.HttpsError('unauthenticated', 'Bu işlem için oturum açmanız gerekir.');
     }
     const claims = auth?.token ?? {};
-    const isSuper = claims.isSuperAdmin === true ||
-        claims.role === 'super_admin' ||
-        claims.super_admin === true;
-    const isHq = claims.isHqAdmin === true ||
-        claims.role === 'hq_admin' ||
-        claims.hq_admin === true;
-    if (!isSuper && !isHq) {
+    if (!(0, staff_permissions_js_1.isHqAdminClaims)(claims)) {
         throw new https_1.HttpsError('permission-denied', 'ADMIN_ACCESS_REQUIRED: Bu işlem yalnızca HQ veya Süper Yönetici yetkisiyle yapılabilir.');
     }
     return uid;

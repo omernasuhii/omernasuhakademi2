@@ -5,6 +5,7 @@ exports.createPaymentCheckoutSession = exports.validateCouponCode = void 0;
 const node_crypto_1 = require("node:crypto");
 const firestore_1 = require("firebase-admin/firestore");
 const https_1 = require("firebase-functions/v2/https");
+const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const server_secrets_js_1 = require("../config/server-secrets.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const payment_math_js_1 = require("./payment-math.js");
@@ -395,8 +396,8 @@ exports.createPaymentCheckoutSession = (0, https_1.onCall)({
                         'hq_admin',
                     ].includes(roleId);
         }
-        const isAdminClaim = request.auth.token.isSuperAdmin === true ||
-            request.auth.token.isHqAdmin === true;
+        const adminAccess = await (0, staff_permissions_js_1.isHqOrSuperAdminActor)(firebase_admin_js_1.db, uid, request.auth.token);
+        const isAdminClaim = adminAccess.isSuperAdmin || adminAccess.isHqAdmin;
         if (!isSubscriberOwner && !isOrgAdmin && !isAdminClaim) {
             throw new https_1.HttpsError('permission-denied', 'Bu abonelik faturasını ödeme yetkiniz bulunmuyor.');
         }

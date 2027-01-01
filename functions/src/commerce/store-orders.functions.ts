@@ -2,6 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import type { Firestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { isHqOrSuperAdminActor } from '../auth/staff-permissions.js';
 import { db, Timestamp } from '../infra/firebase-admin.js';
 import { assertValidSegment, buildTtlTimestamp } from '../utils/link-guards.js';
 
@@ -53,17 +54,6 @@ function requireAuthUid(auth?: { uid?: string } | null): string {
     );
   }
   return uid;
-}
-
-function isHqOrSuperAdmin(claims: Record<string, unknown>): boolean {
-  return (
-    claims.isSuperAdmin === true ||
-    claims.role === 'super_admin' ||
-    claims.super_admin === true ||
-    claims.isHqAdmin === true ||
-    claims.role === 'hq_admin' ||
-    claims.hq_admin === true
-  );
 }
 
 function buildOrderNumber(): string {
@@ -137,7 +127,8 @@ async function assertOrgRoleAccess(
     );
   }
 
-  if (isHqOrSuperAdmin(claims)) {
+  const actorAdmin = await isHqOrSuperAdminActor(firestoreDb, actorUid, claims);
+  if (actorAdmin.isSuperAdmin || actorAdmin.isHqAdmin) {
     return { orgId: cleanOrgId, orgData, isAdminBypass: true };
   }
 
@@ -373,6 +364,8 @@ export const createStoreOrder = onCall(FUNCTION_OPTIONS, async (request) => {
   const orderNumber = buildOrderNumber();
   const targetStudentId = cleanBeneficiaryId ?? uid;
   const productIds = Array.from(aggregatedQuantities.keys());
+  const callerAdmin = await isHqOrSuperAdminActor(db, uid, claims);
+  const isCallerAdminBypass = callerAdmin.isSuperAdmin || callerAdmin.isHqAdmin;
 
   const result = await db.runTransaction(async (tx) => {
     const orgRef = db.collection('organizations').doc(cleanSellerOrgId);
@@ -423,7 +416,7 @@ export const createStoreOrder = onCall(FUNCTION_OPTIONS, async (request) => {
     if (
       cleanBeneficiaryId &&
       cleanBeneficiaryId !== uid &&
-      !isHqOrSuperAdmin(claims)
+      !isCallerAdminBypass
     ) {
       const fData = familySnap?.exists ? familySnap.data() ?? {} : {};
       const kvkk = (fData.kvkkConsent ?? {}) as Record<string, unknown>;
@@ -1057,6 +1050,9 @@ export const cancelStudentOrder = onCall(FUNCTION_OPTIONS, async (request) => {
       ? data.reason.trim().slice(0, 300)
       : 'Öğrenci tarafından iptal edildi';
 
+  const callerAdmin = await isHqOrSuperAdminActor(db, uid, claims);
+  const isCallerAdminBypass = callerAdmin.isSuperAdmin || callerAdmin.isHqAdmin;
+
   const result = await db.runTransaction(async (tx) => {
     const orderRef = db.collection('store_orders').doc(cleanOrderId);
     const orderSnap = await tx.get(orderRef);
@@ -1067,7 +1063,7 @@ export const cancelStudentOrder = onCall(FUNCTION_OPTIONS, async (request) => {
     const orderData = orderSnap.data() ?? {};
     const buyerUid =
       typeof orderData.buyerUserId === 'string' ? orderData.buyerUserId : '';
-    if (buyerUid !== uid && !isHqOrSuperAdmin(claims)) {
+    if (buyerUid !== uid && !isCallerAdminBypass) {
       throw new HttpsError(
         'permission-denied',
         'Yalnızca kendi siparişinizi iptal edebilirsiniz.'

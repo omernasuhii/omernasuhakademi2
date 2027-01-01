@@ -7,6 +7,7 @@ const node_crypto_1 = require("node:crypto");
 const https_1 = require("firebase-functions/v2/https");
 const scheduler_1 = require("firebase-functions/v2/scheduler");
 const firestore_1 = require("firebase-admin/firestore");
+const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
 const gemini_client_js_1 = require("./gemini-client.js");
@@ -58,18 +59,8 @@ async function assertSuperAdminCaller(request) {
     if (!auth?.uid) {
         throw new https_1.HttpsError('unauthenticated', 'Bu işlem için yönetici oturumu zorunludur.');
     }
-    const token = auth.token;
-    const hasSuperClaim = token.role === 'super_admin' ||
-        token.super_admin === true ||
-        token.isSuperAdmin === true;
-    if (hasSuperClaim) {
-        return { uid: auth.uid };
-    }
-    const userSnap = await firebase_admin_js_1.db.collection('users').doc(auth.uid).get();
-    const userData = userSnap.data();
-    if (userSnap.exists &&
-        userData?.isDeleted !== true &&
-        userData?.primaryRoleId === 'super_admin') {
+    const token = (auth.token ?? {});
+    if (await (0, staff_permissions_js_1.isSuperAdminActor)(firebase_admin_js_1.db, auth.uid, token)) {
         return { uid: auth.uid };
     }
     throw new https_1.HttpsError('permission-denied', 'Bu işlem yalnızca Süper Yönetici (super_admin) yetkisiyle yapılabilir.');

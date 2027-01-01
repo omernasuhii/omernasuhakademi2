@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.aiDistributeWeeklyTasks = exports.fetchYoutubePlaylist = void 0;
 // FILE: functions/src/program/youtube-distributor.functions.ts
 const https_1 = require("firebase-functions/v2/https");
+const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
 const weekly_program_server_helpers_js_1 = require("./weekly-program-server-helpers.js");
@@ -32,10 +33,11 @@ async function assertNotParentRole(auth) {
     if (!auth?.uid)
         throw new https_1.HttpsError('unauthenticated', 'AUTH_REQUIRED');
     const claims = (auth.token ?? {});
-    if (claims.isSuperAdmin === true)
+    if (await (0, staff_permissions_js_1.isSuperAdminActor)(firebase_admin_js_1.db, auth.uid, claims))
         return auth.uid;
-    if (claims.roleId === 'parent')
+    if (claims.roleId === 'parent' || claims.role === 'parent') {
         throw new https_1.HttpsError('permission-denied', 'PARENT_YOUTUBE_FETCH_FORBIDDEN');
+    }
     const u = (await firebase_admin_js_1.db.collection(weekly_program_server_helpers_js_1.USERS_COLLECTION).doc(auth.uid).get()).data();
     const primaryRole = typeof u?.primaryRoleId === 'string' ? u.primaryRoleId : (typeof u?.roleId === 'string' ? u.roleId : null);
     if (primaryRole === 'parent')

@@ -419,7 +419,7 @@ async function resolveActorProgramAccess(db, auth, targetStudentUid) {
     const claims = (auth.token ?? {});
     const memSnap = await db.collection(exports.MEMBERSHIPS_COLLECTION).where('userId', '==', actorUid).limit(20).get();
     const actorOrgIds = Array.from(new Set(memSnap.docs.filter((doc) => doc.data().isDeleted !== true && doc.data().status === 'active').map((doc) => cleanTextField(doc.data().orgId, 128)).filter((x) => x !== null)));
-    if (claims.isSuperAdmin === true || claims.roleId === 'super_admin' || (0, staff_permissions_js_1.isSuperAdminClaims)(claims))
+    if (await (0, staff_permissions_js_1.isSuperAdminActor)(db, actorUid, claims))
         return makeAccess(actorUid, 'super_admin', actorOrgIds);
     if (actorUid === studentUid)
         return makeAccess(actorUid, 'student', actorOrgIds);

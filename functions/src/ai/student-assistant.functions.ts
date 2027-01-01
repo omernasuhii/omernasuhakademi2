@@ -2,6 +2,7 @@
 import { getStorage } from 'firebase-admin/storage';
 import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
+import { isSuperAdminActor } from '../auth/staff-permissions.js';
 import { adminApp, db } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
 import {
@@ -579,7 +580,12 @@ export const sendStudentAiMessage = onCall(
       if (!chatSnap.exists) {
         throw new HttpsError('not-found', 'Seçili AI sohbet oturumu bulunamadı.');
       }
-      if (chatSnap.data()?.userId !== uid) {
+      const isSuperAdmin = await isSuperAdminActor(
+        db,
+        uid,
+        request.auth?.token as Record<string, unknown> | undefined
+      );
+      if (chatSnap.data()?.userId !== uid && !isSuperAdmin) {
         throw new HttpsError(
           'permission-denied',
           'Bu sohbet oturumuna erişim yetkiniz bulunmuyor.'
@@ -782,9 +788,17 @@ export const solveQuestionPhotoAi = onCall(
     const publicUrl =
       typeof data.publicUrl === 'string' ? data.publicUrl.trim() : '';
 
+    const isSuperAdmin = await isSuperAdminActor(
+      db,
+      uid,
+      request.auth?.token as Record<string, unknown> | undefined
+    );
     const requiredPrefix = `question_vault/${uid}/`;
+    const isValidVaultPath = isSuperAdmin
+      ? storagePath.startsWith('question_vault/')
+      : storagePath.startsWith(requiredPrefix);
     if (
-      !storagePath.startsWith(requiredPrefix) ||
+      !isValidVaultPath ||
       storagePath.includes('..') ||
       storagePath.includes('\\') ||
       storagePath.length > 320

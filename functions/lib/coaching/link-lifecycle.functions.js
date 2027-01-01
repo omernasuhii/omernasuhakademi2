@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.endProviderLink = exports.renewCoachingPeriod = exports.respondToProviderLink = exports.sendDiscoveryMessage = exports.requestProviderLink = exports.getPublicProviderDisplayBatch = void 0;
 // FILE: functions/src/coaching/link-lifecycle.functions.ts
 const https_1 = require("firebase-functions/v2/https");
+const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const contact_masker_js_1 = require("../utils/contact-masker.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
@@ -425,16 +426,18 @@ exports.respondToProviderLink = (0, https_1.onCall)(FUNCTION_OPTIONS, async (req
         : '';
     const linkRef = firebase_admin_js_1.db.collection('student_provider_links').doc(linkId);
     const convRef = firebase_admin_js_1.db.collection('conversations').doc(`discovery_${linkId}`);
-    const providerProfileRef = firebase_admin_js_1.db.collection('provider_profiles').doc(providerUid);
+    const isSuperAdmin = await (0, staff_permissions_js_1.isSuperAdminActor)(firebase_admin_js_1.db, providerUid, (request.auth?.token ?? {}));
     return firebase_admin_js_1.db.runTransaction(async (tx) => {
         const linkSnap = await tx.get(linkRef);
         if (!linkSnap.exists) {
             throw new https_1.HttpsError('not-found', 'Bağlantı talebi bulunamadı.');
         }
         const linkData = linkSnap.data() ?? {};
-        if (linkData.providerId !== providerUid) {
+        if (linkData.providerId !== providerUid && !isSuperAdmin) {
             throw new https_1.HttpsError('permission-denied', 'Yalnızca talebin yöneltildiği eğitimci işlem yapabilir.');
         }
+        const targetProviderId = String(linkData.providerId ?? providerUid);
+        const providerProfileRef = firebase_admin_js_1.db.collection('provider_profiles').doc(targetProviderId);
         if (linkData.isDeleted === true) {
             throw new https_1.HttpsError('failed-precondition', 'Bu talep silinmiş.');
         }
@@ -544,7 +547,7 @@ exports.respondToProviderLink = (0, https_1.onCall)(FUNCTION_OPTIONS, async (req
         });
         if (providerRole === 'coach') {
             tx.update(studentRef, {
-                activeCoachId: providerUid,
+                activeCoachId: targetProviderId,
                 activeCoachOrgId: orgId,
                 activeCoachLinkId: linkId,
                 updatedAt: now,
@@ -614,6 +617,7 @@ exports.renewCoachingPeriod = (0, https_1.onCall)(FUNCTION_OPTIONS, async (reque
         : null;
     const linkRef = firebase_admin_js_1.db.collection('student_provider_links').doc(linkId);
     const walletRef = firebase_admin_js_1.db.collection('wallets').doc(providerUid);
+    const isSuperAdmin = await (0, staff_permissions_js_1.isSuperAdminActor)(firebase_admin_js_1.db, providerUid, (request.auth?.token ?? {}));
     return firebase_admin_js_1.db.runTransaction(async (tx) => {
         const [linkSnap, walletSnap, pricing] = await Promise.all([
             tx.get(linkRef),
@@ -624,7 +628,7 @@ exports.renewCoachingPeriod = (0, https_1.onCall)(FUNCTION_OPTIONS, async (reque
             throw new https_1.HttpsError('not-found', 'Koçluk bağlantısı bulunamadı.');
         }
         const linkData = linkSnap.data() ?? {};
-        if (linkData.providerId !== providerUid) {
+        if (linkData.providerId !== providerUid && !isSuperAdmin) {
             throw new https_1.HttpsError('permission-denied', 'Yalnızca bağlantının sahibi koç dönem yenileyebilir.');
         }
         if (linkData.isDeleted === true) {
@@ -758,6 +762,7 @@ exports.endProviderLink = (0, https_1.onCall)(FUNCTION_OPTIONS, async (request) 
     const raw = (request.data ?? {});
     const linkId = (0, link_guards_js_1.assertValidSegment)(raw.linkId, 'linkId', true);
     const linkRef = firebase_admin_js_1.db.collection('student_provider_links').doc(linkId);
+    const isSuperAdmin = await (0, staff_permissions_js_1.isSuperAdminActor)(firebase_admin_js_1.db, actorUid, (request.auth?.token ?? {}));
     return firebase_admin_js_1.db.runTransaction(async (tx) => {
         const linkSnap = await tx.get(linkRef);
         if (!linkSnap.exists) {
@@ -768,7 +773,7 @@ exports.endProviderLink = (0, https_1.onCall)(FUNCTION_OPTIONS, async (request) 
         const providerId = String(linkData.providerId ?? '');
         const providerRole = String(linkData.providerRole ?? 'coach');
         const orgId = typeof linkData.orgId === 'string' ? linkData.orgId : null;
-        if (actorUid !== studentId && actorUid !== providerId) {
+        if (actorUid !== studentId && actorUid !== providerId && !isSuperAdmin) {
             throw new https_1.HttpsError('permission-denied', 'Bu bağlantıyı sonlandırma yetkiniz yok.');
         }
         const prevStatus = String(linkData.accessStatus ?? '');

@@ -8,7 +8,7 @@ import {
 } from 'firebase-functions/v2/https';
 import {
   assertStaffPermission,
-  isSuperAdminClaims,
+  isSuperAdminActor,
 } from '../auth/staff-permissions.js';
 import { db, FieldValue } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
@@ -511,10 +511,7 @@ async function assertCanManageSystemErrorLogs(
   const actorUid = request.auth.uid;
   const token = (request.auth.token ?? {}) as Record<string, unknown>;
 
-  if (
-    isSuperAdminClaims(token) ||
-    token['roleId'] === 'super_admin'
-  ) {
+  if (await isSuperAdminActor(db, actorUid, token)) {
     return { actorUid, roleId: 'super_admin' };
   }
 

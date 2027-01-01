@@ -153,7 +153,7 @@ export function evaluatePostLoginRoute(
   }
 
   const isPrivileged = Boolean(
-    isHqAdmin || roleId === ROLE_IDS.HQ_ADMIN
+    isSuperAdmin || isHqAdmin || roleId === ROLE_IDS.HQ_ADMIN
   );
 
   // Eski/seed edilmiş kullanıcılarda (onboardingCompleted === undefined) geriye dönük kilit oluşturma.

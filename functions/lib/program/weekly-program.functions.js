@@ -187,7 +187,7 @@ exports.saveWeeklyProgramTemplate = (0, https_1.onCall)(CALLABLE_OPTIONS, async 
         throw new https_1.HttpsError('invalid-argument', 'INVALID_PAYLOAD');
     const actorUid = request.auth.uid;
     const claims = (request.auth.token ?? {});
-    const isSuper = claims.isSuperAdmin === true || claims.roleId === 'super_admin' || (0, staff_permissions_js_1.isSuperAdminClaims)(claims);
+    const isSuper = await (0, staff_permissions_js_1.isSuperAdminActor)(firebase_admin_js_1.db, actorUid, claims);
     const [userSnap, memSnap] = await Promise.all([
         firebase_admin_js_1.db.collection(weekly_program_server_helpers_js_1.USERS_COLLECTION).doc(actorUid).get(),
         firebase_admin_js_1.db.collection(weekly_program_server_helpers_js_1.MEMBERSHIPS_COLLECTION).where('userId', '==', actorUid).limit(20).get(),

@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.getServerSecretsStatus = exports.getSystemGoLiveReadiness = exports.systemHealthPing = void 0;
 // FILE: functions/src/system/health-check.functions.ts
 const https_1 = require("firebase-functions/v2/https");
+const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const server_secrets_js_1 = require("../config/server-secrets.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
@@ -22,7 +23,7 @@ exports.systemHealthPing = (0, https_1.onRequest)({
     region: REGION,
     cors: true,
     timeoutSeconds: 10,
-    memory: '128MiB',
+    memory: '256MiB',
 }, (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -54,7 +55,7 @@ exports.getSystemGoLiveReadiness = (0, https_1.onCall)({
         throw new https_1.HttpsError('unauthenticated', 'Bu denetimi çalıştırmak için oturum açmalısınız.');
     }
     const token = request.auth.token;
-    if (token.isSuperAdmin !== true) {
+    if (!(await (0, staff_permissions_js_1.isSuperAdminActor)(firebase_admin_js_1.db, request.auth.uid, token))) {
         throw new https_1.HttpsError('permission-denied', 'Canlıya geçiş hazırlık denetimi yalnızca Süper Admin yetkisiyle çalıştırılabilir.');
     }
     const isEmulator = process.env.FUNCTIONS_EMULATOR === 'true';
@@ -193,35 +194,14 @@ exports.getServerSecretsStatus = (0, https_1.onCall)({
     region: REGION,
     cors: true,
     timeoutSeconds: 15,
-    memory: '128MiB',
+    memory: '256MiB',
 }, async (request) => {
     if (!request.auth?.uid) {
         throw new https_1.HttpsError('unauthenticated', 'Gizli anahtar durumunu görüntülemek için oturum açmalısınız.');
     }
     const token = (request.auth.token ?? {});
-    const email = typeof token.email === 'string' ? token.email.toLowerCase() : '';
-    const bootstrapAdminEmail = (process.env.BOOTSTRAP_SUPER_ADMIN_EMAIL?.trim().toLowerCase() ?? '');
-    const tokenRole = typeof token.role === 'string'
-        ? token.role
-        : typeof token.roleId === 'string'
-            ? token.roleId
-            : '';
-    let isAllowed = token.isSuperAdmin === true ||
-        token.isHqAdmin === true ||
-        tokenRole === 'super_admin' ||
-        tokenRole === 'hq_admin' ||
-        (Boolean(bootstrapAdminEmail) && email === bootstrapAdminEmail);
-    if (!isAllowed) {
-        const userSnap = await firebase_admin_js_1.db.collection('users').doc(request.auth.uid).get();
-        const userData = userSnap.data();
-        const dbRole = typeof userData?.primaryRoleId === 'string'
-            ? userData.primaryRoleId
-            : typeof userData?.roleId === 'string'
-                ? userData.roleId
-                : '';
-        isAllowed = dbRole === 'super_admin' || dbRole === 'hq_admin';
-    }
-    if (!isAllowed) {
+    const actorAccess = await (0, staff_permissions_js_1.isHqOrSuperAdminActor)(firebase_admin_js_1.db, request.auth.uid, token);
+    if (!actorAccess.isSuperAdmin && !actorAccess.isHqAdmin) {
         throw new https_1.HttpsError('permission-denied', 'Bu işlem için Genel Merkez yöneticisi yetkisi gereklidir.');
     }
     return {

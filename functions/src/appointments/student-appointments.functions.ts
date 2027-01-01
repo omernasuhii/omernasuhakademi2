@@ -1,6 +1,7 @@
 // FILE: functions/src/appointments/student-appointments.functions.ts
 import type { DocumentData, QueryDocumentSnapshot } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { isSuperAdminActor } from '../auth/staff-permissions.js';
 import { isSubscriptionActiveMillis } from '../billing/pricing-engine.js';
 import { dispatchMultiChannelNotification } from '../comms/dispatch.service.js';
 import { db, FieldValue, Timestamp } from '../infra/firebase-admin.js';
@@ -1185,13 +1186,19 @@ export const rescheduleStudentAppointment = onCall(
     const nextStatus =
       serviceConfig.requiresApproval === false ? 'confirmed' : 'pending';
 
+    const isSuperAdmin = await isSuperAdminActor(
+      db,
+      uid,
+      (request.auth?.token ?? {}) as Record<string, unknown>
+    );
+
     await db.runTransaction(async (tx) => {
       const snap = await tx.get(apptRef);
       if (!snap.exists) {
         throw new HttpsError('not-found', 'Randevu kaydı bulunamadı.');
       }
       const data = snap.data() ?? {};
-      if (data.studentId !== uid || isParentAppointmentData(data)) {
+      if (!isSuperAdmin && (data.studentId !== uid || isParentAppointmentData(data))) {
         throw new HttpsError(
           'permission-denied',
           'Bu randevuyu değiştirme yetkiniz yok.'
@@ -1381,13 +1388,19 @@ export const cancelStudentAppointment = onCall(
       typeof preData.orgId === 'string' ? preData.orgId : null
     );
 
+    const isSuperAdmin = await isSuperAdminActor(
+      db,
+      uid,
+      (request.auth?.token ?? {}) as Record<string, unknown>
+    );
+
     await db.runTransaction(async (tx) => {
       const snap = await tx.get(apptRef);
       if (!snap.exists) {
         throw new HttpsError('not-found', 'Randevu kaydı bulunamadı.');
       }
       const data = snap.data() ?? {};
-      if (data.studentId !== uid || isParentAppointmentData(data)) {
+      if (!isSuperAdmin && (data.studentId !== uid || isParentAppointmentData(data))) {
         throw new HttpsError(
           'permission-denied',
           'Bu randevuyu iptal etme yetkiniz yok.'

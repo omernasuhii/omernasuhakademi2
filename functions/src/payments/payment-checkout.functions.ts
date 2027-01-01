@@ -2,6 +2,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { isHqOrSuperAdminActor } from '../auth/staff-permissions.js';
 import { getServerSecret } from '../config/server-secrets.js';
 import { db } from '../infra/firebase-admin.js';
 import {
@@ -577,9 +578,12 @@ export const createPaymentCheckoutSession = onCall(
             'hq_admin',
           ].includes(roleId);
       }
-      const isAdminClaim =
-        request.auth.token.isSuperAdmin === true ||
-        request.auth.token.isHqAdmin === true;
+      const adminAccess = await isHqOrSuperAdminActor(
+        db,
+        uid,
+        request.auth.token as Record<string, unknown>
+      );
+      const isAdminClaim = adminAccess.isSuperAdmin || adminAccess.isHqAdmin;
 
       if (!isSubscriberOwner && !isOrgAdmin && !isAdminClaim) {
         throw new HttpsError(

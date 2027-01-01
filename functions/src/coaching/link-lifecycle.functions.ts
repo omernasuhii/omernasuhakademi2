@@ -1,5 +1,6 @@
 // FILE: functions/src/coaching/link-lifecycle.functions.ts
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { isSuperAdminActor } from '../auth/staff-permissions.js';
 import { FieldValue, Timestamp, db } from '../infra/firebase-admin.js';
 import { maskContactInfo } from '../utils/contact-masker.js';
 import {
@@ -575,7 +576,11 @@ export const respondToProviderLink = onCall(FUNCTION_OPTIONS, async (request) =>
 
   const linkRef = db.collection('student_provider_links').doc(linkId);
   const convRef = db.collection('conversations').doc(`discovery_${linkId}`);
-  const providerProfileRef = db.collection('provider_profiles').doc(providerUid);
+  const isSuperAdmin = await isSuperAdminActor(
+    db,
+    providerUid,
+    (request.auth?.token ?? {}) as Record<string, unknown>
+  );
 
   return db.runTransaction(async (tx) => {
     const linkSnap = await tx.get(linkRef);
@@ -584,12 +589,14 @@ export const respondToProviderLink = onCall(FUNCTION_OPTIONS, async (request) =>
     }
     const linkData = linkSnap.data() ?? {};
 
-    if (linkData.providerId !== providerUid) {
+    if (linkData.providerId !== providerUid && !isSuperAdmin) {
       throw new HttpsError(
         'permission-denied',
         'Yalnızca talebin yöneltildiği eğitimci işlem yapabilir.'
       );
     }
+    const targetProviderId = String(linkData.providerId ?? providerUid);
+    const providerProfileRef = db.collection('provider_profiles').doc(targetProviderId);
     if (linkData.isDeleted === true) {
       throw new HttpsError('failed-precondition', 'Bu talep silinmiş.');
     }
@@ -732,7 +739,7 @@ export const respondToProviderLink = onCall(FUNCTION_OPTIONS, async (request) =>
 
     if (providerRole === 'coach') {
       tx.update(studentRef, {
-        activeCoachId: providerUid,
+        activeCoachId: targetProviderId,
         activeCoachOrgId: orgId,
         activeCoachLinkId: linkId,
         updatedAt: now,
@@ -810,6 +817,11 @@ export const renewCoachingPeriod = onCall(FUNCTION_OPTIONS, async (request) => {
 
   const linkRef = db.collection('student_provider_links').doc(linkId);
   const walletRef = db.collection('wallets').doc(providerUid);
+  const isSuperAdmin = await isSuperAdminActor(
+    db,
+    providerUid,
+    (request.auth?.token ?? {}) as Record<string, unknown>
+  );
 
   return db.runTransaction(async (tx) => {
     const [linkSnap, walletSnap, pricing] = await Promise.all([
@@ -823,7 +835,7 @@ export const renewCoachingPeriod = onCall(FUNCTION_OPTIONS, async (request) => {
     }
     const linkData = linkSnap.data() ?? {};
 
-    if (linkData.providerId !== providerUid) {
+    if (linkData.providerId !== providerUid && !isSuperAdmin) {
       throw new HttpsError(
         'permission-denied',
         'Yalnızca bağlantının sahibi koç dönem yenileyebilir.'
@@ -991,6 +1003,11 @@ export const endProviderLink = onCall(FUNCTION_OPTIONS, async (request) => {
   const linkId = assertValidSegment(raw.linkId, 'linkId', true);
 
   const linkRef = db.collection('student_provider_links').doc(linkId);
+  const isSuperAdmin = await isSuperAdminActor(
+    db,
+    actorUid,
+    (request.auth?.token ?? {}) as Record<string, unknown>
+  );
 
   return db.runTransaction(async (tx) => {
     const linkSnap = await tx.get(linkRef);
@@ -1004,7 +1021,7 @@ export const endProviderLink = onCall(FUNCTION_OPTIONS, async (request) => {
     const providerRole = String(linkData.providerRole ?? 'coach');
     const orgId = typeof linkData.orgId === 'string' ? linkData.orgId : null;
 
-    if (actorUid !== studentId && actorUid !== providerId) {
+    if (actorUid !== studentId && actorUid !== providerId && !isSuperAdmin) {
       throw new HttpsError(
         'permission-denied',
         'Bu bağlantıyı sonlandırma yetkiniz yok.'

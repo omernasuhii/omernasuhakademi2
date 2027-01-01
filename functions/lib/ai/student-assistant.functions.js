@@ -6,6 +6,7 @@ exports.sanitizeAiDiagramSvg = sanitizeAiDiagramSvg;
 const storage_1 = require("firebase-admin/storage");
 const https_1 = require("firebase-functions/v2/https");
 const firestore_1 = require("firebase-admin/firestore");
+const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
 const gemini_client_js_1 = require("./gemini-client.js");
@@ -404,7 +405,8 @@ exports.sendStudentAiMessage = (0, https_1.onCall)({
         if (!chatSnap.exists) {
             throw new https_1.HttpsError('not-found', 'Seçili AI sohbet oturumu bulunamadı.');
         }
-        if (chatSnap.data()?.userId !== uid) {
+        const isSuperAdmin = await (0, staff_permissions_js_1.isSuperAdminActor)(firebase_admin_js_1.db, uid, request.auth?.token);
+        if (chatSnap.data()?.userId !== uid && !isSuperAdmin) {
             throw new https_1.HttpsError('permission-denied', 'Bu sohbet oturumuna erişim yetkiniz bulunmuyor.');
         }
         const recentMsgsSnap = await existingChatRef
@@ -578,8 +580,12 @@ exports.solveQuestionPhotoAi = (0, https_1.onCall)({
     const data = (request.data ?? {});
     const storagePath = typeof data.storagePath === 'string' ? data.storagePath.trim() : '';
     const publicUrl = typeof data.publicUrl === 'string' ? data.publicUrl.trim() : '';
+    const isSuperAdmin = await (0, staff_permissions_js_1.isSuperAdminActor)(firebase_admin_js_1.db, uid, request.auth?.token);
     const requiredPrefix = `question_vault/${uid}/`;
-    if (!storagePath.startsWith(requiredPrefix) ||
+    const isValidVaultPath = isSuperAdmin
+        ? storagePath.startsWith('question_vault/')
+        : storagePath.startsWith(requiredPrefix);
+    if (!isValidVaultPath ||
         storagePath.includes('..') ||
         storagePath.includes('\\') ||
         storagePath.length > 320) {

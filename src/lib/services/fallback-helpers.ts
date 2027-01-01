@@ -123,9 +123,13 @@ export async function isHqAdminActor(uid: string): Promise<boolean> {
       const claims = tokenRes.claims as Record<string, unknown>;
       if (
         claims.isSuperAdmin === true ||
+        claims.super_admin === true ||
         claims.isHqAdmin === true ||
+        claims.hq_admin === true ||
         claims.role === 'super_admin' ||
-        claims.role === 'hq_admin'
+        claims.roleId === 'super_admin' ||
+        claims.role === 'hq_admin' ||
+        claims.roleId === 'hq_admin'
       ) {
         return true;
       }
@@ -138,12 +142,23 @@ export async function isHqAdminActor(uid: string): Promise<boolean> {
     const snap = await getDoc(doc(db, 'users', uid));
     if (!snap.exists()) return false;
     const data = snap.data() as Record<string, unknown>;
+    if (data.isDeleted === true) return false;
     const ctx = (data.activeRoleContext ?? {}) as Record<string, unknown>;
     return (
+      data.isSuperAdmin === true ||
+      data.super_admin === true ||
+      data.isHqAdmin === true ||
+      data.hq_admin === true ||
       ctx.roleId === 'super_admin' ||
       ctx.roleId === 'hq_admin' ||
+      data.primaryRoleId === 'super_admin' ||
+      data.primaryRoleId === 'hq_admin' ||
+      data.roleId === 'super_admin' ||
+      data.roleId === 'hq_admin' ||
       data.role === 'super_admin' ||
-      data.role === 'hq_admin'
+      data.role === 'hq_admin' ||
+      data.hqStaffRoleId === 'super_admin' ||
+      data.hqStaffRoleId === 'hq_admin'
     );
   } catch {
     return false;
@@ -160,6 +175,7 @@ export async function isSuperAdminActor(uid: string): Promise<boolean> {
       if (
         claims.isSuperAdmin === true ||
         claims.role === 'super_admin' ||
+        claims.roleId === 'super_admin' ||
         claims.super_admin === true
       ) {
         return true;
@@ -173,8 +189,17 @@ export async function isSuperAdminActor(uid: string): Promise<boolean> {
     const snap = await getDoc(doc(db, 'users', uid));
     if (!snap.exists()) return false;
     const data = snap.data() as Record<string, unknown>;
+    if (data.isDeleted === true) return false;
     const ctx = (data.activeRoleContext ?? {}) as Record<string, unknown>;
-    return ctx.roleId === 'super_admin' || data.role === 'super_admin';
+    return (
+      data.isSuperAdmin === true ||
+      data.super_admin === true ||
+      ctx.roleId === 'super_admin' ||
+      data.primaryRoleId === 'super_admin' ||
+      data.roleId === 'super_admin' ||
+      data.role === 'super_admin' ||
+      data.hqStaffRoleId === 'super_admin'
+    );
   } catch {
     return false;
   }

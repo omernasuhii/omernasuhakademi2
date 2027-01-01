@@ -1,6 +1,7 @@
 // FILE: functions/src/student/student-overview-sync.functions.ts
 import type { DocumentReference, Firestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { isSuperAdminActor } from '../auth/staff-permissions.js';
 import { db, FieldValue, Timestamp } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
 
@@ -238,7 +239,13 @@ export const syncStudentOverviewState = onCall(
             ? String(request.auth.token.role)
             : '';
 
-    if (roleId !== 'student') {
+    const isSuperAdmin = await isSuperAdminActor(
+      db,
+      uid,
+      request.auth?.token as Record<string, unknown> | undefined
+    );
+
+    if (roleId !== 'student' && !isSuperAdmin) {
       throw new HttpsError(
         'permission-denied',
         'Bu senkronizasyon yalnızca öğrenci hesapları için çalışır.'

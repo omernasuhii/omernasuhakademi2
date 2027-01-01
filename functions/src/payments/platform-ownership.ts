@@ -1,6 +1,7 @@
 // FILE: functions/src/payments/platform-ownership.ts
 import { getAuth } from 'firebase-admin/auth';
 import { HttpsError } from 'firebase-functions/v2/https';
+import { isHqAdminClaims } from '../auth/staff-permissions.js';
 import { db } from '../infra/firebase-admin.js';
 
 export type FirstPartyPaymentType =
@@ -67,11 +68,7 @@ export async function isFirstPartyPlatformOwner(
   try {
     const authRecord = await getAuth().getUser(cleanUid);
     const claims = (authRecord.customClaims ?? {}) as Record<string, unknown>;
-    if (
-      claims.isSuperAdmin === true ||
-      claims.isHqAdmin === true ||
-      (typeof claims.role === 'string' && PLATFORM_ADMIN_ROLES.has(claims.role))
-    ) {
+    if (isHqAdminClaims(claims)) {
       return true;
     }
   } catch {

@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.revokeFamilyLink = exports.acceptFamilyKvkkConsent = exports.respondToFamilyLink = exports.requestFamilyLink = void 0;
 // FILE: functions/src/family/family-links.functions.ts
 const https_1 = require("firebase-functions/v2/https");
+const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
 const FUNCTION_OPTIONS = {
@@ -27,18 +28,6 @@ function requireAuthUid(auth) {
         throw new https_1.HttpsError('unauthenticated', 'Bu işlem için oturum açmanız gerekir.');
     }
     return uid;
-}
-function isSuperAdminToken(token) {
-    if (!token)
-        return false;
-    const bootstrapEmail = process.env.BOOTSTRAP_SUPER_ADMIN_EMAIL?.trim().toLowerCase() ?? '';
-    const email = typeof token.email === 'string' ? token.email.trim().toLowerCase() : '';
-    return (token.isSuperAdmin === true ||
-        token.role === 'super_admin' ||
-        token.super_admin === true ||
-        (bootstrapEmail.length > 0 &&
-            email === bootstrapEmail &&
-            token.email_verified === true));
 }
 function resolveFullName(userData, fallback) {
     const first = typeof userData.firstName === 'string' ? userData.firstName.trim() : '';
@@ -223,7 +212,7 @@ exports.respondToFamilyLink = (0, https_1.onCall)(FUNCTION_OPTIONS, async (reque
         throw new https_1.HttpsError('invalid-argument', 'Karar "approve" veya "reject" olmalıdır.');
     }
     const decision = raw.decision;
-    const isSuperAdmin = isSuperAdminToken((request.auth?.token ?? {}));
+    const isSuperAdmin = await (0, staff_permissions_js_1.isSuperAdminActor)(firebase_admin_js_1.db, actorUid, (request.auth?.token ?? {}));
     const linkRef = firebase_admin_js_1.db.collection('family_links').doc(linkId);
     return firebase_admin_js_1.db.runTransaction(async (tx) => {
         const linkSnap = await tx.get(linkRef);
@@ -398,7 +387,7 @@ exports.revokeFamilyLink = (0, https_1.onCall)(FUNCTION_OPTIONS, async (request)
     const actorUid = requireAuthUid(request.auth);
     const raw = (request.data ?? {});
     const linkId = (0, link_guards_js_1.assertValidSegment)(raw.linkId, 'linkId', true);
-    const isSuperAdmin = isSuperAdminToken((request.auth?.token ?? {}));
+    const isSuperAdmin = await (0, staff_permissions_js_1.isSuperAdminActor)(firebase_admin_js_1.db, actorUid, (request.auth?.token ?? {}));
     const linkRef = firebase_admin_js_1.db.collection('family_links').doc(linkId);
     return firebase_admin_js_1.db.runTransaction(async (tx) => {
         const linkSnap = await tx.get(linkRef);

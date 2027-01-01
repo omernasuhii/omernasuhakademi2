@@ -1,6 +1,7 @@
 // FILE: functions/src/crm-hr/public-intake-guard.ts
 import { HttpsError } from 'firebase-functions/v2/https';
 import type { Firestore } from 'firebase-admin/firestore';
+import { isHqAdminClaims } from '../auth/staff-permissions.js';
 
 const RATE_WINDOW_MS = 15 * 60 * 1000;
 const MAX_EMAIL_REQUESTS_IN_WINDOW = 3;
@@ -171,15 +172,7 @@ export function requireHqOrSuperAdmin(
     );
   }
   const claims = auth?.token ?? {};
-  const isSuper =
-    claims.isSuperAdmin === true ||
-    claims.role === 'super_admin' ||
-    claims.super_admin === true;
-  const isHq =
-    claims.isHqAdmin === true ||
-    claims.role === 'hq_admin' ||
-    claims.hq_admin === true;
-  if (!isSuper && !isHq) {
+  if (!isHqAdminClaims(claims)) {
     throw new HttpsError(
       'permission-denied',
       'ADMIN_ACCESS_REQUIRED: Bu işlem yalnızca HQ veya Süper Yönetici yetkisiyle yapılabilir.'

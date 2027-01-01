@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.syncStudentOverviewState = void 0;
 const https_1 = require("firebase-functions/v2/https");
+const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
 const REGION = 'europe-west1';
@@ -145,7 +146,8 @@ exports.syncStudentOverviewState = (0, https_1.onCall)({ region: REGION, cors: t
             : typeof request.auth?.token?.role === 'string'
                 ? String(request.auth.token.role)
                 : '';
-    if (roleId !== 'student') {
+    const isSuperAdmin = await (0, staff_permissions_js_1.isSuperAdminActor)(firebase_admin_js_1.db, uid, request.auth?.token);
+    if (roleId !== 'student' && !isSuperAdmin) {
         throw new https_1.HttpsError('permission-denied', 'Bu senkronizasyon yalnızca öğrenci hesapları için çalışır.');
     }
     const nowMs = Date.now();

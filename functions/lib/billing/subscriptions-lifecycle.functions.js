@@ -10,23 +10,14 @@ exports.readCoachBalances = readCoachBalances;
 exports.deductFromCoachBuckets = deductFromCoachBuckets;
 exports.runAutoRenewIfDue = runAutoRenewIfDue;
 const https_1 = require("firebase-functions/v2/https");
+const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
 const pricing_engine_js_1 = require("./pricing-engine.js");
 const REGION = 'europe-west1';
 const DAY_MS = 24 * 60 * 60 * 1000;
 function isAdminAuthToken(token) {
-    if (!token)
-        return false;
-    const bootstrapEmail = process.env.BOOTSTRAP_SUPER_ADMIN_EMAIL?.trim().toLowerCase() ?? '';
-    const email = typeof token.email === 'string' ? token.email.trim().toLowerCase() : '';
-    return (token.isSuperAdmin === true ||
-        token.isHqAdmin === true ||
-        token.role === 'super_admin' ||
-        token.role === 'hq_admin' ||
-        (bootstrapEmail.length > 0 &&
-            email === bootstrapEmail &&
-            token.email_verified === true));
+    return (0, staff_permissions_js_1.isHqAdminClaims)(token);
 }
 async function loadGlobalFinancialPolicy(database, tx) {
     const ref = database.collection('system_settings').doc('financial');

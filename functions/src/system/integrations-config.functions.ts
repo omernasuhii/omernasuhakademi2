@@ -60,7 +60,7 @@ export const getGoogleMapsConfig = onCall(
     region: REGION,
     cors: true,
     timeoutSeconds: 15,
-    memory: '128MiB',
+    memory: '256MiB',
   },
   async (): Promise<{ apiKey: string }> => {
     const apiKey = (
@@ -80,7 +80,7 @@ export const getManualOAuthUrl = onCall(
     region: REGION,
     cors: true,
     timeoutSeconds: 15,
-    memory: '128MiB',
+    memory: '256MiB',
   },
   async (request): Promise<{
     configured: boolean;

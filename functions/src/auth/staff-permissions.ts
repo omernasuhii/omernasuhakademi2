@@ -232,6 +232,7 @@ export function isSuperAdminClaims(
   if (
     claims.isSuperAdmin === true ||
     claims.role === 'super_admin' ||
+    claims.roleId === 'super_admin' ||
     claims.super_admin === true
   ) {
     return true;
@@ -242,6 +243,147 @@ export function isSuperAdminClaims(
     email === BOOTSTRAP_SUPER_ADMIN_EMAIL &&
     claims.email_verified === true
   );
+}
+
+export function isHqAdminClaims(
+  claims: Record<string, unknown> | undefined | null
+): boolean {
+  if (!claims) return false;
+  if (isSuperAdminClaims(claims)) return true;
+  return (
+    claims.isHqAdmin === true ||
+    claims.role === 'hq_admin' ||
+    claims.roleId === 'hq_admin' ||
+    claims.hq_admin === true
+  );
+}
+
+function hasRoleInUserDoc(
+  userData: Record<string, unknown> | undefined | null,
+  targetRoleId: string
+): boolean {
+  if (!userData || userData.isDeleted === true) return false;
+  const activeCtx =
+    userData.activeRoleContext && typeof userData.activeRoleContext === 'object'
+      ? (userData.activeRoleContext as Record<string, unknown>)
+      : null;
+  if (targetRoleId === 'super_admin' && userData.isSuperAdmin === true) return true;
+  if (targetRoleId === 'super_admin' && userData.super_admin === true) return true;
+  if (targetRoleId === 'hq_admin' && userData.isHqAdmin === true) return true;
+  if (targetRoleId === 'hq_admin' && userData.hq_admin === true) return true;
+  return (
+    userData.role === targetRoleId ||
+    userData.roleId === targetRoleId ||
+    userData.primaryRole === targetRoleId ||
+    userData.primaryRoleId === targetRoleId ||
+    userData.hqStaffRoleId === targetRoleId ||
+    activeCtx?.roleId === targetRoleId
+  );
+}
+
+function extractMembershipRoles(memData: Record<string, unknown>): string[] {
+  if (memData.isDeleted === true || memData.status !== 'active') return [];
+  const roles: string[] = [];
+  if (typeof memData.roleId === 'string' && memData.roleId.trim()) {
+    roles.push(memData.roleId.trim());
+  }
+  if (Array.isArray(memData.secondaryRoleIds)) {
+    for (const r of memData.secondaryRoleIds) {
+      if (typeof r === 'string' && r.trim()) roles.push(r.trim());
+    }
+  }
+  return roles;
+}
+
+export async function isSuperAdminActor(
+  database: Firestore,
+  actorUid: string,
+  actorClaims?: Record<string, unknown> | null
+): Promise<boolean> {
+  if (isSuperAdminClaims(actorClaims)) {
+    return true;
+  }
+  const cleanUid = actorUid.trim();
+  if (!cleanUid) return false;
+
+  const [userSnap, memSnap] = await Promise.all([
+    database.collection('users').doc(cleanUid).get(),
+    database
+      .collection('memberships')
+      .where('userId', '==', cleanUid)
+      .where('status', '==', 'active')
+      .where('isDeleted', '==', false)
+      .limit(15)
+      .get(),
+  ]);
+
+  if (userSnap.exists && hasRoleInUserDoc(userSnap.data(), 'super_admin')) {
+    return true;
+  }
+
+  return memSnap.docs.some((docSnap) =>
+    extractMembershipRoles(docSnap.data()).includes('super_admin')
+  );
+}
+
+export async function isHqOrSuperAdminActor(
+  database: Firestore,
+  actorUid: string,
+  actorClaims?: Record<string, unknown> | null
+): Promise<{ isSuperAdmin: boolean; isHqAdmin: boolean; roleId: string | null }> {
+  if (isSuperAdminClaims(actorClaims)) {
+    return { isSuperAdmin: true, isHqAdmin: true, roleId: 'super_admin' };
+  }
+
+  const cleanUid = actorUid.trim();
+  if (!cleanUid) {
+    return { isSuperAdmin: false, isHqAdmin: false, roleId: null };
+  }
+
+  const [userSnap, memSnap] = await Promise.all([
+    database.collection('users').doc(cleanUid).get(),
+    database
+      .collection('memberships')
+      .where('userId', '==', cleanUid)
+      .where('status', '==', 'active')
+      .where('isDeleted', '==', false)
+      .limit(15)
+      .get(),
+  ]);
+
+  const userData = userSnap.exists ? userSnap.data() : undefined;
+  const memberRoles = memSnap.docs.flatMap((d) => extractMembershipRoles(d.data()));
+
+  if (hasRoleInUserDoc(userData, 'super_admin') || memberRoles.includes('super_admin')) {
+    return { isSuperAdmin: true, isHqAdmin: true, roleId: 'super_admin' };
+  }
+
+  if (
+    isHqAdminClaims(actorClaims) ||
+    hasRoleInUserDoc(userData, 'hq_admin') ||
+    memberRoles.includes('hq_admin')
+  ) {
+    return { isSuperAdmin: false, isHqAdmin: true, roleId: 'hq_admin' };
+  }
+
+  return { isSuperAdmin: false, isHqAdmin: false, roleId: null };
+}
+
+export async function assertHqOrSuperAdminActor(
+  database: Firestore,
+  actorUid: string,
+  actorClaims?: Record<string, unknown> | null,
+  deniedMessage = 'Bu işlem yalnızca Merkez Yönetici (HQ Admin) veya Süper Yönetici yetkisiyle çalıştırılabilir.'
+): Promise<{ isSuperAdmin: boolean; isHqAdmin: boolean; roleId: string }> {
+  const res = await isHqOrSuperAdminActor(database, actorUid, actorClaims);
+  if (!res.isSuperAdmin && !res.isHqAdmin) {
+    throw new HttpsError('permission-denied', deniedMessage);
+  }
+  return {
+    isSuperAdmin: res.isSuperAdmin,
+    isHqAdmin: res.isHqAdmin,
+    roleId: res.roleId ?? (res.isSuperAdmin ? 'super_admin' : 'hq_admin'),
+  };
 }
 
 function extractPermissionSetFromRoleDoc(
@@ -285,7 +427,7 @@ export interface StaffPermissionCheckResult {
 
 /**
  * Sunucu Tarafı Ortak Personel Yetki Kalkanı (Zero-Trust):
- * - isSuperAdmin === true -> anında geçer.
+ * - isSuperAdmin === true (Auth Claims veya korumalı users/memberships) -> anında koşulsuz geçer.
  * - Aksi halde users/{actorUid} üzerinden aktif personel rolünü (hqStaffRoleId / activeRoleContext.roleId / roleId)
  *   çözer, rbac_roles/{roleId} (doküman yoksa varsayılan personel haritası) içinde requiredPermission arar.
  * - Yetki yoksa HttpsError('permission-denied', 'MISSING_STAFF_PERMISSION') fırlatır.
@@ -300,7 +442,7 @@ export async function assertStaffPermission(
     throw new HttpsError('unauthenticated', 'Oturum doğrulaması gereklidir.');
   }
 
-  if (isSuperAdminClaims(actorClaims)) {
+  if (await isSuperAdminActor(database, actorUid, actorClaims)) {
     return {
       actorUid,
       roleId: 'super_admin',
@@ -329,14 +471,6 @@ export async function assertStaffPermission(
     throw new HttpsError(
       'permission-denied',
       `MISSING_STAFF_PERMISSION: Bu işlem için gerekli yetki bulunmamaktadır (${requiredPermission}).`
-    );
-  }
-
-  if (candidateRoleId === 'super_admin') {
-    // Sadece gerçek token claim'i super_admin olanlara izin verilir; Firestore alanı sahteciliği engellenir
-    throw new HttpsError(
-      'permission-denied',
-      'MISSING_STAFF_PERMISSION: Süper Admin doğrulaması geçersiz.'
     );
   }
 
@@ -386,7 +520,13 @@ export const updateStaffRolePermissions = onCall(
     if (!request.auth) {
       throw new HttpsError('unauthenticated', 'Oturum doğrulaması gereklidir.');
     }
-    if (!isSuperAdminClaims(request.auth.token as Record<string, unknown>)) {
+    if (
+      !(await isSuperAdminActor(
+        db,
+        request.auth.uid,
+        request.auth.token as Record<string, unknown>
+      ))
+    ) {
       throw new HttpsError(
         'permission-denied',
         'Personel rol yetkileri yalnızca Süper Yönetici tarafından güncellenebilir.'
@@ -566,7 +706,13 @@ export const updateGlobalModuleFlags = onCall(
     if (!request.auth) {
       throw new HttpsError('unauthenticated', 'Oturum doğrulaması gereklidir.');
     }
-    if (!isSuperAdminClaims(request.auth.token as Record<string, unknown>)) {
+    if (
+      !(await isSuperAdminActor(
+        db,
+        request.auth.uid,
+        request.auth.token as Record<string, unknown>
+      ))
+    ) {
       throw new HttpsError(
         'permission-denied',
         'Global modül anahtarları yalnızca Süper Yönetici tarafından değiştirilebilir.'

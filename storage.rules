@@ -13,6 +13,7 @@ service firebase.storage {
       return isSignedIn() && (
         request.auth.token.get('isSuperAdmin', false) == true ||
         request.auth.token.get('role', '') == 'super_admin' ||
+        request.auth.token.get('roleId', '') == 'super_admin' ||
         request.auth.token.get('super_admin', false) == true
       );
     }
@@ -22,6 +23,7 @@ service firebase.storage {
         isSignedIn() && (
           request.auth.token.get('isHqAdmin', false) == true ||
           request.auth.token.get('role', '') == 'hq_admin' ||
+          request.auth.token.get('roleId', '') == 'hq_admin' ||
           request.auth.token.get('hq_admin', false) == true
         )
       );
@@ -87,7 +89,7 @@ service firebase.storage {
     // 1. Kullanıcı Avatarları: Maksimum 2 MB, yalnızca image/jpeg | image/png | image/webp
     match /avatars/{userId}/{fileName} {
       allow read: if isSignedIn();
-      allow write: if isOwner(userId) &&
+      allow write: if (isOwner(userId) || isSuperAdmin()) &&
         request.resource != null &&
         request.resource.size <= 2 * 1024 * 1024 &&
         hasValidContentType('image/(jpeg|png|webp)');
@@ -107,7 +109,7 @@ service firebase.storage {
       allow read: if isOwner(studentId) ||
         isHqAdmin() ||
         isAssignedCoachOf(studentId);
-      allow write: if isOwner(studentId) &&
+      allow write: if (isOwner(studentId) || isSuperAdmin()) &&
         request.resource != null &&
         request.resource.size <= 5 * 1024 * 1024 &&
         hasValidContentType('image/(jpeg|png|webp)');

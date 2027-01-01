@@ -1,6 +1,7 @@
 // FILE: functions/src/auth/onboarding.functions.ts
 import { randomBytes } from 'node:crypto';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { isSuperAdminActor } from '../auth/staff-permissions.js';
 import { db, Timestamp } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
 
@@ -247,8 +248,8 @@ export const completeUserOnboarding = onCall(
     }
 
     const uid = request.auth.uid;
-    const token = request.auth.token;
-    const isSuperAdminClaim = token.isSuperAdmin === true;
+    const token = (request.auth.token ?? {}) as Record<string, unknown>;
+    const isSuperAdminClaim = await isSuperAdminActor(db, uid, token);
 
     const userRef = db.collection('users').doc(uid);
     const preCheckSnap = await userRef.get();

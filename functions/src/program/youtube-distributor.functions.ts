@@ -1,5 +1,6 @@
 // FILE: functions/src/program/youtube-distributor.functions.ts
 import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https';
+import { isSuperAdminActor } from '../auth/staff-permissions.js';
 import { db, FieldValue } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
 import {
@@ -46,8 +47,10 @@ async function fetchJsonWithTimeout<T>(url: string, init: RequestInit, timeoutMs
 async function assertNotParentRole(auth: CallableRequest<unknown>['auth']): Promise<string> {
   if (!auth?.uid) throw new HttpsError('unauthenticated', 'AUTH_REQUIRED');
   const claims = (auth.token ?? {}) as Record<string, unknown>;
-  if (claims.isSuperAdmin === true) return auth.uid;
-  if (claims.roleId === 'parent') throw new HttpsError('permission-denied', 'PARENT_YOUTUBE_FETCH_FORBIDDEN');
+  if (await isSuperAdminActor(db, auth.uid, claims)) return auth.uid;
+  if (claims.roleId === 'parent' || claims.role === 'parent') {
+    throw new HttpsError('permission-denied', 'PARENT_YOUTUBE_FETCH_FORBIDDEN');
+  }
   const u = (await db.collection(USERS_COLLECTION).doc(auth.uid).get()).data();
   const primaryRole = typeof u?.primaryRoleId === 'string' ? u.primaryRoleId : (typeof u?.roleId === 'string' ? u.roleId : null);
   if (primaryRole === 'parent') throw new HttpsError('permission-denied', 'PARENT_YOUTUBE_FETCH_FORBIDDEN');

@@ -1,6 +1,7 @@
 // FILE: functions/src/ai/insights-helpers.ts
 import { HttpsError } from 'firebase-functions/v2/https';
 import { Timestamp, type Firestore } from 'firebase-admin/firestore';
+import { isSuperAdminActor, isSuperAdminClaims } from '../auth/staff-permissions.js';
 import {
   detectPromptInjectionRisk,
   sanitizeForRagAndPrompt,
@@ -109,17 +110,7 @@ const PDR_CLINICAL_BOUNDARY_RULE =
   'KESİN PEDAGOJİK VE PDR GÜVENLİK SINIRI: Tıbbi, psikiyatrik veya klinik teşhis koyma; ilaç, tedavi veya psikopatolojik etiketleme önerme. Yalnızca eğitsel rehberlik, öğrenme stratejisi, motivasyon ve çalışma alışkanlığı önerileri sun. Yanıtı Türkçe, destekleyici, net başlıklarla ve 250-450 kelime aralığında yapılandır.';
 
 function hasSuperAdminClaim(claims: Record<string, unknown>): boolean {
-  const bootstrapEmail =
-    process.env.BOOTSTRAP_SUPER_ADMIN_EMAIL?.trim().toLowerCase() ?? '';
-  const email = typeof claims.email === 'string' ? claims.email.trim().toLowerCase() : '';
-  return (
-    claims.isSuperAdmin === true ||
-    claims.role === 'super_admin' ||
-    claims.super_admin === true ||
-    (bootstrapEmail.length > 0 &&
-      email === bootstrapEmail &&
-      claims.email_verified === true)
-  );
+  return isSuperAdminClaims(claims);
 }
 
 function neutralizeUntrustedText(rawText: string, maxLen = 320): string {
@@ -153,7 +144,7 @@ export async function assertCanGenerateStudentInsight(
     );
   }
 
-  if (hasSuperAdminClaim(actorClaims)) {
+  if (hasSuperAdminClaim(actorClaims) || (await isSuperAdminActor(db, cleanActor, actorClaims))) {
     return {
       actorRole: 'super_admin',
       isSuperAdmin: true,

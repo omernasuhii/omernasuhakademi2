@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.cancelStudentAppointment = exports.rescheduleStudentAppointment = exports.bookStudentAppointment = exports.getDynamicProviderSlotsForStudent = exports.syncStudentPastAppointments = void 0;
 const https_1 = require("firebase-functions/v2/https");
+const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const pricing_engine_js_1 = require("../billing/pricing-engine.js");
 const dispatch_service_js_1 = require("../comms/dispatch.service.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
@@ -846,13 +847,14 @@ exports.rescheduleStudentAppointment = (0, https_1.onCall)({ region: REGION }, a
         throw new https_1.HttpsError('failed-precondition', 'PROVIDER_SLOT_CONFLICT: Eğitmen seçilen tarih veya saat aralığında kapalıdır.');
     }
     const nextStatus = serviceConfig.requiresApproval === false ? 'confirmed' : 'pending';
+    const isSuperAdmin = await (0, staff_permissions_js_1.isSuperAdminActor)(firebase_admin_js_1.db, uid, (request.auth?.token ?? {}));
     await firebase_admin_js_1.db.runTransaction(async (tx) => {
         const snap = await tx.get(apptRef);
         if (!snap.exists) {
             throw new https_1.HttpsError('not-found', 'Randevu kaydı bulunamadı.');
         }
         const data = snap.data() ?? {};
-        if (data.studentId !== uid || isParentAppointmentData(data)) {
+        if (!isSuperAdmin && (data.studentId !== uid || isParentAppointmentData(data))) {
             throw new https_1.HttpsError('permission-denied', 'Bu randevuyu değiştirme yetkiniz yok.');
         }
         if (data.status !== 'pending' && data.status !== 'confirmed') {
@@ -975,13 +977,14 @@ exports.cancelStudentAppointment = (0, https_1.onCall)({ region: REGION }, async
     ]);
     const schedules = schedulesSnap.docs.map((d) => d.data());
     const changeWindowHours = extractChangeWindowHours(schedules, typeof preData.orgId === 'string' ? preData.orgId : null);
+    const isSuperAdmin = await (0, staff_permissions_js_1.isSuperAdminActor)(firebase_admin_js_1.db, uid, (request.auth?.token ?? {}));
     await firebase_admin_js_1.db.runTransaction(async (tx) => {
         const snap = await tx.get(apptRef);
         if (!snap.exists) {
             throw new https_1.HttpsError('not-found', 'Randevu kaydı bulunamadı.');
         }
         const data = snap.data() ?? {};
-        if (data.studentId !== uid || isParentAppointmentData(data)) {
+        if (!isSuperAdmin && (data.studentId !== uid || isParentAppointmentData(data))) {
             throw new https_1.HttpsError('permission-denied', 'Bu randevuyu iptal etme yetkiniz yok.');
         }
         if (data.status !== 'pending' && data.status !== 'confirmed') {

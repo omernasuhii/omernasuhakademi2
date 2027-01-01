@@ -2,6 +2,7 @@
 import { onDocumentCreated, onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { assertHqOrSuperAdminActor } from '../auth/staff-permissions.js';
 import {
   db,
   FIRESTORE_DATABASE_ID,
@@ -32,26 +33,16 @@ interface AutomationScanSummary {
   skipped: number;
 }
 
-async function assertHqOrSuperAdmin(uid: string): Promise<void> {
-  const membershipSnap = await db
-    .collection('memberships')
-    .where('userId', '==', uid)
-    .where('status', '==', 'active')
-    .where('isDeleted', '==', false)
-    .limit(15)
-    .get();
-
-  const isAllowed = membershipSnap.docs.some((docSnap) => {
-    const roleId = String(docSnap.data().roleId ?? '');
-    return roleId === 'super_admin' || roleId === 'hq_admin';
-  });
-
-  if (!isAllowed) {
-    throw new HttpsError(
-      'permission-denied',
-      'Bu iletişim yönetimi işlemi yalnızca Merkez Yönetici (HQ Admin) veya Süper Yönetici yetkisiyle çalıştırılabilir.'
-    );
-  }
+async function assertHqOrSuperAdmin(
+  uid: string,
+  claims: Record<string, unknown> | undefined
+): Promise<void> {
+  await assertHqOrSuperAdminActor(
+    db,
+    uid,
+    claims,
+    'Bu iletişim yönetimi işlemi yalnızca Merkez Yönetici (HQ Admin) veya Süper Yönetici yetkisiyle çalıştırılabilir.'
+  );
 }
 
 async function listVerifiedParentsForStudent(
@@ -482,7 +473,10 @@ export const sendTestChannelNotification = onCall(
     if (!request.auth?.uid) {
       throw new HttpsError('unauthenticated', 'Oturum açmanız gerekiyor.');
     }
-    await assertHqOrSuperAdmin(request.auth.uid);
+    await assertHqOrSuperAdmin(
+      request.auth.uid,
+      request.auth.token as Record<string, unknown> | undefined
+    );
 
     const payload = (request.data ?? {}) as {
       channel?: CommsChannel;
@@ -577,7 +571,10 @@ export const runCommsAutomationNow = onCall(
     if (!request.auth?.uid) {
       throw new HttpsError('unauthenticated', 'Oturum açmanız gerekiyor.');
     }
-    await assertHqOrSuperAdmin(request.auth.uid);
+    await assertHqOrSuperAdmin(
+      request.auth.uid,
+      request.auth.token as Record<string, unknown> | undefined
+    );
 
     const payload = (request.data ?? {}) as { job?: 'wallet_expiry' | 'upcoming_appointments' };
     const job =

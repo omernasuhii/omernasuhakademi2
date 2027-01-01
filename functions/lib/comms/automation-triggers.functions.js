@@ -5,6 +5,7 @@ exports.handleWhatsAppStatusWebhook = exports.runCommsAutomationNow = exports.se
 const firestore_1 = require("firebase-functions/v2/firestore");
 const https_1 = require("firebase-functions/v2/https");
 const scheduler_1 = require("firebase-functions/v2/scheduler");
+const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const channel_adapters_js_1 = require("./channel-adapters.js");
 const comms_utils_js_1 = require("./comms-utils.js");
@@ -12,21 +13,8 @@ const dispatch_service_js_1 = require("./dispatch.service.js");
 const REGION = 'europe-west1';
 const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
 const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
-async function assertHqOrSuperAdmin(uid) {
-    const membershipSnap = await firebase_admin_js_1.db
-        .collection('memberships')
-        .where('userId', '==', uid)
-        .where('status', '==', 'active')
-        .where('isDeleted', '==', false)
-        .limit(15)
-        .get();
-    const isAllowed = membershipSnap.docs.some((docSnap) => {
-        const roleId = String(docSnap.data().roleId ?? '');
-        return roleId === 'super_admin' || roleId === 'hq_admin';
-    });
-    if (!isAllowed) {
-        throw new https_1.HttpsError('permission-denied', 'Bu iletişim yönetimi işlemi yalnızca Merkez Yönetici (HQ Admin) veya Süper Yönetici yetkisiyle çalıştırılabilir.');
-    }
+async function assertHqOrSuperAdmin(uid, claims) {
+    await (0, staff_permissions_js_1.assertHqOrSuperAdminActor)(firebase_admin_js_1.db, uid, claims, 'Bu iletişim yönetimi işlemi yalnızca Merkez Yönetici (HQ Admin) veya Süper Yönetici yetkisiyle çalıştırılabilir.');
 }
 async function listVerifiedParentsForStudent(studentId) {
     const snap = await firebase_admin_js_1.db
@@ -382,7 +370,7 @@ exports.sendTestChannelNotification = (0, https_1.onCall)({
     if (!request.auth?.uid) {
         throw new https_1.HttpsError('unauthenticated', 'Oturum açmanız gerekiyor.');
     }
-    await assertHqOrSuperAdmin(request.auth.uid);
+    await assertHqOrSuperAdmin(request.auth.uid, request.auth.token);
     const payload = (request.data ?? {});
     const allowedChannels = ['in_app', 'whatsapp', 'email', 'push'];
     const channel = allowedChannels.includes(payload.channel)
@@ -459,7 +447,7 @@ exports.runCommsAutomationNow = (0, https_1.onCall)({
     if (!request.auth?.uid) {
         throw new https_1.HttpsError('unauthenticated', 'Oturum açmanız gerekiyor.');
     }
-    await assertHqOrSuperAdmin(request.auth.uid);
+    await assertHqOrSuperAdmin(request.auth.uid, request.auth.token);
     const payload = (request.data ?? {});
     const job = payload.job === 'upcoming_appointments' ? 'upcoming_appointments' : 'wallet_expiry';
     const summary = job === 'wallet_expiry'

@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.generateOrUpdateOrgExternalCoachingCode = exports.removeOrgMemberSafe = exports.assignOrgCoachToStudent = exports.manageOrgStaffMembership = exports.enrollOrgStudent = void 0;
 exports.assertInstitutionAdmin = assertInstitutionAdmin;
 const https_1 = require("firebase-functions/v2/https");
+const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
 const FUNCTION_OPTIONS = {
@@ -63,9 +64,8 @@ async function assertInstitutionAdmin(firestoreDb, actorUid, actorClaims, orgId)
         throw new https_1.HttpsError('failed-precondition', 'ORG_SUSPENDED: Kurum hesabı askıya alınmış durumda; kurumsal mutasyon yapılamaz.');
     }
     const actorUserData = actorUserSnap.exists ? (actorUserSnap.data() ?? {}) : {};
-    const isSuperAdmin = actorClaims?.isSuperAdmin === true ||
-        actorClaims?.role === 'super_admin' ||
-        actorUserData.primaryRoleId === 'super_admin';
+    const isSuperAdmin = actorUserData.primaryRoleId === 'super_admin' ||
+        (await (0, staff_permissions_js_1.isSuperAdminActor)(firestoreDb, actorUid, actorClaims));
     if (isSuperAdmin) {
         return { orgId: cleanOrgId, orgData, isSuperAdmin: true };
     }

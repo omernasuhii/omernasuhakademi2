@@ -4,6 +4,7 @@ exports.updateCourseLessonProgress = exports.approveThirdPartyCourseEnrollment =
 // FILE: functions/src/courses/online-courses.functions.ts
 const firestore_1 = require("firebase-admin/firestore");
 const https_1 = require("firebase-functions/v2/https");
+const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const platform_ownership_js_1 = require("../payments/platform-ownership.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
@@ -19,12 +20,7 @@ function requireAuthUid(auth) {
     return uid;
 }
 function isHqOrSuperAdminToken(token) {
-    return (token.isSuperAdmin === true ||
-        token.isHqAdmin === true ||
-        token.role === 'super_admin' ||
-        token.role === 'hq_admin' ||
-        token.super_admin === true ||
-        token.hq_admin === true);
+    return (0, staff_permissions_js_1.isHqAdminClaims)(token);
 }
 /**
  * Zero-Trust Online Kurs Kayıt Fonksiyonu (Faz 6.5 — 1. Taraf vs 3. Taraf Ayrımı):
@@ -236,8 +232,10 @@ exports.approveThirdPartyCourseEnrollment = (0, https_1.onCall)(FUNCTION_OPTIONS
         ? preCourse.orgId.trim()
         : null;
     const isInstructorOwner = preCourse.instructorId === actorUid;
+    const adminAccess = await (0, staff_permissions_js_1.isHqOrSuperAdminActor)(firebase_admin_js_1.db, actorUid, token);
+    const isPrivilegedAdmin = adminAccess.isSuperAdmin || adminAccess.isHqAdmin;
     let isAuthorizedOrgAdmin = false;
-    if (!isInstructorOwner && !isHqOrSuperAdminToken(token) && orgId) {
+    if (!isInstructorOwner && !isPrivilegedAdmin && orgId) {
         const memSnap = await firebase_admin_js_1.db
             .collection('memberships')
             .doc(`${orgId}_${actorUid}`)
@@ -252,6 +250,7 @@ exports.approveThirdPartyCourseEnrollment = (0, https_1.onCall)(FUNCTION_OPTIONS
     }
     if (!isInstructorOwner &&
         !isAuthorizedOrgAdmin &&
+        !isPrivilegedAdmin &&
         !isHqOrSuperAdminToken(token)) {
         throw new https_1.HttpsError('permission-denied', 'Bu eğitimin katılımcı taleplerini onaylama/reddetme yetkiniz yok.');
     }

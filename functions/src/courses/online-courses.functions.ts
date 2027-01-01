@@ -1,6 +1,7 @@
 // FILE: functions/src/courses/online-courses.functions.ts
 import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { isHqAdminClaims, isHqOrSuperAdminActor } from '../auth/staff-permissions.js';
 import { Timestamp, db } from '../infra/firebase-admin.js';
 import { isDocumentOwnedByPlatform } from '../payments/platform-ownership.js';
 import { assertValidSegment, buildTtlTimestamp } from '../utils/link-guards.js';
@@ -22,14 +23,7 @@ function requireAuthUid(auth?: { uid?: string } | null): string {
 }
 
 function isHqOrSuperAdminToken(token: Record<string, unknown>): boolean {
-  return (
-    token.isSuperAdmin === true ||
-    token.isHqAdmin === true ||
-    token.role === 'super_admin' ||
-    token.role === 'hq_admin' ||
-    token.super_admin === true ||
-    token.hq_admin === true
-  );
+  return isHqAdminClaims(token);
 }
 
 export type CourseEnrollmentStatus =
@@ -344,8 +338,11 @@ export const approveThirdPartyCourseEnrollment = onCall(
         : null;
     const isInstructorOwner = preCourse.instructorId === actorUid;
 
+    const adminAccess = await isHqOrSuperAdminActor(db, actorUid, token);
+    const isPrivilegedAdmin = adminAccess.isSuperAdmin || adminAccess.isHqAdmin;
+
     let isAuthorizedOrgAdmin = false;
-    if (!isInstructorOwner && !isHqOrSuperAdminToken(token) && orgId) {
+    if (!isInstructorOwner && !isPrivilegedAdmin && orgId) {
       const memSnap = await db
         .collection('memberships')
         .doc(`${orgId}_${actorUid}`)
@@ -364,6 +361,7 @@ export const approveThirdPartyCourseEnrollment = onCall(
     if (
       !isInstructorOwner &&
       !isAuthorizedOrgAdmin &&
+      !isPrivilegedAdmin &&
       !isHqOrSuperAdminToken(token)
     ) {
       throw new HttpsError(

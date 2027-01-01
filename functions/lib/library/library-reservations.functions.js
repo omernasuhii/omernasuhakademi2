@@ -5,6 +5,7 @@ exports.assertLibraryStaff = assertLibraryStaff;
 // FILE: functions/src/library/library-reservations.functions.ts
 const node_crypto_1 = require("node:crypto");
 const https_1 = require("firebase-functions/v2/https");
+const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
 const FUNCTION_OPTIONS = {
@@ -22,12 +23,7 @@ function requireAuthUid(auth) {
     return uid;
 }
 function isHqOrSuperAdmin(claims) {
-    return (claims.isSuperAdmin === true ||
-        claims.role === 'super_admin' ||
-        claims.super_admin === true ||
-        claims.isHqAdmin === true ||
-        claims.role === 'hq_admin' ||
-        claims.hq_admin === true);
+    return (0, staff_permissions_js_1.isHqAdminClaims)(claims);
 }
 function getTodayIsoInIstanbul() {
     const formatter = new Intl.DateTimeFormat('en-CA', {
@@ -126,6 +122,10 @@ async function assertLibraryStaff(firestoreDb, actorUid, actorClaims, orgId, all
         throw new https_1.HttpsError('failed-precondition', 'ORG_SUSPENDED: Kütüphane hesabı şu anda aktif değil.');
     }
     if (isHqOrSuperAdmin(claims)) {
+        return { orgId: cleanOrgId, orgData, isAdminBypass: true };
+    }
+    const actorAdmin = await (0, staff_permissions_js_1.isHqOrSuperAdminActor)(firestoreDb, actorUid, claims);
+    if (actorAdmin.isSuperAdmin || actorAdmin.isHqAdmin) {
         return { orgId: cleanOrgId, orgData, isAdminBypass: true };
     }
     if (!membershipSnap.exists) {

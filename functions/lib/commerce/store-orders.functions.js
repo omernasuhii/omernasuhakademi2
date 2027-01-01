@@ -6,6 +6,7 @@ exports.assertPublisherMember = assertPublisherMember;
 // FILE: functions/src/commerce/store-orders.functions.ts
 const node_crypto_1 = require("node:crypto");
 const https_1 = require("firebase-functions/v2/https");
+const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
 const FUNCTION_OPTIONS = {
@@ -49,14 +50,6 @@ function requireAuthUid(auth) {
         throw new https_1.HttpsError('unauthenticated', 'Bu işlem için oturum açmanız gerekmektedir.');
     }
     return uid;
-}
-function isHqOrSuperAdmin(claims) {
-    return (claims.isSuperAdmin === true ||
-        claims.role === 'super_admin' ||
-        claims.super_admin === true ||
-        claims.isHqAdmin === true ||
-        claims.role === 'hq_admin' ||
-        claims.hq_admin === true);
 }
 function buildOrderNumber() {
     const formatter = new Intl.DateTimeFormat('en-CA', {
@@ -104,7 +97,8 @@ async function assertOrgRoleAccess(firestoreDb, actorUid, actorClaims, orgId, ex
     if (orgData.status !== 'active' && orgData.status !== 'trial') {
         throw new https_1.HttpsError('failed-precondition', 'ORG_SUSPENDED: Kurum hesabı askıda olduğu için işlem gerçekleştirilemez.');
     }
-    if (isHqOrSuperAdmin(claims)) {
+    const actorAdmin = await (0, staff_permissions_js_1.isHqOrSuperAdminActor)(firestoreDb, actorUid, claims);
+    if (actorAdmin.isSuperAdmin || actorAdmin.isHqAdmin) {
         return { orgId: cleanOrgId, orgData, isAdminBypass: true };
     }
     if (!memSnap.exists) {
@@ -235,6 +229,8 @@ exports.createStoreOrder = (0, https_1.onCall)(FUNCTION_OPTIONS, async (request)
     const orderNumber = buildOrderNumber();
     const targetStudentId = cleanBeneficiaryId ?? uid;
     const productIds = Array.from(aggregatedQuantities.keys());
+    const callerAdmin = await (0, staff_permissions_js_1.isHqOrSuperAdminActor)(firebase_admin_js_1.db, uid, claims);
+    const isCallerAdminBypass = callerAdmin.isSuperAdmin || callerAdmin.isHqAdmin;
     const result = await firebase_admin_js_1.db.runTransaction(async (tx) => {
         const orgRef = firebase_admin_js_1.db.collection('organizations').doc(cleanSellerOrgId);
         const buyerRef = firebase_admin_js_1.db.collection('users').doc(uid);
@@ -265,7 +261,7 @@ exports.createStoreOrder = (0, https_1.onCall)(FUNCTION_OPTIONS, async (request)
         }
         if (cleanBeneficiaryId &&
             cleanBeneficiaryId !== uid &&
-            !isHqOrSuperAdmin(claims)) {
+            !isCallerAdminBypass) {
             const fData = familySnap?.exists ? familySnap.data() ?? {} : {};
             const kvkk = (fData.kvkkConsent ?? {});
             if (!familySnap?.exists ||
@@ -712,6 +708,8 @@ exports.cancelStudentOrder = (0, https_1.onCall)(FUNCTION_OPTIONS, async (reques
     const reason = typeof data.reason === 'string' && data.reason.trim()
         ? data.reason.trim().slice(0, 300)
         : 'Öğrenci tarafından iptal edildi';
+    const callerAdmin = await (0, staff_permissions_js_1.isHqOrSuperAdminActor)(firebase_admin_js_1.db, uid, claims);
+    const isCallerAdminBypass = callerAdmin.isSuperAdmin || callerAdmin.isHqAdmin;
     const result = await firebase_admin_js_1.db.runTransaction(async (tx) => {
         const orderRef = firebase_admin_js_1.db.collection('store_orders').doc(cleanOrderId);
         const orderSnap = await tx.get(orderRef);
@@ -720,7 +718,7 @@ exports.cancelStudentOrder = (0, https_1.onCall)(FUNCTION_OPTIONS, async (reques
         }
         const orderData = orderSnap.data() ?? {};
         const buyerUid = typeof orderData.buyerUserId === 'string' ? orderData.buyerUserId : '';
-        if (buyerUid !== uid && !isHqOrSuperAdmin(claims)) {
+        if (buyerUid !== uid && !isCallerAdminBypass) {
             throw new https_1.HttpsError('permission-denied', 'Yalnızca kendi siparişinizi iptal edebilirsiniz.');
         }
         const currentStatus = String(orderData.orderStatus ?? '');

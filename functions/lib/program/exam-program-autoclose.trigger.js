@@ -37,6 +37,7 @@ function selectAutoClosableExamBlockIndex(blocks, isSameDay) {
  */
 exports.onExamResultCreatedAutoCloseTask = (0, firestore_1.onDocumentCreated)({
     document: 'exam_results/{examId}',
+    database: firebase_admin_js_1.FIRESTORE_DATABASE_ID,
     region: 'europe-west1',
 }, async (event) => {
     const snap = event.data;

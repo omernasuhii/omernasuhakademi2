@@ -3,27 +3,19 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.updatePayoutAccrualStatus = void 0;
 // FILE: functions/src/payments/payouts-admin.functions.ts
 const https_1 = require("firebase-functions/v2/https");
+const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
 const FUNCTION_OPTIONS = {
     region: 'europe-west1',
     cors: true,
 };
-function requireHqOrSuperAdmin(auth) {
+async function requireHqOrSuperAdmin(auth) {
     const uid = auth?.uid?.trim();
     if (!uid) {
         throw new https_1.HttpsError('unauthenticated', 'Bu işlem için oturum açmanız gerekir.');
     }
-    const claims = auth?.token ?? {};
-    const allowed = claims.isSuperAdmin === true ||
-        claims.role === 'super_admin' ||
-        claims.super_admin === true ||
-        claims.isHqAdmin === true ||
-        claims.role === 'hq_admin' ||
-        claims.hq_admin === true;
-    if (!allowed) {
-        throw new https_1.HttpsError('permission-denied', 'PAYOUT_ADMIN_REQUIRED: Hakediş ödeme durumu yalnızca HQ/SuperAdmin tarafından güncellenebilir.');
-    }
+    await (0, staff_permissions_js_1.assertHqOrSuperAdminActor)(firebase_admin_js_1.db, uid, auth?.token, 'PAYOUT_ADMIN_REQUIRED: Hakediş ödeme durumu yalnızca HQ/SuperAdmin tarafından güncellenebilir.');
     return uid;
 }
 const ALLOWED_TRANSITIONS = {
@@ -38,7 +30,7 @@ const ALLOWED_TRANSITIONS = {
  * - `paid` geçişinde banka dekont referansı zorunludur; dekont no & yönetici notu `audit_logs` içine yazılır.
  */
 exports.updatePayoutAccrualStatus = (0, https_1.onCall)(FUNCTION_OPTIONS, async (request) => {
-    const actorUid = requireHqOrSuperAdmin(request.auth);
+    const actorUid = await requireHqOrSuperAdmin(request.auth);
     const raw = (request.data ?? {});
     const accrualId = (0, link_guards_js_1.assertValidSegment)(raw.accrualId, 'accrualId');
     const nextStatus = raw.nextStatus === 'approved' ||

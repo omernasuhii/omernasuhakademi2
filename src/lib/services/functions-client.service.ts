@@ -651,17 +651,23 @@ function mapFunctionsError(err: unknown, operation: string): AppError {
       { operation }
     );
   }
+  const normalizedMsg = rawMessage.trim().toLowerCase();
+  const isBareInternal = !normalizedMsg || /^internal(?:\s*\[\d+\])?$/.test(normalizedMsg);
   if (
     rawCode.includes('not-found') ||
     rawCode.includes('unavailable') ||
-    rawCode.includes('internal') ||
-    rawMessage.trim().toLowerCase() === 'internal' ||
-    rawMessage.toLowerCase().includes('failed to fetch') ||
-    rawMessage.toLowerCase().includes('cors')
+    (rawCode.includes('internal') && isBareInternal) ||
+    isBareInternal ||
+    normalizedMsg.includes('failed to fetch') ||
+    normalizedMsg.includes('cors')
   ) {
+    console.warn(`[CloudFunctions] Servis erişim hatası (${operation}):`, {
+      rawCode,
+      rawMessage,
+    });
     return new AppError(
       'FUNCTIONS_UNAVAILABLE',
-      'Sunucu servisine şu anda ulaşılamıyor. Lütfen internet bağlantınızı kontrol edip tekrar deneyin.',
+      `Sunucu servisine şu anda ulaşılamıyor (${operation}). Lütfen internet bağlantınızı kontrol edip tekrar deneyin.`,
       'error',
       { operation, rawCode }
     );
@@ -732,7 +738,7 @@ async function invokeWithFallback<TReq, TRes>(
       if (!allowFallback) {
         const prodError = new AppError(
           'FUNCTIONS_UNAVAILABLE',
-          'Sunucu servisine şu anda ulaşılamıyor. Lütfen birkaç saniye sonra tekrar deneyin.',
+          `Sunucu servisine şu anda ulaşılamıyor (${name}). Lütfen birkaç saniye sonra tekrar deneyin.`,
           'error',
           { operation: name, productionFallbackDisabled: true }
         );

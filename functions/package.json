@@ -10,7 +10,7 @@
     "shell": "npm run build && firebase functions:shell"
   },
   "engines": {
-    "node": "20"
+    "node": "22"
   },
   "main": "lib/index.js",
   "dependencies": {

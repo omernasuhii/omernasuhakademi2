@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
+import { isHqOrSuperAdminActor } from '../auth/staff-permissions.js';
 import { getServerSecret } from '../config/server-secrets.js';
 import { db } from '../infra/firebase-admin.js';
 import {
@@ -634,9 +635,12 @@ export const simulateMockPaymentWebhook = onCall(
       throw new HttpsError('not-found', 'Ödeme oturumu bulunamadı.');
     }
     const sessionData = sessionSnap.data() ?? {};
-    const isAdmin =
-      request.auth.token.isSuperAdmin === true ||
-      request.auth.token.isHqAdmin === true;
+    const adminAccess = await isHqOrSuperAdminActor(
+      db,
+      request.auth.uid,
+      request.auth.token as Record<string, unknown>
+    );
+    const isAdmin = adminAccess.isSuperAdmin || adminAccess.isHqAdmin;
     if (sessionData.userId !== request.auth.uid && !isAdmin) {
       throw new HttpsError(
         'permission-denied',

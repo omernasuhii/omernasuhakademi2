@@ -8,6 +8,7 @@ exports.assertItemOwnedByPlatform = assertItemOwnedByPlatform;
 // FILE: functions/src/payments/platform-ownership.ts
 const auth_1 = require("firebase-admin/auth");
 const https_1 = require("firebase-functions/v2/https");
+const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 exports.ALLOWED_FIRST_PARTY_PAYMENT_TYPES = new Set([
     'wallet_topup',
@@ -54,9 +55,7 @@ async function isFirstPartyPlatformOwner(ownerUid) {
     try {
         const authRecord = await (0, auth_1.getAuth)().getUser(cleanUid);
         const claims = (authRecord.customClaims ?? {});
-        if (claims.isSuperAdmin === true ||
-            claims.isHqAdmin === true ||
-            (typeof claims.role === 'string' && PLATFORM_ADMIN_ROLES.has(claims.role))) {
+        if ((0, staff_permissions_js_1.isHqAdminClaims)(claims)) {
             return true;
         }
     }

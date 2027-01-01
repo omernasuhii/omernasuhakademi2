@@ -226,13 +226,16 @@ export function PanelShellLayout({
   }, [activePathname, applyCoachRouteGuard, navigateTo]);
 
   const rolePermissionsMap = useMemo<RolePermissionsMap>(() => {
+    if (claims.isSuperAdmin || activeRoleId === 'super_admin') {
+      return { [activeRoleId]: { '*': true } };
+    }
     const merged: Record<string, boolean> = {};
     if (isStaffRoleId(activeRoleId)) {
       for (const permKey of DEFAULT_STAFF_ROLE_PERMISSIONS[activeRoleId] ?? []) merged[permKey] = true;
     }
     for (const [key, allowed] of Object.entries(effectivePermissions)) merged[key] = allowed;
     return { [activeRoleId]: merged };
-  }, [activeRoleId, effectivePermissions]);
+  }, [activeRoleId, claims.isSuperAdmin, effectivePermissions]);
 
   const entitlementFeatures = useMemo(() => extractEntitlementFeatures(profile?.entitlementSnapshot), [profile?.entitlementSnapshot]);
 

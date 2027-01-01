@@ -2,6 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import type { Firestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { isHqAdminClaims, isHqOrSuperAdminActor } from '../auth/staff-permissions.js';
 import { db, Timestamp } from '../infra/firebase-admin.js';
 import { assertValidSegment, buildTtlTimestamp } from '../utils/link-guards.js';
 
@@ -38,14 +39,7 @@ function requireAuthUid(auth?: { uid?: string } | null): string {
 }
 
 function isHqOrSuperAdmin(claims: Record<string, unknown>): boolean {
-  return (
-    claims.isSuperAdmin === true ||
-    claims.role === 'super_admin' ||
-    claims.super_admin === true ||
-    claims.isHqAdmin === true ||
-    claims.role === 'hq_admin' ||
-    claims.hq_admin === true
-  );
+  return isHqAdminClaims(claims);
 }
 
 function getTodayIsoInIstanbul(): string {
@@ -173,6 +167,10 @@ export async function assertLibraryStaff(
   }
 
   if (isHqOrSuperAdmin(claims)) {
+    return { orgId: cleanOrgId, orgData, isAdminBypass: true };
+  }
+  const actorAdmin = await isHqOrSuperAdminActor(firestoreDb, actorUid, claims);
+  if (actorAdmin.isSuperAdmin || actorAdmin.isHqAdmin) {
     return { orgId: cleanOrgId, orgData, isAdminBypass: true };
   }
 

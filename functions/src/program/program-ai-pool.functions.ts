@@ -5,6 +5,7 @@ import {
   detectPromptInjectionRisk,
   sanitizeForRagAndPrompt,
 } from '../ai/pii-rag-sanitizer.js';
+import { isSuperAdminActor } from '../auth/staff-permissions.js';
 import { getServerSecret } from '../config/server-secrets.js';
 import { db, FieldValue } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
@@ -73,7 +74,7 @@ async function assertAuthorizedPoolDistributor(
     );
   }
   const claims = (auth.token ?? {}) as Record<string, unknown>;
-  if (claims.isSuperAdmin === true) {
+  if (await isSuperAdminActor(db, auth.uid, claims)) {
     return { uid: auth.uid, roleId: 'super_admin' };
   }
   if (claims.roleId === 'parent') {

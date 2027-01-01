@@ -244,23 +244,37 @@ async function fetchOrGetCachedRoleDoc(roleId: RoleId): Promise<RbacRoleDoc> {
   return fallback;
 }
 
+function isSuperAdminSession(): boolean {
+  const authState = authStore.getState();
+  const ctx = contextStore.getState();
+  return Boolean(
+    authState.claims.isSuperAdmin ||
+      ctx.activeRoleId === ROLE_IDS.SUPER_ADMIN ||
+      authState.profile?.activeRoleContext?.roleId === ROLE_IDS.SUPER_ADMIN
+  );
+}
+
 async function recomputeRbacForActiveContext(): Promise<void> {
   const ctx = contextStore.getState();
   const authState = authStore.getState();
-  const isSuperAdmin = Boolean(authState.claims.isSuperAdmin);
+  const isSuperAdmin = Boolean(
+    authState.claims.isSuperAdmin || ctx.activeRoleId === ROLE_IDS.SUPER_ADMIN
+  );
   const roleId = ctx.activeRoleId;
   const overrides = ctx.activeMembership?.permissionOverrides ?? null;
 
   // Senkron başlangıç: uzak doküman gelene kadar yerel sistem rol şablonunu anında uygula
   const immediateRoleDoc =
     roleVersionCache.get(roleId) ?? createFallbackRoleDoc(roleId);
-  const immediatePerms = computeEffectivePermissions(immediateRoleDoc, overrides);
+  const immediatePerms = computeEffectivePermissions(
+    immediateRoleDoc,
+    overrides,
+    { isSuperAdmin }
+  );
   currentRbacState = {
     isLoaded: true,
     activeRoleDoc: immediateRoleDoc,
-    effectivePermissions: isSuperAdmin
-      ? { ...immediatePerms, '*': true }
-      : immediatePerms,
+    effectivePermissions: isSuperAdmin ? { '*': true } : immediatePerms,
     allowedPanels: isSuperAdmin ? ['*'] : (immediateRoleDoc.allowedPanels ?? []),
     allowedRoutes: isSuperAdmin ? ['*'] : (immediateRoleDoc.allowedRoutes ?? []),
   };
@@ -275,20 +289,21 @@ async function recomputeRbacForActiveContext(): Promise<void> {
   if (contextStore.getState().activeRoleId !== roleId) {
     return;
   }
-  const latestIsSuperAdmin = Boolean(authStore.getState().claims.isSuperAdmin);
+  const latestIsSuperAdmin = Boolean(
+    authStore.getState().claims.isSuperAdmin || roleId === ROLE_IDS.SUPER_ADMIN
+  );
   const latestOverrides =
     contextStore.getState().activeMembership?.permissionOverrides ?? null;
   const effectivePermissions = computeEffectivePermissions(
     roleDoc,
-    latestOverrides
+    latestOverrides,
+    { isSuperAdmin: latestIsSuperAdmin }
   );
 
   currentRbacState = {
     isLoaded: true,
     activeRoleDoc: roleDoc,
-    effectivePermissions: latestIsSuperAdmin
-      ? { ...effectivePermissions, '*': true }
-      : effectivePermissions,
+    effectivePermissions: latestIsSuperAdmin ? { '*': true } : effectivePermissions,
     allowedPanels: latestIsSuperAdmin ? ['*'] : (roleDoc.allowedPanels ?? []),
     allowedRoutes: latestIsSuperAdmin ? ['*'] : (roleDoc.allowedRoutes ?? []),
   };
@@ -298,17 +313,20 @@ async function recomputeRbacForActiveContext(): Promise<void> {
 export function checkAccess(options: CheckAccessOptions = {}): AccessDecision {
   const authState = authStore.getState();
   const ctx = contextStore.getState();
+  const isSuperAdmin = isSuperAdminSession();
 
   return evaluateAccess({
     isAuthenticated: Boolean(authState.firebaseUser),
-    isSuperAdmin: authState.claims.isSuperAdmin,
+    isSuperAdmin,
     isDemo: authState.isDemo,
     isDemoExpired: authState.isDemoExpired,
     roleId: ctx.activeRoleId,
     contextType: ctx.activeContextType,
-    effectivePermissions: currentRbacState.effectivePermissions,
-    allowedPanels: currentRbacState.allowedPanels,
-    allowedRoutes: currentRbacState.allowedRoutes,
+    effectivePermissions: isSuperAdmin
+      ? { '*': true }
+      : currentRbacState.effectivePermissions,
+    allowedPanels: isSuperAdmin ? ['*'] : currentRbacState.allowedPanels,
+    allowedRoutes: isSuperAdmin ? ['*'] : currentRbacState.allowedRoutes,
     orgEnabledModules: ctx.activeOrganization?.enabledModules ?? null,
     coachingAccessStatus: ctx.coachingLockState.accessStatus,
     coachingLockedFeatures: ctx.coachingLockState.lockedFeatures,
@@ -324,28 +342,42 @@ export function checkAccess(options: CheckAccessOptions = {}): AccessDecision {
 }
 
 export function can(permissionKey: string): boolean {
+  if (authStore.getState().firebaseUser && isSuperAdminSession()) {
+    return true;
+  }
   return checkAccess({ requiredPermissions: [permissionKey] }).allowed;
 }
 
 export function canAny(keys: readonly string[]): boolean {
+  if (authStore.getState().firebaseUser && isSuperAdminSession()) {
+    return true;
+  }
   return checkAccess({ anyOfPermissions: keys }).allowed;
 }
 
 export function canAll(keys: readonly string[]): boolean {
+  if (authStore.getState().firebaseUser && isSuperAdminSession()) {
+    return true;
+  }
   return checkAccess({ requiredPermissions: keys }).allowed;
 }
 
 export function hasPanelAccess(panelKey: PanelKey | string): boolean {
+  if (authStore.getState().firebaseUser && isSuperAdminSession()) {
+    return true;
+  }
   return checkAccess({ panelKey }).allowed;
 }
 
 export function hasRouteAccess(routePath: string): boolean {
+  if (authStore.getState().firebaseUser && isSuperAdminSession()) {
+    return true;
+  }
   return checkAccess({ routePath }).allowed;
 }
 
 export function isModuleEnabled(moduleKey: string): boolean {
-  const authState = authStore.getState();
-  if (authState.claims.isSuperAdmin) {
+  if (isSuperAdminSession()) {
     return true;
   }
   const ctx = contextStore.getState();

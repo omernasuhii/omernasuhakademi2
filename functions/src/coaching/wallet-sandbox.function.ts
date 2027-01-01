@@ -1,5 +1,6 @@
 // FILE: functions/src/coaching/wallet-sandbox.function.ts
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { isSuperAdminActor } from '../auth/staff-permissions.js';
 import { Timestamp, db } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
 
@@ -24,10 +25,7 @@ export const topUpWalletSandbox = onCall(FUNCTION_OPTIONS, async (request) => {
     Boolean(process.env.FIREBASE_EMULATOR_HUB);
   const allowSandboxEnv = process.env.ALLOW_WALLET_SANDBOX === 'true';
   const token = (request.auth?.token ?? {}) as Record<string, unknown>;
-  const isSuperAdmin =
-    token.isSuperAdmin === true ||
-    token.role === 'super_admin' ||
-    token.super_admin === true;
+  const isSuperAdmin = await isSuperAdminActor(db, uid, token);
 
   if (!isEmulator && !allowSandboxEnv && !isSuperAdmin) {
     throw new HttpsError(

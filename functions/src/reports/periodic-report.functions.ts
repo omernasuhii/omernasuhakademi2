@@ -2,6 +2,7 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { getStorage } from 'firebase-admin/storage';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { isHqOrSuperAdminActor } from '../auth/staff-permissions.js';
 import { getServerSecret } from '../config/server-secrets.js';
 import { adminApp, db, Timestamp } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
@@ -191,14 +192,8 @@ export const generatePeriodicReportPdf = onCall(
 
     const reportData = (reportSnap.data() ?? {}) as Record<string, unknown>;
     const tokenClaims = (request.auth?.token ?? {}) as Record<string, unknown>;
-    const isSuperAdmin =
-      tokenClaims.isSuperAdmin === true ||
-      tokenClaims.role === 'super_admin' ||
-      tokenClaims.super_admin === true;
-    const isHqAdmin =
-      isSuperAdmin ||
-      tokenClaims.isHqAdmin === true ||
-      tokenClaims.role === 'hq_admin';
+    const actorAccess = await isHqOrSuperAdminActor(db, uid, tokenClaims);
+    const isHqAdmin = actorAccess.isSuperAdmin || actorAccess.isHqAdmin;
 
     const coachId = typeof reportData.coachId === 'string' ? reportData.coachId : null;
     const studentId =
@@ -372,11 +367,8 @@ export const getSharedPeriodicReport = onCall(
       }
 
       const claims = (request.auth?.token ?? {}) as Record<string, unknown>;
-      const isPrivileged =
-        claims.isSuperAdmin === true ||
-        claims.isHqAdmin === true ||
-        claims.role === 'super_admin' ||
-        claims.role === 'hq_admin';
+      const actorAccess = await isHqOrSuperAdminActor(db, callerUid, claims);
+      const isPrivileged = actorAccess.isSuperAdmin || actorAccess.isHqAdmin;
       const studentId =
         typeof reportData.studentId === 'string' ? reportData.studentId : '';
       const coachId =

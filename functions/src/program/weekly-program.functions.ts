@@ -1,7 +1,7 @@
 // FILE: functions/src/program/weekly-program.functions.ts
 import type { Transaction } from 'firebase-admin/firestore';
 import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https';
-import { isSuperAdminClaims } from '../auth/staff-permissions.js';
+import { isSuperAdminActor } from '../auth/staff-permissions.js';
 import { db, FieldValue } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
 import {
@@ -186,7 +186,7 @@ export const saveWeeklyProgramTemplate = onCall(CALLABLE_OPTIONS, async (request
   if (!isPlainRecord(data)) throw new HttpsError('invalid-argument', 'INVALID_PAYLOAD');
   const actorUid = request.auth.uid;
   const claims = (request.auth.token ?? {}) as Record<string, unknown>;
-  const isSuper = claims.isSuperAdmin === true || claims.roleId === 'super_admin' || isSuperAdminClaims(claims);
+  const isSuper = await isSuperAdminActor(db, actorUid, claims);
   const [userSnap, memSnap] = await Promise.all([
     db.collection(USERS_COLLECTION).doc(actorUid).get(),
     db.collection(MEMBERSHIPS_COLLECTION).where('userId', '==', actorUid).limit(20).get(),

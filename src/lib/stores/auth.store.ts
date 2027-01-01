@@ -141,6 +141,7 @@ async function extractCustomClaims(user: User): Promise<CustomClaimsState> {
     const isSuperAdmin =
       rawClaims.isSuperAdmin === true ||
       rawClaims.role === 'super_admin' ||
+      rawClaims.roleId === 'super_admin' ||
       rawClaims.super_admin === true;
     return {
       isSuperAdmin,
@@ -148,6 +149,7 @@ async function extractCustomClaims(user: User): Promise<CustomClaimsState> {
         isSuperAdmin ||
         rawClaims.isHqAdmin === true ||
         rawClaims.role === 'hq_admin' ||
+        rawClaims.roleId === 'hq_admin' ||
         rawClaims.hq_admin === true,
     };
   } catch {
@@ -174,7 +176,7 @@ async function hydrateAuthenticatedUser(user: User, cycleId: number): Promise<vo
 
   try {
     const [
-      claims,
+      tokenClaims,
       profile,
       securitySettingDoc,
       membershipsResult,
@@ -246,6 +248,58 @@ async function hydrateAuthenticatedUser(user: User, cycleId: number): Promise<vo
     if (cycleId !== loadCycleCounter) {
       return;
     }
+
+    const activeSuperAdminMembership = membershipsResult.some(
+      (m) =>
+        !m.isDeleted &&
+        m.status === MEMBERSHIP_STATUSES.ACTIVE &&
+        (m.roleId === 'super_admin' ||
+          m.secondaryRoleIds?.includes('super_admin'))
+    );
+    const activeHqAdminMembership = membershipsResult.some(
+      (m) =>
+        !m.isDeleted &&
+        m.status === MEMBERSHIP_STATUSES.ACTIVE &&
+        (m.roleId === 'hq_admin' || m.secondaryRoleIds?.includes('hq_admin'))
+    );
+    const profileRecord = profile as unknown as Record<string, unknown> | null;
+    const profileIsSuperAdmin = Boolean(
+      profileRecord &&
+        profileRecord.isDeleted !== true &&
+        (profileRecord.isSuperAdmin === true ||
+          profileRecord.super_admin === true ||
+          profileRecord.primaryRoleId === 'super_admin' ||
+          profileRecord.primaryRole === 'super_admin' ||
+          profileRecord.roleId === 'super_admin' ||
+          profileRecord.role === 'super_admin' ||
+          profile?.activeRoleContext?.roleId === 'super_admin')
+    );
+    const profileIsHqAdmin = Boolean(
+      profileRecord &&
+        profileRecord.isDeleted !== true &&
+        (profileRecord.isHqAdmin === true ||
+          profileRecord.hq_admin === true ||
+          profileRecord.primaryRoleId === 'hq_admin' ||
+          profileRecord.primaryRole === 'hq_admin' ||
+          profileRecord.roleId === 'hq_admin' ||
+          profileRecord.role === 'hq_admin' ||
+          profileRecord.hqStaffRoleId === 'hq_admin' ||
+          profile?.activeRoleContext?.roleId === 'hq_admin')
+    );
+    const resolvedIsSuperAdmin = Boolean(
+      tokenClaims.isSuperAdmin ||
+        profileIsSuperAdmin ||
+        activeSuperAdminMembership
+    );
+    const claims: CustomClaimsState = {
+      isSuperAdmin: resolvedIsSuperAdmin,
+      isHqAdmin: Boolean(
+        resolvedIsSuperAdmin ||
+          tokenClaims.isHqAdmin ||
+          profileIsHqAdmin ||
+          activeHqAdminMembership
+      ),
+    };
 
     const demoState = computeDemoSandboxState(profile, membershipsResult);
     const needsOnboarding =

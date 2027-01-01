@@ -1,6 +1,7 @@
 // FILE: functions/src/institution/institution-ops.functions.ts
 import type { Firestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { isSuperAdminActor } from '../auth/staff-permissions.js';
 import { db, FieldValue, Timestamp } from '../infra/firebase-admin.js';
 import {
   assertValidSegment,
@@ -97,9 +98,8 @@ export async function assertInstitutionAdmin(
 
   const actorUserData = actorUserSnap.exists ? (actorUserSnap.data() ?? {}) : {};
   const isSuperAdmin =
-    actorClaims?.isSuperAdmin === true ||
-    actorClaims?.role === 'super_admin' ||
-    actorUserData.primaryRoleId === 'super_admin';
+    actorUserData.primaryRoleId === 'super_admin' ||
+    (await isSuperAdminActor(firestoreDb, actorUid, actorClaims));
 
   if (isSuperAdmin) {
     return { orgId: cleanOrgId, orgData, isSuperAdmin: true };

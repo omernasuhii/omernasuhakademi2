@@ -1,6 +1,7 @@
 // FILE: functions/src/billing/subscriptions-lifecycle.functions.ts
 import type { Firestore, Transaction } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { isHqAdminClaims } from '../auth/staff-permissions.js';
 import { db, FieldValue, Timestamp } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
 import {
@@ -25,19 +26,7 @@ const REGION = 'europe-west1';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function isAdminAuthToken(token: Record<string, unknown> | undefined): boolean {
-  if (!token) return false;
-  const bootstrapEmail =
-    process.env.BOOTSTRAP_SUPER_ADMIN_EMAIL?.trim().toLowerCase() ?? '';
-  const email = typeof token.email === 'string' ? token.email.trim().toLowerCase() : '';
-  return (
-    token.isSuperAdmin === true ||
-    token.isHqAdmin === true ||
-    token.role === 'super_admin' ||
-    token.role === 'hq_admin' ||
-    (bootstrapEmail.length > 0 &&
-      email === bootstrapEmail &&
-      token.email_verified === true)
-  );
+  return isHqAdminClaims(token);
 }
 
 export async function loadGlobalFinancialPolicy(

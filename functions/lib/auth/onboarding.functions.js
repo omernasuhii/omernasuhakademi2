@@ -6,6 +6,7 @@ exports.assertOnboardingRoleAllowed = assertOnboardingRoleAllowed;
 // FILE: functions/src/auth/onboarding.functions.ts
 const node_crypto_1 = require("node:crypto");
 const https_1 = require("firebase-functions/v2/https");
+const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
 const whatsapp_otp_functions_js_1 = require("./whatsapp-otp.functions.js");
@@ -157,8 +158,8 @@ exports.completeUserOnboarding = (0, https_1.onCall)({
         throw new https_1.HttpsError('unauthenticated', 'UNAUTHENTICATED: Oturum doğrulaması gereklidir.');
     }
     const uid = request.auth.uid;
-    const token = request.auth.token;
-    const isSuperAdminClaim = token.isSuperAdmin === true;
+    const token = (request.auth.token ?? {});
+    const isSuperAdminClaim = await (0, staff_permissions_js_1.isSuperAdminActor)(firebase_admin_js_1.db, uid, token);
     const userRef = firebase_admin_js_1.db.collection('users').doc(uid);
     const preCheckSnap = await userRef.get();
     if (preCheckSnap.exists) {
