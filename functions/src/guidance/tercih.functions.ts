@@ -8,6 +8,7 @@ import {
 } from '../ai/ai-quota.service.js';
 import { callGeminiStructured } from '../ai/gemini-client.js';
 import { isSuperAdminActor } from '../auth/staff-permissions.js';
+import { GEMINI_SECRETS } from '../config/server-secrets.js';
 import { db } from '../infra/firebase-admin.js';
 
 const GUIDANCE_DEPARTMENTS_COLLECTION = 'guidance_departments' as const;
@@ -275,7 +276,7 @@ function buildDeterministicBuckets(
  * ön-filtreli (Pre-Filtered RBAC RAG) Hayal / Hedef / Güvenli tercih stratejisi üretir.
  */
 export const getTercihAiRecommendation = onCall(
-  { region: 'europe-west1', timeoutSeconds: 45 },
+  { region: 'europe-west1', timeoutSeconds: 45, secrets: GEMINI_SECRETS },
   async (request) => {
     if (!request.auth?.uid) {
       throw new HttpsError('unauthenticated', 'AI Tercih önerisi için oturum açmanız gerekiyor.');

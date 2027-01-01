@@ -1,5 +1,6 @@
 // FILE: functions/src/ai/general-ai-proxy.functions.ts
 import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https';
+import { GEMINI_SECRETS } from '../config/server-secrets.js';
 import { db } from '../infra/firebase-admin.js';
 import { recordAiUsageLog } from './ai-quota.service.js';
 import {
@@ -14,7 +15,8 @@ const CALLABLE_OPTIONS = {
   timeoutSeconds: 60,
   memory: '256MiB' as const,
   maxInstances: 20,
-} as const;
+  secrets: GEMINI_SECRETS,
+};
 
 const MAX_PROMPT_LENGTH = 24_000;
 const MAX_SYSTEM_INSTRUCTION_LENGTH = 8_000;

@@ -116,6 +116,7 @@ exports.checkRegistrationAvailability = (0, https_1.onCall)({ region: 'europe-we
 exports.sendWhatsAppOtp = (0, https_1.onCall)({
     region: 'europe-west1',
     cors: true,
+    secrets: server_secrets_js_1.TWILIO_SECRETS,
 }, async (request) => {
     const data = (request.data ?? {});
     const rawPhone = typeof data.phone === 'string' ? data.phone : '';
@@ -212,6 +213,7 @@ exports.sendWhatsAppOtp = (0, https_1.onCall)({
 exports.verifyWhatsAppOtp = (0, https_1.onCall)({
     region: 'europe-west1',
     cors: true,
+    secrets: server_secrets_js_1.TWILIO_HMAC_SECRETS,
 }, async (request) => {
     const data = (request.data ?? {});
     let challengeId = typeof data.challengeId === 'string' ? data.challengeId.trim() : '';

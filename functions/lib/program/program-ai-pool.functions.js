@@ -16,6 +16,7 @@ const CALLABLE_OPTIONS = {
     timeoutSeconds: 60,
     memory: '256MiB',
     maxInstances: 20,
+    secrets: server_secrets_js_1.GEMINI_SECRETS,
 };
 const GEMINI_POOL_MODEL = 'gemini-helium';
 function isFunctionsEmulatorMode() {

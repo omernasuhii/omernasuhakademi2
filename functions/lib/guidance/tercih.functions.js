@@ -7,6 +7,7 @@ const https_1 = require("firebase-functions/v2/https");
 const ai_quota_service_js_1 = require("../ai/ai-quota.service.js");
 const gemini_client_js_1 = require("../ai/gemini-client.js");
 const staff_permissions_js_1 = require("../auth/staff-permissions.js");
+const server_secrets_js_1 = require("../config/server-secrets.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const GUIDANCE_DEPARTMENTS_COLLECTION = 'guidance_departments';
 const MAX_FETCH_DOCS = 600;
@@ -231,7 +232,7 @@ function buildDeterministicBuckets(candidates, studentRank) {
  * Öğrencinin sıralamasına ve tercihlerine göre `guidance_departments` içinden
  * ön-filtreli (Pre-Filtered RBAC RAG) Hayal / Hedef / Güvenli tercih stratejisi üretir.
  */
-exports.getTercihAiRecommendation = (0, https_1.onCall)({ region: 'europe-west1', timeoutSeconds: 45 }, async (request) => {
+exports.getTercihAiRecommendation = (0, https_1.onCall)({ region: 'europe-west1', timeoutSeconds: 45, secrets: server_secrets_js_1.GEMINI_SECRETS }, async (request) => {
     if (!request.auth?.uid) {
         throw new https_1.HttpsError('unauthenticated', 'AI Tercih önerisi için oturum açmanız gerekiyor.');
     }

@@ -6,6 +6,7 @@ const firestore_1 = require("firebase-functions/v2/firestore");
 const https_1 = require("firebase-functions/v2/https");
 const scheduler_1 = require("firebase-functions/v2/scheduler");
 const staff_permissions_js_1 = require("../auth/staff-permissions.js");
+const server_secrets_js_1 = require("../config/server-secrets.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const channel_adapters_js_1 = require("./channel-adapters.js");
 const comms_utils_js_1 = require("./comms-utils.js");
@@ -229,6 +230,7 @@ exports.runDailyCoachingWalletExpiryReminders = (0, scheduler_1.onSchedule)({
     schedule: '0 9 * * *',
     timeZone: 'Europe/Istanbul',
     region: REGION,
+    secrets: server_secrets_js_1.TWILIO_SECRETS,
 }, async () => {
     await executeWalletExpiryScanner();
 });
@@ -238,6 +240,7 @@ exports.runDailyCoachingWalletExpiryReminders = (0, scheduler_1.onSchedule)({
 exports.runUpcomingAppointmentReminders = (0, scheduler_1.onSchedule)({
     schedule: 'every 30 minutes',
     region: REGION,
+    secrets: server_secrets_js_1.TWILIO_SECRETS,
 }, async () => {
     await executeUpcomingAppointmentsScanner();
 });
@@ -249,6 +252,7 @@ exports.onPeriodicReportWrittenNotify = (0, firestore_1.onDocumentWritten)({
     document: 'periodic_reports/{reportId}',
     database: firebase_admin_js_1.FIRESTORE_DATABASE_ID,
     region: REGION,
+    secrets: server_secrets_js_1.TWILIO_SECRETS,
 }, async (event) => {
     const afterData = event.data?.after.data();
     if (!afterData)
@@ -305,6 +309,7 @@ exports.onTurnstileLogCreatedNotify = (0, firestore_1.onDocumentCreated)({
     document: 'turnstile_logs/{logId}',
     database: firebase_admin_js_1.FIRESTORE_DATABASE_ID,
     region: REGION,
+    secrets: server_secrets_js_1.TWILIO_SECRETS,
 }, async (event) => {
     const snap = event.data;
     if (!snap)
@@ -366,6 +371,7 @@ exports.onTurnstileLogCreatedNotify = (0, firestore_1.onDocumentCreated)({
  */
 exports.sendTestChannelNotification = (0, https_1.onCall)({
     region: REGION,
+    secrets: server_secrets_js_1.TWILIO_SECRETS,
 }, async (request) => {
     if (!request.auth?.uid) {
         throw new https_1.HttpsError('unauthenticated', 'Oturum açmanız gerekiyor.');
@@ -443,6 +449,7 @@ exports.sendTestChannelNotification = (0, https_1.onCall)({
  */
 exports.runCommsAutomationNow = (0, https_1.onCall)({
     region: REGION,
+    secrets: server_secrets_js_1.TWILIO_SECRETS,
 }, async (request) => {
     if (!request.auth?.uid) {
         throw new https_1.HttpsError('unauthenticated', 'Oturum açmanız gerekiyor.');
@@ -473,6 +480,7 @@ exports.runCommsAutomationNow = (0, https_1.onCall)({
  */
 exports.handleWhatsAppStatusWebhook = (0, https_1.onRequest)({
     region: REGION,
+    secrets: server_secrets_js_1.TWILIO_SECRETS,
 }, async (req, res) => {
     if (req.method !== 'POST') {
         res.status(405).json({ ok: false, error: 'method_not_allowed' });

@@ -4,7 +4,7 @@ import {
   isHqOrSuperAdminActor,
   isSuperAdminActor,
 } from '../auth/staff-permissions.js';
-import { hasServerSecret } from '../config/server-secrets.js';
+import { ALL_SERVER_SECRETS, hasServerSecret } from '../config/server-secrets.js';
 import { db, FieldValue } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
 
@@ -106,6 +106,7 @@ export const getSystemGoLiveReadiness = onCall(
     region: REGION,
     cors: true,
     timeoutSeconds: 30,
+    secrets: ALL_SERVER_SECRETS,
   },
   async (request): Promise<GoLiveReadinessReport> => {
     if (!request.auth) {
@@ -283,6 +284,7 @@ export const getServerSecretsStatus = onCall(
     cors: true,
     timeoutSeconds: 15,
     memory: '256MiB',
+    secrets: ALL_SERVER_SECRETS,
   },
   async (request): Promise<{ secrets: GoLiveReadinessReport['secrets'] }> => {
     if (!request.auth?.uid) {

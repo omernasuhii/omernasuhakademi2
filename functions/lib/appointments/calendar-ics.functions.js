@@ -133,7 +133,7 @@ function toSafeDate(raw) {
     return null;
 }
 /** Oturum açmış kullanıcı için token korumalı `.ics` abonelik bağlantısı üretir. */
-exports.issueCalendarFeedToken = (0, https_1.onCall)({ region: REGION }, async (request) => {
+exports.issueCalendarFeedToken = (0, https_1.onCall)({ region: REGION, secrets: server_secrets_js_1.TWILIO_HMAC_SECRETS }, async (request) => {
     const uid = request.auth?.uid;
     if (!uid) {
         throw new https_1.HttpsError('unauthenticated', 'Takvim bağlantısı almak için oturum açmanız gerekiyor.');
@@ -158,7 +158,7 @@ exports.issueCalendarFeedToken = (0, https_1.onCall)({ region: REGION }, async (
  * Kullanıcının randevularını (`appointments`) ve önümüzdeki 14 günün saatli
  * çalışma bloklarını (`daily_programs`) RFC 5545 takvimi olarak sunar.
  */
-exports.calendarFeedIcs = (0, https_1.onRequest)({ region: REGION, cors: true }, async (req, res) => {
+exports.calendarFeedIcs = (0, https_1.onRequest)({ region: REGION, cors: true, secrets: server_secrets_js_1.TWILIO_HMAC_SECRETS }, async (req, res) => {
     const uid = typeof req.query.uid === 'string' ? req.query.uid.trim() : '';
     const token = typeof req.query.token === 'string' ? req.query.token.trim() : '';
     const check = verifyCalendarFeedToken(token, uid);

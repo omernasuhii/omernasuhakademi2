@@ -6,6 +6,7 @@ const https_1 = require("firebase-functions/v2/https");
 const scheduler_1 = require("firebase-functions/v2/scheduler");
 const channel_adapters_js_1 = require("../comms/channel-adapters.js");
 const comms_utils_js_1 = require("../comms/comms-utils.js");
+const server_secrets_js_1 = require("../config/server-secrets.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
 const pricing_engine_js_1 = require("./pricing-engine.js");
@@ -324,10 +325,11 @@ exports.executeSubscriptionReminders = (0, scheduler_1.onSchedule)({
     schedule: '0 19 * * *',
     timeZone: 'Europe/Istanbul',
     region: REGION,
+    secrets: server_secrets_js_1.TWILIO_SECRETS,
 }, async () => {
     await runSubscriptionRemindersCore(firebase_admin_js_1.db);
 });
-exports.runSubscriptionRemindersNow = (0, https_1.onCall)({ region: REGION, cors: true }, async (request) => {
+exports.runSubscriptionRemindersNow = (0, https_1.onCall)({ region: REGION, cors: true, secrets: server_secrets_js_1.TWILIO_SECRETS }, async (request) => {
     if (!request.auth) {
         throw new https_1.HttpsError('unauthenticated', 'Oturum doğrulaması gereklidir.');
     }

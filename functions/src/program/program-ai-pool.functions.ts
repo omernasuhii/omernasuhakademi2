@@ -6,7 +6,7 @@ import {
   sanitizeForRagAndPrompt,
 } from '../ai/pii-rag-sanitizer.js';
 import { isSuperAdminActor } from '../auth/staff-permissions.js';
-import { getServerSecret } from '../config/server-secrets.js';
+import { GEMINI_SECRETS, getServerSecret } from '../config/server-secrets.js';
 import { db, FieldValue } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
 import {
@@ -24,7 +24,8 @@ const CALLABLE_OPTIONS = {
   timeoutSeconds: 60,
   memory: '256MiB' as const,
   maxInstances: 20,
-} as const;
+  secrets: GEMINI_SECRETS,
+};
 
 const GEMINI_POOL_MODEL = 'gemini-helium' as const;
 

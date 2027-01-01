@@ -4,6 +4,7 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { sendWhatsAppMessage } from '../comms/channel-adapters.js';
 import { maskRecipientForLog } from '../comms/comms-utils.js';
+import { TWILIO_SECRETS } from '../config/server-secrets.js';
 import { db, Timestamp } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
 import { calculateStudentPackagePricing, resolveEffectiveDeductionParams } from './pricing-engine.js';
@@ -398,6 +399,7 @@ export const executeSubscriptionReminders = onSchedule(
     schedule: '0 19 * * *',
     timeZone: 'Europe/Istanbul',
     region: REGION,
+    secrets: TWILIO_SECRETS,
   },
   async () => {
     await runSubscriptionRemindersCore(db);
@@ -405,7 +407,7 @@ export const executeSubscriptionReminders = onSchedule(
 );
 
 export const runSubscriptionRemindersNow = onCall(
-  { region: REGION, cors: true },
+  { region: REGION, cors: true, secrets: TWILIO_SECRETS },
   async (request) => {
     if (!request.auth) {
       throw new HttpsError('unauthenticated', 'Oturum doğrulaması gereklidir.');

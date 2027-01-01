@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.generateAssessmentAiInsight = exports.generateExamAnalysisAiSummary = void 0;
 // FILE: functions/src/ai/academic-insights.functions.ts
 const https_1 = require("firebase-functions/v2/https");
+const server_secrets_js_1 = require("../config/server-secrets.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
 const ai_quota_service_js_1 = require("./ai-quota.service.js");
@@ -36,6 +37,7 @@ exports.generateExamAnalysisAiSummary = (0, https_1.onCall)({
     region: REGION,
     maxInstances: 20,
     timeoutSeconds: 60,
+    secrets: server_secrets_js_1.GEMINI_SECRETS,
 }, async (request) => {
     const actorUid = request.auth?.uid;
     if (!actorUid) {
@@ -285,6 +287,7 @@ exports.generateAssessmentAiInsight = (0, https_1.onCall)({
     region: REGION,
     maxInstances: 20,
     timeoutSeconds: 60,
+    secrets: server_secrets_js_1.GEMINI_SECRETS,
 }, async (request) => {
     const actorUid = request.auth?.uid;
     if (!actorUid) {

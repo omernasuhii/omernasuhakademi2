@@ -2,7 +2,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { logger } from 'firebase-functions/v2';
 import { onRequest } from 'firebase-functions/v2/https';
-import { getServerSecret } from '../config/server-secrets.js';
+import { getServerSecret, TWILIO_SECRETS } from '../config/server-secrets.js';
 import { db, FieldValue, Timestamp } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
 import {
@@ -122,7 +122,7 @@ function escapeXml(raw: string): string {
  *   serbest mesajları öğrencinin aktif koçuna bildirim olarak iletir.
  */
 export const handleWhatsAppInboundWebhook = onRequest(
-  { region: REGION },
+  { region: REGION, secrets: TWILIO_SECRETS },
   async (req, res) => {
     // 1) Meta GET Challenge doğrulaması
     if (req.method === 'GET') {

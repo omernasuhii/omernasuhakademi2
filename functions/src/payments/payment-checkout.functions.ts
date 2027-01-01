@@ -3,7 +3,7 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { isHqOrSuperAdminActor } from '../auth/staff-permissions.js';
-import { getServerSecret } from '../config/server-secrets.js';
+import { getServerSecret, PAYTR_SECRETS } from '../config/server-secrets.js';
 import { db } from '../infra/firebase-admin.js';
 import {
   calculateCouponDiscount,
@@ -463,6 +463,7 @@ export const createPaymentCheckoutSession = onCall(
   {
     region: REGION,
     maxInstances: 20,
+    secrets: PAYTR_SECRETS,
   },
   async (request): Promise<CreatePaymentCheckoutSessionResult> => {
     if (!request.auth) {

@@ -109,7 +109,7 @@ function escapeXml(raw) {
  * - Gelen mesajı `communication_logs`'a işler; `DURUM`, `ONAY` komutlarını yanıtlar,
  *   serbest mesajları öğrencinin aktif koçuna bildirim olarak iletir.
  */
-exports.handleWhatsAppInboundWebhook = (0, https_1.onRequest)({ region: REGION }, async (req, res) => {
+exports.handleWhatsAppInboundWebhook = (0, https_1.onRequest)({ region: REGION, secrets: server_secrets_js_1.TWILIO_SECRETS }, async (req, res) => {
     // 1) Meta GET Challenge doğrulaması
     if (req.method === 'GET') {
         const mode = typeof req.query['hub.mode'] === 'string' ? req.query['hub.mode'] : '';

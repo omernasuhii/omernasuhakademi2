@@ -4,6 +4,7 @@ exports.aiDistributeWeeklyTasks = exports.fetchYoutubePlaylist = void 0;
 // FILE: functions/src/program/youtube-distributor.functions.ts
 const https_1 = require("firebase-functions/v2/https");
 const staff_permissions_js_1 = require("../auth/staff-permissions.js");
+const server_secrets_js_1 = require("../config/server-secrets.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
 const weekly_program_server_helpers_js_1 = require("./weekly-program-server-helpers.js");
@@ -227,7 +228,7 @@ async function tryEnrichBlocksWithGemini(params) {
     }
 }
 /** 2) Seçili YouTube videolarını sıra korumalı 3 modda haftanın günlerine dağıtır (+ opsiyonel Gemini ipucu). */
-exports.aiDistributeWeeklyTasks = (0, https_1.onCall)(CALLABLE_OPTIONS, async (request) => {
+exports.aiDistributeWeeklyTasks = (0, https_1.onCall)({ ...CALLABLE_OPTIONS, secrets: server_secrets_js_1.GEMINI_SECRETS }, async (request) => {
     const data = request.data;
     if (!(0, weekly_program_server_helpers_js_1.isPlainRecord)(data))
         throw new https_1.HttpsError('invalid-argument', 'INVALID_PAYLOAD');

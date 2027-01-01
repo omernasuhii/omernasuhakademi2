@@ -1,6 +1,7 @@
 // FILE: functions/src/auth/coach-registration.functions.ts
 import { randomBytes } from 'node:crypto';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { TWILIO_HMAC_SECRETS } from '../config/server-secrets.js';
 import { db, Timestamp } from '../infra/firebase-admin.js';
 import { normalizeTurkishPhoneE164 } from '../comms/comms-utils.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
@@ -54,7 +55,7 @@ function cleanString(value: unknown, maxLen: number): string | null {
 }
 
 export const registerEducatorApplication = onCall(
-  { region: 'europe-west1', cors: true },
+  { region: 'europe-west1', cors: true, secrets: TWILIO_HMAC_SECRETS },
   async (request) => {
     if (!request.auth) {
       throw new HttpsError('unauthenticated', 'Oturum doğrulaması gereklidir.');

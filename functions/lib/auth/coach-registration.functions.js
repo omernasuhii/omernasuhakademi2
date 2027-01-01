@@ -4,6 +4,7 @@ exports.updateCoachCustomCode = exports.reviewCoachApprovalAdmin = exports.regis
 // FILE: functions/src/auth/coach-registration.functions.ts
 const node_crypto_1 = require("node:crypto");
 const https_1 = require("firebase-functions/v2/https");
+const server_secrets_js_1 = require("../config/server-secrets.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const comms_utils_js_1 = require("../comms/comms-utils.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
@@ -53,7 +54,7 @@ function cleanString(value, maxLen) {
     const trimmed = value.trim();
     return trimmed ? trimmed.slice(0, maxLen) : null;
 }
-exports.registerEducatorApplication = (0, https_1.onCall)({ region: 'europe-west1', cors: true }, async (request) => {
+exports.registerEducatorApplication = (0, https_1.onCall)({ region: 'europe-west1', cors: true, secrets: server_secrets_js_1.TWILIO_HMAC_SECRETS }, async (request) => {
     if (!request.auth) {
         throw new https_1.HttpsError('unauthenticated', 'Oturum doğrulaması gereklidir.');
     }

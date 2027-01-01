@@ -50,6 +50,7 @@ exports.getSystemGoLiveReadiness = (0, https_1.onCall)({
     region: REGION,
     cors: true,
     timeoutSeconds: 30,
+    secrets: server_secrets_js_1.ALL_SERVER_SECRETS,
 }, async (request) => {
     if (!request.auth) {
         throw new https_1.HttpsError('unauthenticated', 'Bu denetimi çalıştırmak için oturum açmalısınız.');
@@ -195,6 +196,7 @@ exports.getServerSecretsStatus = (0, https_1.onCall)({
     cors: true,
     timeoutSeconds: 15,
     memory: '256MiB',
+    secrets: server_secrets_js_1.ALL_SERVER_SECRETS,
 }, async (request) => {
     if (!request.auth?.uid) {
         throw new https_1.HttpsError('unauthenticated', 'Gizli anahtar durumunu görüntülemek için oturum açmalısınız.');

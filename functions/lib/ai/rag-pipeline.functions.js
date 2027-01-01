@@ -8,6 +8,7 @@ const https_1 = require("firebase-functions/v2/https");
 const scheduler_1 = require("firebase-functions/v2/scheduler");
 const firestore_1 = require("firebase-admin/firestore");
 const staff_permissions_js_1 = require("../auth/staff-permissions.js");
+const server_secrets_js_1 = require("../config/server-secrets.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
 const gemini_client_js_1 = require("./gemini-client.js");
@@ -468,10 +469,11 @@ exports.processAiSyncQueueScheduled = (0, scheduler_1.onSchedule)({
     region: REGION,
     timeZone: 'Europe/Istanbul',
     memory: '256MiB',
+    secrets: server_secrets_js_1.GEMINI_SECRETS,
 }, async () => {
     await processPendingAiSyncQueue(firebase_admin_js_1.db, 30);
 });
-exports.runAiSyncQueueNow = (0, https_1.onCall)({ region: REGION }, async (request) => {
+exports.runAiSyncQueueNow = (0, https_1.onCall)({ region: REGION, secrets: server_secrets_js_1.GEMINI_SECRETS }, async (request) => {
     const actor = await assertSuperAdminCaller(request);
     const payload = (request.data ?? {});
     const maxBatch = typeof payload.maxBatch === 'number' && Number.isFinite(payload.maxBatch)
@@ -494,7 +496,7 @@ exports.runAiSyncQueueNow = (0, https_1.onCall)({ region: REGION }, async (reque
     });
     return summary;
 });
-exports.retryAiSyncQueueItem = (0, https_1.onCall)({ region: REGION }, async (request) => {
+exports.retryAiSyncQueueItem = (0, https_1.onCall)({ region: REGION, secrets: server_secrets_js_1.GEMINI_SECRETS }, async (request) => {
     const actor = await assertSuperAdminCaller(request);
     const payload = (request.data ?? {});
     const queueId = typeof payload.queueId === 'string' ? payload.queueId.trim() : '';
@@ -617,6 +619,7 @@ exports.enqueueManualRagReindex = (0, https_1.onCall)({ region: REGION }, async 
 });
 exports.testGeminiPromptAdmin = (0, https_1.onCall)({
     region: REGION,
+    secrets: server_secrets_js_1.GEMINI_SECRETS,
 }, async (request) => {
     const actor = await assertSuperAdminCaller(request);
     const data = (request.data ?? {});

@@ -2,7 +2,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { logger } from 'firebase-functions/v2';
 import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
-import { getServerSecret } from '../config/server-secrets.js';
+import { getServerSecret, TWILIO_HMAC_SECRETS } from '../config/server-secrets.js';
 import { adminApp, db } from '../infra/firebase-admin.js';
 import { addDaysIsoServer } from '../program/weekly-program-server-helpers.js';
 
@@ -164,7 +164,7 @@ function toSafeDate(raw: unknown): Date | null {
 
 /** Oturum açmış kullanıcı için token korumalı `.ics` abonelik bağlantısı üretir. */
 export const issueCalendarFeedToken = onCall(
-  { region: REGION },
+  { region: REGION, secrets: TWILIO_HMAC_SECRETS },
   async (request) => {
     const uid = request.auth?.uid;
     if (!uid) {
@@ -197,7 +197,7 @@ export const issueCalendarFeedToken = onCall(
  * çalışma bloklarını (`daily_programs`) RFC 5545 takvimi olarak sunar.
  */
 export const calendarFeedIcs = onRequest(
-  { region: REGION, cors: true },
+  { region: REGION, cors: true, secrets: TWILIO_HMAC_SECRETS },
   async (req, res) => {
     const uid = typeof req.query.uid === 'string' ? req.query.uid.trim() : '';
     const token = typeof req.query.token === 'string' ? req.query.token.trim() : '';

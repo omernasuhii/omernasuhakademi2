@@ -15,6 +15,7 @@ const turkish_ttf_pdf_builder_js_1 = require("../utils/turkish-ttf-pdf-builder.j
 const FUNCTION_OPTIONS = {
     region: 'europe-west1',
     cors: true,
+    secrets: server_secrets_js_1.TWILIO_HMAC_SECRETS,
 };
 const REPORT_SHARE_TTL_MS = 30 * 86_400_000;
 function readReportShareHmacKey() {

@@ -3,7 +3,7 @@ import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { getStorage } from 'firebase-admin/storage';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { isHqOrSuperAdminActor } from '../auth/staff-permissions.js';
-import { getServerSecret } from '../config/server-secrets.js';
+import { getServerSecret, TWILIO_HMAC_SECRETS } from '../config/server-secrets.js';
 import { adminApp, db, Timestamp } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
 import { type PeriodicReportPdfMetricRow } from '../utils/minimal-pdf-builder.js';
@@ -12,6 +12,7 @@ import { buildTurkishPeriodicReportPdfBuffer } from '../utils/turkish-ttf-pdf-bu
 const FUNCTION_OPTIONS = {
   region: 'europe-west1' as const,
   cors: true,
+  secrets: TWILIO_HMAC_SECRETS,
 };
 
 const REPORT_SHARE_TTL_MS = 30 * 86_400_000;

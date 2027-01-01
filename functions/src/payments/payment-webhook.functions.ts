@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import { isHqOrSuperAdminActor } from '../auth/staff-permissions.js';
-import { getServerSecret } from '../config/server-secrets.js';
+import { getServerSecret, PAYTR_SECRETS } from '../config/server-secrets.js';
 import { db } from '../infra/firebase-admin.js';
 import {
   roundCurrency,
@@ -531,6 +531,7 @@ export const handlePaymentGatewayWebhook = onRequest(
   {
     region: REGION,
     maxInstances: 30,
+    secrets: PAYTR_SECRETS,
   },
   async (req, res) => {
     if (req.method !== 'POST') {

@@ -424,6 +424,7 @@ async function settlePaymentSessionIdempotent(params) {
 exports.handlePaymentGatewayWebhook = (0, https_1.onRequest)({
     region: REGION,
     maxInstances: 30,
+    secrets: server_secrets_js_1.PAYTR_SECRETS,
 }, async (req, res) => {
     if (req.method !== 'POST') {
         res.status(405).send('METHOD_NOT_ALLOWED');

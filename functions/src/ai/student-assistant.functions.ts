@@ -3,6 +3,7 @@ import { getStorage } from 'firebase-admin/storage';
 import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { isSuperAdminActor } from '../auth/staff-permissions.js';
+import { GEMINI_SECRETS } from '../config/server-secrets.js';
 import { adminApp, db } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
 import {
@@ -513,6 +514,7 @@ function parseStructuredPhotoSolution(rawText: string): StructuredPhotoSolution 
 export const sendStudentAiMessage = onCall(
   {
     region: REGION,
+    secrets: GEMINI_SECRETS,
   },
   async (request) => {
     const uid = assertAuthenticatedUid(request);
@@ -770,6 +772,7 @@ export const sendStudentAiMessage = onCall(
 export const solveQuestionPhotoAi = onCall(
   {
     region: REGION,
+    secrets: GEMINI_SECRETS,
   },
   async (request) => {
     const uid = assertAuthenticatedUid(request);

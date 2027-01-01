@@ -311,6 +311,7 @@ async function requestPaytrIframeToken(params) {
 exports.createPaymentCheckoutSession = (0, https_1.onCall)({
     region: REGION,
     maxInstances: 20,
+    secrets: server_secrets_js_1.PAYTR_SECRETS,
 }, async (request) => {
     if (!request.auth) {
         throw new https_1.HttpsError('unauthenticated', 'Ödeme oturumu başlatmak için giriş yapmalısınız.');

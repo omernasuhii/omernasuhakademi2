@@ -1,5 +1,6 @@
 // FILE: functions/src/ai/academic-insights.functions.ts
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { GEMINI_SECRETS } from '../config/server-secrets.js';
 import { db, FieldValue } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
 import {
@@ -93,6 +94,7 @@ export const generateExamAnalysisAiSummary = onCall<
     region: REGION,
     maxInstances: 20,
     timeoutSeconds: 60,
+    secrets: GEMINI_SECRETS,
   },
   async (request) => {
     const actorUid = request.auth?.uid;
@@ -415,6 +417,7 @@ export const generateAssessmentAiInsight = onCall<
     region: REGION,
     maxInstances: 20,
     timeoutSeconds: 60,
+    secrets: GEMINI_SECRETS,
   },
   async (request) => {
     const actorUid = request.auth?.uid;

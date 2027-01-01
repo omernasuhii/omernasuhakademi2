@@ -3,6 +3,7 @@ import { onDocumentCreated, onDocumentWritten } from 'firebase-functions/v2/fire
 import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { assertHqOrSuperAdminActor } from '../auth/staff-permissions.js';
+import { TWILIO_SECRETS } from '../config/server-secrets.js';
 import {
   db,
   FIRESTORE_DATABASE_ID,
@@ -304,6 +305,7 @@ export const runDailyCoachingWalletExpiryReminders = onSchedule(
     schedule: '0 9 * * *',
     timeZone: 'Europe/Istanbul',
     region: REGION,
+    secrets: TWILIO_SECRETS,
   },
   async () => {
     await executeWalletExpiryScanner();
@@ -317,6 +319,7 @@ export const runUpcomingAppointmentReminders = onSchedule(
   {
     schedule: 'every 30 minutes',
     region: REGION,
+    secrets: TWILIO_SECRETS,
   },
   async () => {
     await executeUpcomingAppointmentsScanner();
@@ -332,6 +335,7 @@ export const onPeriodicReportWrittenNotify = onDocumentWritten(
     document: 'periodic_reports/{reportId}',
     database: FIRESTORE_DATABASE_ID,
     region: REGION,
+    secrets: TWILIO_SECRETS,
   },
   async (event) => {
     const afterData = event.data?.after.data() as Record<string, unknown> | undefined;
@@ -394,6 +398,7 @@ export const onTurnstileLogCreatedNotify = onDocumentCreated(
     document: 'turnstile_logs/{logId}',
     database: FIRESTORE_DATABASE_ID,
     region: REGION,
+    secrets: TWILIO_SECRETS,
   },
   async (event) => {
     const snap = event.data;
@@ -468,6 +473,7 @@ export const onTurnstileLogCreatedNotify = onDocumentCreated(
 export const sendTestChannelNotification = onCall(
   {
     region: REGION,
+    secrets: TWILIO_SECRETS,
   },
   async (request) => {
     if (!request.auth?.uid) {
@@ -566,6 +572,7 @@ export const sendTestChannelNotification = onCall(
 export const runCommsAutomationNow = onCall(
   {
     region: REGION,
+    secrets: TWILIO_SECRETS,
   },
   async (request) => {
     if (!request.auth?.uid) {
@@ -609,6 +616,7 @@ export const runCommsAutomationNow = onCall(
 export const handleWhatsAppStatusWebhook = onRequest(
   {
     region: REGION,
+    secrets: TWILIO_SECRETS,
   },
   async (req, res) => {
     if (req.method !== 'POST') {

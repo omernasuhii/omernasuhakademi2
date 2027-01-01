@@ -4,6 +4,7 @@ import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { isSuperAdminActor } from '../auth/staff-permissions.js';
+import { GEMINI_SECRETS } from '../config/server-secrets.js';
 import { db } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
 import {
@@ -608,6 +609,7 @@ export const processAiSyncQueueScheduled = onSchedule(
     region: REGION,
     timeZone: 'Europe/Istanbul',
     memory: '256MiB',
+    secrets: GEMINI_SECRETS,
   },
   async () => {
     await processPendingAiSyncQueue(db, 30);
@@ -615,7 +617,7 @@ export const processAiSyncQueueScheduled = onSchedule(
 );
 
 export const runAiSyncQueueNow = onCall(
-  { region: REGION },
+  { region: REGION, secrets: GEMINI_SECRETS },
   async (request) => {
     const actor = await assertSuperAdminCaller(request);
     const payload = (request.data ?? {}) as { maxBatch?: unknown };
@@ -646,7 +648,7 @@ export const runAiSyncQueueNow = onCall(
 );
 
 export const retryAiSyncQueueItem = onCall(
-  { region: REGION },
+  { region: REGION, secrets: GEMINI_SECRETS },
   async (request) => {
     const actor = await assertSuperAdminCaller(request);
     const payload = (request.data ?? {}) as { queueId?: unknown };
@@ -816,6 +818,7 @@ export const enqueueManualRagReindex = onCall(
 export const testGeminiPromptAdmin = onCall(
   {
     region: REGION,
+    secrets: GEMINI_SECRETS,
   },
   async (request) => {
     const actor = await assertSuperAdminCaller(request);

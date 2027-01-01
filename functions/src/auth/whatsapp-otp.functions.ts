@@ -10,7 +10,11 @@ import {
 import { getApps, getApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
-import { getServerSecret } from '../config/server-secrets.js';
+import {
+  getServerSecret,
+  TWILIO_HMAC_SECRETS,
+  TWILIO_SECRETS,
+} from '../config/server-secrets.js';
 import { db, Timestamp } from '../infra/firebase-admin.js';
 import { sendWhatsAppMessage } from '../comms/channel-adapters.js';
 import {
@@ -150,6 +154,7 @@ export const sendWhatsAppOtp = onCall(
   {
     region: 'europe-west1',
     cors: true,
+    secrets: TWILIO_SECRETS,
   },
   async (request) => {
     const data = (request.data ?? {}) as Record<string, unknown>;
@@ -270,6 +275,7 @@ export const verifyWhatsAppOtp = onCall(
   {
     region: 'europe-west1',
     cors: true,
+    secrets: TWILIO_HMAC_SECRETS,
   },
   async (request) => {
     const data = (request.data ?? {}) as Record<string, unknown>;

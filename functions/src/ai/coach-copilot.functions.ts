@@ -6,6 +6,7 @@ import {
   type Firestore,
 } from 'firebase-admin/firestore';
 import { isSuperAdminActor } from '../auth/staff-permissions.js';
+import { GEMINI_SECRETS } from '../config/server-secrets.js';
 import { db } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
 import {
@@ -803,6 +804,7 @@ export const generateCoachCopilotResponse = onCall<
     region: REGION,
     maxInstances: 20,
     timeoutSeconds: 60,
+    secrets: GEMINI_SECRETS,
   },
   async (request) => {
     const coachUid = request.auth?.uid?.trim();

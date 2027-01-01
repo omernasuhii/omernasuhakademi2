@@ -7,6 +7,7 @@ const storage_1 = require("firebase-admin/storage");
 const https_1 = require("firebase-functions/v2/https");
 const firestore_1 = require("firebase-admin/firestore");
 const staff_permissions_js_1 = require("../auth/staff-permissions.js");
+const server_secrets_js_1 = require("../config/server-secrets.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const link_guards_js_1 = require("../utils/link-guards.js");
 const gemini_client_js_1 = require("./gemini-client.js");
@@ -368,6 +369,7 @@ function parseStructuredPhotoSolution(rawText) {
 }
 exports.sendStudentAiMessage = (0, https_1.onCall)({
     region: REGION,
+    secrets: server_secrets_js_1.GEMINI_SECRETS,
 }, async (request) => {
     const uid = assertAuthenticatedUid(request);
     const data = (request.data ?? {});
@@ -575,6 +577,7 @@ exports.sendStudentAiMessage = (0, https_1.onCall)({
 });
 exports.solveQuestionPhotoAi = (0, https_1.onCall)({
     region: REGION,
+    secrets: server_secrets_js_1.GEMINI_SECRETS,
 }, async (request) => {
     const uid = assertAuthenticatedUid(request);
     const data = (request.data ?? {});

@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.generateAiTextProxy = void 0;
 // FILE: functions/src/ai/general-ai-proxy.functions.ts
 const https_1 = require("firebase-functions/v2/https");
+const server_secrets_js_1 = require("../config/server-secrets.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const ai_quota_service_js_1 = require("./ai-quota.service.js");
 const gemini_client_js_1 = require("./gemini-client.js");
@@ -12,6 +13,7 @@ const CALLABLE_OPTIONS = {
     timeoutSeconds: 60,
     memory: '256MiB',
     maxInstances: 20,
+    secrets: server_secrets_js_1.GEMINI_SECRETS,
 };
 const MAX_PROMPT_LENGTH = 24_000;
 const MAX_SYSTEM_INSTRUCTION_LENGTH = 8_000;
