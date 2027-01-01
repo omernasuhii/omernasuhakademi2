@@ -1,5 +1,7 @@
 // FILE: functions/src/ai/general-ai-proxy.functions.ts
 import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https';
+import { db } from '../infra/firebase-admin.js';
+import { recordAiUsageLog } from './ai-quota.service.js';
 import {
   callGeminiStructured,
   type GeminiMediaPart,
@@ -33,6 +35,7 @@ export interface GenerateAiTextProxyResult {
 /**
  * Oturumlu kullanıcılar için genel amaçlı sunucu tarafı Gemini metin/görsel proxy fonksiyonu.
  * Prompt enjeksiyon filtresi, PII maskeleme ve zaman aşımı korumasıyla `callGeminiStructured` üzerinden çalışır.
+ * Tüm çağrıların girdi/çıktı token tüketimini merkezi AI kullanım defterine yazar.
  */
 export const generateAiTextProxy = onCall(
   CALLABLE_OPTIONS,
@@ -102,27 +105,64 @@ export const generateAiTextProxy = onCall(
       });
     }
 
-    const result = await callGeminiStructured({
-      taskKind: mediaParts.length > 0 ? 'vision_solve' : 'fast_chat',
-      userPrompt: prompt,
-      systemInstruction,
-      modelOverride,
-      maxOutputTokens,
-      temperature,
-      mediaParts: mediaParts.length > 0 ? mediaParts : undefined,
-      actorUserId: request.auth.uid,
-      routeContext: 'functions/ai/generateAiTextProxy',
-    });
+    const startedAtMs = Date.now();
+    const featureKey =
+      typeof body.featureKey === 'string' && body.featureKey.trim()
+        ? body.featureKey.trim().slice(0, 64)
+        : mediaParts.length > 0
+          ? 'general_ai_vision_proxy'
+          : 'general_ai_text_proxy';
 
-    return {
-      text: result.text,
-      modelUsed: result.modelUsed,
-      tokenUsage: {
+    try {
+      const result = await callGeminiStructured({
+        taskKind: mediaParts.length > 0 ? 'vision_solve' : 'fast_chat',
+        userPrompt: prompt,
+        systemInstruction,
+        modelOverride,
+        maxOutputTokens,
+        temperature,
+        mediaParts: mediaParts.length > 0 ? mediaParts : undefined,
+        actorUserId: request.auth.uid,
+        routeContext: 'functions/ai/generateAiTextProxy',
+      });
+
+      await recordAiUsageLog(db, {
+        featureKey,
+        modelUsed: result.modelUsed,
+        providerMode: result.providerMode,
+        status: 'success',
         promptTokens: result.tokenUsage.promptTokens,
         completionTokens: result.tokenUsage.completionTokens,
         totalTokens: result.tokenUsage.totalTokens,
-      },
-      latencyMs: result.latencyMs,
-    };
+        latencyMs: result.latencyMs,
+        userId: request.auth.uid,
+      }).catch(() => undefined);
+
+      return {
+        text: result.text,
+        modelUsed: result.modelUsed,
+        tokenUsage: {
+          promptTokens: result.tokenUsage.promptTokens,
+          completionTokens: result.tokenUsage.completionTokens,
+          totalTokens: result.tokenUsage.totalTokens,
+        },
+        latencyMs: result.latencyMs,
+      };
+    } catch (error) {
+      await recordAiUsageLog(db, {
+        featureKey,
+        modelUsed: modelOverride,
+        providerMode: 'live',
+        status: 'error',
+        promptTokens: 0,
+        completionTokens: 0,
+        totalTokens: 0,
+        latencyMs: Math.max(1, Date.now() - startedAtMs),
+        userId: request.auth.uid,
+        errorCode:
+          error instanceof HttpsError ? error.code : 'GENERAL_AI_PROXY_ERROR',
+      }).catch(() => undefined);
+      throw error;
+    }
   }
 );

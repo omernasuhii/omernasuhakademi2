@@ -187,15 +187,20 @@ exports.handleWhatsAppInboundWebhook = (0, https_1.onRequest)({ region: REGION }
         const matchedUser = usersSnap.empty ? null : usersSnap.docs[0];
         const userId = matchedUser?.id ?? null;
         const command = classifyInboundWhatsAppCommand(parsed.body);
-        await firebase_admin_js_1.db.collection('communication_logs').add({
+        const maskedPhone = (0, comms_utils_js_1.maskRecipientForLog)('whatsapp', parsed.fromPhoneE164);
+        const inboundRef = firebase_admin_js_1.db.collection('communication_logs').doc();
+        await inboundRef.set({
+            id: inboundRef.id,
+            orgId: null,
             channel: 'whatsapp',
             direction: 'inbound',
-            provider,
+            recipient: maskedPhone,
+            templateName: 'whatsapp_inbound',
             providerMessageId: parsed.providerMessageId,
             userId,
-            recipientMasked: (0, comms_utils_js_1.maskRecipientForLog)('whatsapp', parsed.fromPhoneE164),
             deliveryStatus: 'received',
             payloadSummary: {
+                provider,
                 command,
                 preview: parsed.body.slice(0, 140),
             },
@@ -264,6 +269,25 @@ exports.handleWhatsAppInboundWebhook = (0, https_1.onRequest)({ region: REGION }
             }
         }
         if (provider === 'twilio') {
+            const replyLogRef = firebase_admin_js_1.db.collection('communication_logs').doc();
+            await replyLogRef.set({
+                id: replyLogRef.id,
+                orgId: null,
+                userId,
+                channel: 'whatsapp',
+                direction: 'outbound',
+                recipient: maskedPhone,
+                templateName: 'whatsapp_inbound_autoreply',
+                providerMessageId: parsed.providerMessageId ? `reply_${parsed.providerMessageId}` : null,
+                deliveryStatus: 'sent',
+                payloadSummary: {
+                    provider: 'twilio',
+                    command,
+                    replyPreview: replyText.slice(0, 140),
+                },
+                createdAt: firebase_admin_js_1.FieldValue.serverTimestamp(),
+                expiresAt: firebase_admin_js_1.Timestamp.fromMillis(Date.now() + NINETY_DAYS_MS),
+            }).catch(() => undefined);
             res
                 .status(200)
                 .type('text/xml; charset=utf-8')

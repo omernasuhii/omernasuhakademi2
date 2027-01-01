@@ -1,10 +1,12 @@
 // FILE: src/pages/admin/AdminCommerceFinancePage.tsx
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ArrowUpRight,
   GraduationCap,
   Landmark,
   Layers,
   Percent,
+  PieChart,
   Receipt,
   RefreshCw,
   ShieldCheck,
@@ -38,14 +40,34 @@ import { PaymentGatewayPolicyTab } from './finance/PaymentGatewayPolicyTab';
 import { PaymentsLedgerTab } from './finance/PaymentsLedgerTab';
 
 type CommerceFinanceTabKey =
-  | 'ledger'
   | 'feature_pricing'
   | 'coach_balances'
   | 'coupons'
   | 'auto_discounts'
-  | 'gateway';
+  | 'gateway'
+  | 'ledger';
 
-export function AdminCommerceFinancePage({ page }: PageComponentProps) {
+function resolveInitialAdminFinanceTab(): CommerceFinanceTabKey {
+  if (typeof window === 'undefined') return 'feature_pricing';
+  const param = new URLSearchParams(window.location.search).get('tab');
+  if (param === 'coupons') return 'coupons';
+  if (param === 'orders' || param === 'ledger') return 'ledger';
+  if (param === 'coach_balances') return 'coach_balances';
+  if (param === 'auto_discounts') return 'auto_discounts';
+  if (param === 'gateway') return 'gateway';
+  return 'feature_pricing';
+}
+
+/**
+ * Yönetici Paneli (`/yonetici/ticaret-finans`) — Operasyonel Finans & Fiyatlandırma Ayarları Merkezi.
+ * Paket/özellik fiyatları, koç bakiye müdahaleleri, kuponlar, otomatik indirim kuralları,
+ * 1. taraf ödeme ağ geçidi politikaları ve tahsilat defteri burada yönetilir.
+ * Büyük resim Gelir-Gider (P&L) ve maliyet analizi `/genel-merkez/finans-merkezi` ekranındadır.
+ */
+export function AdminCommerceFinancePage({
+  page,
+  onNavigate,
+}: PageComponentProps) {
   const { t, formatCurrency, formatNumber } = useI18nStore();
   const { checkAccess, can } = useRbacStore();
 
@@ -66,10 +88,20 @@ export function AdminCommerceFinancePage({ page }: PageComponentProps) {
       can('hq.finance.view') ||
       can('*'));
 
-  const [activeTab, setActiveTab] = useState<CommerceFinanceTabKey>('ledger');
+  const canOpenHqExecutive =
+    can('hq.finance.view') || can('admin.system.manage') || can('*');
+
+  const [activeTab, setActiveTab] = useState<CommerceFinanceTabKey>(
+    resolveInitialAdminFinanceTab
+  );
   const [kpis, setKpis] = useState<CommerceFinanceKpis | null>(null);
   const [loadingKpis, setLoadingKpis] = useState(true);
   const [kpisError, setKpisError] = useState<unknown>(null);
+
+  // Sync URL query param (?tab=coupons | ?tab=orders) when navigating via sidebar shortcuts
+  useEffect(() => {
+    setActiveTab(resolveInitialAdminFinanceTab());
+  }, [page.routePath]);
 
   const loadKpis = useCallback(async () => {
     if (!canManageFinance) {
@@ -111,11 +143,6 @@ export function AdminCommerceFinancePage({ page }: PageComponentProps) {
 
   const tabs: readonly TabItem<CommerceFinanceTabKey>[] = [
     {
-      key: 'ledger',
-      label: t('adminCommerceFinance.tabLedger'),
-      icon: <Receipt className="h-4 w-4" />,
-    },
-    {
       key: 'feature_pricing',
       label: t('dualWallet.adminTabFeaturePricing'),
       icon: <Layers className="h-4 w-4" />,
@@ -140,6 +167,11 @@ export function AdminCommerceFinancePage({ page }: PageComponentProps) {
       label: t('adminCommerceFinance.tabGatewayPolicy'),
       icon: <Sliders className="h-4 w-4" />,
     },
+    {
+      key: 'ledger',
+      label: t('adminCommerceFinance.tabLedger'),
+      icon: <Receipt className="h-4 w-4" />,
+    },
   ];
 
   return (
@@ -162,14 +194,26 @@ export function AdminCommerceFinancePage({ page }: PageComponentProps) {
           </p>
         </div>
 
-        <Button
-          variant="secondary"
-          leftIcon={<RefreshCw className="h-4 w-4" />}
-          loading={loadingKpis}
-          onClick={() => void loadKpis()}
-        >
-          {t('common.refresh')}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {canOpenHqExecutive && (
+            <Button
+              variant="outline"
+              leftIcon={<PieChart className="h-4 w-4" />}
+              rightIcon={<ArrowUpRight className="h-3.5 w-3.5" />}
+              onClick={() => onNavigate('/genel-merkez/finans-merkezi')}
+            >
+              {t('adminCommerceFinance.openHqExecutiveCta')}
+            </Button>
+          )}
+          <Button
+            variant="secondary"
+            leftIcon={<RefreshCw className="h-4 w-4" />}
+            loading={loadingKpis}
+            onClick={() => void loadKpis()}
+          >
+            {t('common.refresh')}
+          </Button>
+        </div>
       </header>
 
       {loadingKpis && !kpis ? (
@@ -256,7 +300,6 @@ export function AdminCommerceFinancePage({ page }: PageComponentProps) {
         ariaLabel={t('adminCommerceFinance.pageTitle')}
       />
 
-      {activeTab === 'ledger' && <PaymentsLedgerTab />}
       {activeTab === 'feature_pricing' && (
         <FeatureCatalogPricingTab onPolicySaved={() => void loadKpis()} />
       )}
@@ -268,6 +311,7 @@ export function AdminCommerceFinancePage({ page }: PageComponentProps) {
       {activeTab === 'gateway' && (
         <PaymentGatewayPolicyTab onPolicySaved={() => void loadKpis()} />
       )}
+      {activeTab === 'ledger' && <PaymentsLedgerTab />}
     </div>
   );
 }

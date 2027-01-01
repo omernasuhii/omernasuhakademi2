@@ -3,6 +3,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { sendWhatsAppMessage } from '../comms/channel-adapters.js';
+import { maskRecipientForLog } from '../comms/comms-utils.js';
 import { db, Timestamp } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
 import { calculateStudentPackagePricing, resolveEffectiveDeductionParams } from './pricing-engine.js';
@@ -263,6 +264,25 @@ export async function runSubscriptionRemindersCore(
                 toPhoneRaw: parentPhone,
                 bodyText: `FocusON Akademi Bilgilendirme: ${studentName} için ${pkg.name} abonelik yenilemesine ${daysRemaining} gün kaldı. Yenileme tutarı ${pricing.finalStudentPrice} TL, mevcut cüzdan bakiyesi ${studentBalance} TL'dir. Kesintisiz devam için koçunuzla iletişime geçebilirsiniz.`,
               });
+              const commLogId = `wa_sub_parent_${parentLogId}`;
+              await database.collection('communication_logs').doc(commLogId).set({
+                id: commLogId,
+                orgId: null,
+                userId: parentUid,
+                channel: 'whatsapp',
+                direction: 'outbound',
+                recipient: maskRecipientForLog('whatsapp', parentPhone),
+                templateName: 'parent_renewal_whatsapp',
+                providerMessageId: waResult.providerMessageId ?? null,
+                deliveryStatus: waResult.status,
+                payloadSummary: {
+                  eventType: 'parent_renewal_whatsapp',
+                  studentId: sDoc.id,
+                  deliveryMode: waResult.deliveryMode,
+                },
+                createdAt: Timestamp.now(),
+                expiresAt: buildTtlTimestamp(60),
+              });
               if (waResult.ok) {
                 await parentLogRef.set({
                   id: parentLogId,
@@ -312,6 +332,24 @@ export async function runSubscriptionRemindersCore(
         bodyText: `FocusON Akademi Koç Uyarısı: Önümüzdeki ${daysBefore} günde ${agg.studentCount} öğrencinizin otomatik yenilemesi için toplam ${agg.upcomingDeductionTotal} TL sistem bakiyesi gerekiyor. Mevcut bakiyeniz: ${balances.totalSystemBalance} TL (Eksik: ${deficit} TL).`,
       });
       waStatus = waRes.status;
+      const coachCommLogId = `wa_sub_coach_${coachLogId}`;
+      await database.collection('communication_logs').doc(coachCommLogId).set({
+        id: coachCommLogId,
+        orgId: null,
+        userId: coachId,
+        channel: 'whatsapp',
+        direction: 'outbound',
+        recipient: maskRecipientForLog('whatsapp', coachPhone),
+        templateName: 'coach_upcoming_balance',
+        providerMessageId: waRes.providerMessageId ?? null,
+        deliveryStatus: waRes.status,
+        payloadSummary: {
+          eventType: 'coach_upcoming_balance',
+          deliveryMode: waRes.deliveryMode,
+        },
+        createdAt: nowTs,
+        expiresAt: buildTtlTimestamp(60),
+      });
     }
 
     const batch = database.batch();

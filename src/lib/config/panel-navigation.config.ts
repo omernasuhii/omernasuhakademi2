@@ -1101,7 +1101,6 @@ export const PANEL_NAVIGATION_REGISTRY: Record<PanelContextKey, PanelContextMeta
           {
             id: 'admin.ledger',
             path: '/yonetici/ticaret-finans',
-            matchPrefixes: ['/genel-merkez/finans-merkezi'],
             labelKey: 'panelNav.admin.ledger',
             iconName: 'Wallet',
             requiredStaffPermission: 'finance.view_ledger',

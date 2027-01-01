@@ -3,6 +3,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.generateAiTextProxy = void 0;
 // FILE: functions/src/ai/general-ai-proxy.functions.ts
 const https_1 = require("firebase-functions/v2/https");
+const firebase_admin_js_1 = require("../infra/firebase-admin.js");
+const ai_quota_service_js_1 = require("./ai-quota.service.js");
 const gemini_client_js_1 = require("./gemini-client.js");
 const CALLABLE_OPTIONS = {
     region: 'europe-west1',
@@ -18,6 +20,7 @@ const ALLOWED_IMAGE_MIME_RE = /^image\/(jpeg|png|webp)$/;
 /**
  * Oturumlu kullanıcılar için genel amaçlı sunucu tarafı Gemini metin/görsel proxy fonksiyonu.
  * Prompt enjeksiyon filtresi, PII maskeleme ve zaman aşımı korumasıyla `callGeminiStructured` üzerinden çalışır.
+ * Tüm çağrıların girdi/çıktı token tüketimini merkezi AI kullanım defterine yazar.
  */
 exports.generateAiTextProxy = (0, https_1.onCall)(CALLABLE_OPTIONS, async (request) => {
     if (!request.auth?.uid) {
@@ -61,26 +64,60 @@ exports.generateAiTextProxy = (0, https_1.onCall)(CALLABLE_OPTIONS, async (reque
             bytes: Buffer.from(body.imageBase64, 'base64'),
         });
     }
-    const result = await (0, gemini_client_js_1.callGeminiStructured)({
-        taskKind: mediaParts.length > 0 ? 'vision_solve' : 'fast_chat',
-        userPrompt: prompt,
-        systemInstruction,
-        modelOverride,
-        maxOutputTokens,
-        temperature,
-        mediaParts: mediaParts.length > 0 ? mediaParts : undefined,
-        actorUserId: request.auth.uid,
-        routeContext: 'functions/ai/generateAiTextProxy',
-    });
-    return {
-        text: result.text,
-        modelUsed: result.modelUsed,
-        tokenUsage: {
+    const startedAtMs = Date.now();
+    const featureKey = typeof body.featureKey === 'string' && body.featureKey.trim()
+        ? body.featureKey.trim().slice(0, 64)
+        : mediaParts.length > 0
+            ? 'general_ai_vision_proxy'
+            : 'general_ai_text_proxy';
+    try {
+        const result = await (0, gemini_client_js_1.callGeminiStructured)({
+            taskKind: mediaParts.length > 0 ? 'vision_solve' : 'fast_chat',
+            userPrompt: prompt,
+            systemInstruction,
+            modelOverride,
+            maxOutputTokens,
+            temperature,
+            mediaParts: mediaParts.length > 0 ? mediaParts : undefined,
+            actorUserId: request.auth.uid,
+            routeContext: 'functions/ai/generateAiTextProxy',
+        });
+        await (0, ai_quota_service_js_1.recordAiUsageLog)(firebase_admin_js_1.db, {
+            featureKey,
+            modelUsed: result.modelUsed,
+            providerMode: result.providerMode,
+            status: 'success',
             promptTokens: result.tokenUsage.promptTokens,
             completionTokens: result.tokenUsage.completionTokens,
             totalTokens: result.tokenUsage.totalTokens,
-        },
-        latencyMs: result.latencyMs,
-    };
+            latencyMs: result.latencyMs,
+            userId: request.auth.uid,
+        }).catch(() => undefined);
+        return {
+            text: result.text,
+            modelUsed: result.modelUsed,
+            tokenUsage: {
+                promptTokens: result.tokenUsage.promptTokens,
+                completionTokens: result.tokenUsage.completionTokens,
+                totalTokens: result.tokenUsage.totalTokens,
+            },
+            latencyMs: result.latencyMs,
+        };
+    }
+    catch (error) {
+        await (0, ai_quota_service_js_1.recordAiUsageLog)(firebase_admin_js_1.db, {
+            featureKey,
+            modelUsed: modelOverride,
+            providerMode: 'live',
+            status: 'error',
+            promptTokens: 0,
+            completionTokens: 0,
+            totalTokens: 0,
+            latencyMs: Math.max(1, Date.now() - startedAtMs),
+            userId: request.auth.uid,
+            errorCode: error instanceof https_1.HttpsError ? error.code : 'GENERAL_AI_PROXY_ERROR',
+        }).catch(() => undefined);
+        throw error;
+    }
 });
 //# sourceMappingURL=general-ai-proxy.functions.js.map

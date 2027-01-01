@@ -38,7 +38,7 @@ export const PAGE_COMPONENT_REGISTRY: Partial<
   '/genel-merkez/ozet': () => import('@/pages/admin/AdminOverviewPage'),
   '/genel-merkez/kurumlar': () => import('@/pages/hq/HqOrganizationsPage'),
   '/genel-merkez/finans-merkezi': () =>
-    import('@/pages/admin/AdminCommerceFinancePage'),
+    import('@/pages/hq/HqFinanceCenterPage'),
   '/genel-merkez/abonelik-ai-maliyet': () =>
     import('@/pages/admin/AdminAiRagPage'),
   '/genel-merkez/risk-buyume': () => import('@/pages/admin/AdminCrmPage'),

@@ -13,7 +13,10 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { getServerSecret } from '../config/server-secrets.js';
 import { db, Timestamp } from '../infra/firebase-admin.js';
 import { sendWhatsAppMessage } from '../comms/channel-adapters.js';
-import { normalizeTurkishPhoneE164 } from '../comms/comms-utils.js';
+import {
+  maskRecipientForLog,
+  normalizeTurkishPhoneE164,
+} from '../comms/comms-utils.js';
 
 const OTP_TTL_MS = 5 * 60_000;
 const OTP_COOLDOWN_MS = 60_000;
@@ -231,6 +234,26 @@ export const sendWhatsAppOtp = onCall(
       },
       { merge: true }
     );
+    const commLogRef = db.collection('communication_logs').doc(`wa_otp_${challengeId}`);
+    batch.set(commLogRef, {
+      id: commLogRef.id,
+      orgId: null,
+      userId: request.auth?.uid ?? null,
+      channel: 'whatsapp',
+      direction: 'outbound',
+      recipient: maskRecipientForLog('whatsapp', norm.e164),
+      templateName: 'otp_verification_6digit',
+      providerMessageId: delivery.providerMessageId ?? null,
+      deliveryStatus: delivery.status,
+      payloadSummary: {
+        eventType: 'otp_verification_6digit',
+        purpose,
+        deliveryMode: delivery.deliveryMode,
+        ...(delivery.errorCode ? { errorCode: delivery.errorCode } : {}),
+      },
+      createdAt: nowTs,
+      expiresAt: Timestamp.fromMillis(nowMs + 60 * 24 * 60 * 60 * 1000),
+    });
     await batch.commit();
 
     return {

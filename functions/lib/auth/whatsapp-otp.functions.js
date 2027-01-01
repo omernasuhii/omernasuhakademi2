@@ -180,6 +180,26 @@ exports.sendWhatsAppOtp = (0, https_1.onCall)({
         lastSentAtMs: nowMs,
         expiresAt: firebase_admin_js_1.Timestamp.fromMillis(nowMs + 3_600_000),
     }, { merge: true });
+    const commLogRef = firebase_admin_js_1.db.collection('communication_logs').doc(`wa_otp_${challengeId}`);
+    batch.set(commLogRef, {
+        id: commLogRef.id,
+        orgId: null,
+        userId: request.auth?.uid ?? null,
+        channel: 'whatsapp',
+        direction: 'outbound',
+        recipient: (0, comms_utils_js_1.maskRecipientForLog)('whatsapp', norm.e164),
+        templateName: 'otp_verification_6digit',
+        providerMessageId: delivery.providerMessageId ?? null,
+        deliveryStatus: delivery.status,
+        payloadSummary: {
+            eventType: 'otp_verification_6digit',
+            purpose,
+            deliveryMode: delivery.deliveryMode,
+            ...(delivery.errorCode ? { errorCode: delivery.errorCode } : {}),
+        },
+        createdAt: nowTs,
+        expiresAt: firebase_admin_js_1.Timestamp.fromMillis(nowMs + 60 * 24 * 60 * 60 * 1000),
+    });
     await batch.commit();
     return {
         challengeId,

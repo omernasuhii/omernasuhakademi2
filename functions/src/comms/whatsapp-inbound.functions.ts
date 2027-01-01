@@ -218,15 +218,20 @@ export const handleWhatsAppInboundWebhook = onRequest(
       const userId = matchedUser?.id ?? null;
       const command = classifyInboundWhatsAppCommand(parsed.body);
 
-      await db.collection('communication_logs').add({
+      const maskedPhone = maskRecipientForLog('whatsapp', parsed.fromPhoneE164);
+      const inboundRef = db.collection('communication_logs').doc();
+      await inboundRef.set({
+        id: inboundRef.id,
+        orgId: null,
         channel: 'whatsapp',
         direction: 'inbound',
-        provider,
+        recipient: maskedPhone,
+        templateName: 'whatsapp_inbound',
         providerMessageId: parsed.providerMessageId,
         userId,
-        recipientMasked: maskRecipientForLog('whatsapp', parsed.fromPhoneE164),
         deliveryStatus: 'received',
         payloadSummary: {
+          provider,
           command,
           preview: parsed.body.slice(0, 140),
         },
@@ -295,6 +300,26 @@ export const handleWhatsAppInboundWebhook = onRequest(
       }
 
       if (provider === 'twilio') {
+        const replyLogRef = db.collection('communication_logs').doc();
+        await replyLogRef.set({
+          id: replyLogRef.id,
+          orgId: null,
+          userId,
+          channel: 'whatsapp',
+          direction: 'outbound',
+          recipient: maskedPhone,
+          templateName: 'whatsapp_inbound_autoreply',
+          providerMessageId: parsed.providerMessageId ? `reply_${parsed.providerMessageId}` : null,
+          deliveryStatus: 'sent',
+          payloadSummary: {
+            provider: 'twilio',
+            command,
+            replyPreview: replyText.slice(0, 140),
+          },
+          createdAt: FieldValue.serverTimestamp(),
+          expiresAt: Timestamp.fromMillis(Date.now() + NINETY_DAYS_MS),
+        }).catch(() => undefined);
+
         res
           .status(200)
           .type('text/xml; charset=utf-8')
