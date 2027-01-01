@@ -25,6 +25,10 @@ import {
 } from './pii-rag-sanitizer.js';
 import type { RagSourceReference } from './student-assistant.functions.js';
 import {
+  resolveServerAiPromptConfig,
+  type ServerAiPromptKey,
+} from './prompt-registry.service.js';
+import {
   getActiveCopilotTaskTypes,
   loadServerAcademicTaxonomy,
   resolveStudentTaxonomyLabels,
@@ -971,17 +975,33 @@ export const generateCoachCopilotResponse = onCall<
     const serverTaxonomy = await loadServerAcademicTaxonomy(db);
     const copilotTaskMeta = getActiveCopilotTaskTypes(serverTaxonomy);
 
+    const promptKeyByMode: Record<CoachCopilotMode, ServerAiPromptKey> = {
+      general_coaching: 'coach_copilot_general',
+      weekly_plan_draft: 'coach_copilot_weekly_plan',
+      report_comment_draft: 'coach_copilot_report_comment',
+      risk_intervention: 'coach_copilot_risk_intervention',
+    };
+    const promptCfg = await resolveServerAiPromptConfig(
+      db,
+      promptKeyByMode[mode]
+    );
+
+    const systemInstruction =
+      mode === 'weekly_plan_draft' && copilotTaskMeta.promptSpecLine
+        ? `${promptCfg.systemPrompt}\nAktif sistem görev türleri (metricType için bunlardan birini seç): ${copilotTaskMeta.promptSpecLine}.`
+        : promptCfg.systemPrompt ||
+          buildModeSystemInstruction(mode, copilotTaskMeta.promptSpecLine);
+
     let geminiResult;
     try {
       geminiResult = await callGeminiStructured({
         taskKind,
-        systemInstruction: buildModeSystemInstruction(
-          mode,
-          copilotTaskMeta.promptSpecLine
-        ),
+        modelOverride: promptCfg.primaryModel,
+        fallbackModelOverride: promptCfg.fallbackModel,
+        systemInstruction,
         userPrompt: userPromptBlocks.join('\n\n'),
-        maxOutputTokens: 1600,
-        temperature: 0.35,
+        maxOutputTokens: promptCfg.maxOutputTokens,
+        temperature: promptCfg.temperature,
         responseMimeType: isStructuredMode ? 'application/json' : 'text/plain',
         actorUserId: coachUid,
         routeContext: `functions/ai/generateCoachCopilotResponse:${mode}`,
@@ -992,7 +1012,7 @@ export const generateCoachCopilotResponse = onCall<
         userId: coachUid,
         orgId: studentCtx.orgId ?? callerMeta.defaultOrgId,
         featureKey: 'coach_copilot',
-        modelUsed: taskKind === 'deep_analysis' ? 'gemini-2.5-pro' : 'gemini-2.5-flash',
+        modelUsed: promptCfg.primaryModel,
         promptTokens: 0,
         completionTokens: 0,
         totalTokens: 0,

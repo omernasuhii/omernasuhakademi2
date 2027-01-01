@@ -1,10 +1,12 @@
 // FILE: functions/src/program/program-ai-pool.functions.ts
-import { GoogleGenAI } from '@google/genai';
 import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https';
+import { recordAiUsageLog } from '../ai/ai-quota.service.js';
+import { callGeminiStructured } from '../ai/gemini-client.js';
 import {
   detectPromptInjectionRisk,
   sanitizeForRagAndPrompt,
 } from '../ai/pii-rag-sanitizer.js';
+import { resolveServerAiPromptConfig } from '../ai/prompt-registry.service.js';
 import { isSuperAdminActor } from '../auth/staff-permissions.js';
 import { GEMINI_SECRETS, getServerSecret } from '../config/server-secrets.js';
 import { db, FieldValue } from '../infra/firebase-admin.js';
@@ -26,8 +28,6 @@ const CALLABLE_OPTIONS = {
   maxInstances: 20,
   secrets: GEMINI_SECRETS,
 };
-
-const GEMINI_POOL_MODEL = 'gemini-helium' as const;
 
 interface SanitizedPoolItem {
   id: string;
@@ -286,59 +286,34 @@ export const aiDistributeTaskPool = onCall(
       .filter((line): line is string => line !== null)
       .join('\n');
 
+    const promptCfg = await resolveServerAiPromptConfig(
+      db,
+      'weekly_program_pool_distributor'
+    );
+    const jsonContractSuffix =
+      '\nYanıtını SADECE geçerli bir JSON nesnesi olarak döndür: ' +
+      '{"strategySummary":"...","assignments":[{"itemId":"...","dayOfWeek":1,"partIndex":1,"totalParts":1,"plannedMinutes":45,"targetQuestions":30,"note":null}]}.';
+
     try {
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+      const aiRes = await callGeminiStructured({
+        taskKind: 'rag_summary',
+        modelOverride: promptCfg.primaryModel,
+        fallbackModelOverride: promptCfg.fallbackModel,
+        systemInstruction: `${promptCfg.systemPrompt}${jsonContractSuffix}`,
+        userPrompt: prompt,
+        responseMimeType: 'application/json',
+        temperature: promptCfg.temperature,
+        maxOutputTokens: promptCfg.maxOutputTokens,
+        actorUserId: actor.uid,
+        routeContext: 'functions/program/aiDistributeTaskPool',
       });
 
-      const interaction = await ai.interactions.create({
-        model: GEMINI_POOL_MODEL,
-        input: prompt,
-        system_instruction:
-          'Sen Türkiye YKS/LGS eğitim koçluğu program planlama uzmanısın. Verilen görev havuzunu SADECE izin verilen gün slotlarına dengeli dağıt. ' +
-          'Kurallar: 1) Her görev en az 1 kez atanmalıdır. 2) "manual" bölme belirtilen görev tam olarak belirtilen gün sayısına bölünmeli ve soru/süre eşit paylaştırılmalıdır. ' +
-          '3) "auto" bölmede büyük soru hedefli (ör. 100+ soru) görevleri 2-3 güne dengeli bölebilirsin. 4) Sadece verilen itemId değerlerini ve seçili gün slotlarını kullan; halüsinasyon ID üretme. ' +
-          '5) strategySummary alanında Türkçe, 2-3 cümlelik net bir koçluk dağıtım özeti yaz.',
-        store: false,
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: {
-            type: 'object',
-            properties: {
-              strategySummary: { type: 'string' },
-              assignments: {
-                type: 'array',
-                items: {
-                  type: 'object',
-                  properties: {
-                    itemId: { type: 'string' },
-                    dayOfWeek: { type: 'integer' },
-                    partIndex: { type: 'integer' },
-                    totalParts: { type: 'integer' },
-                    plannedMinutes: { type: 'integer' },
-                    targetQuestions: { type: 'integer' },
-                    note: { type: 'string' },
-                  },
-                  required: [
-                    'itemId',
-                    'dayOfWeek',
-                    'partIndex',
-                    'totalParts',
-                    'plannedMinutes',
-                    'targetQuestions',
-                  ],
-                },
-              },
-            },
-            required: ['strategySummary', 'assignments'],
-          },
-        },
-      });
-
-      const rawText = interaction.output_text?.trim() || '{}';
-      const parsed = JSON.parse(rawText) as {
+      const cleanedRaw = aiRes.text
+        .replace(/^```json\s*/i, '')
+        .replace(/^```\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
+      const parsed = JSON.parse(cleanedRaw || '{}') as {
         strategySummary?: string;
         assignments?: Array<Record<string, unknown>>;
       };
@@ -369,6 +344,20 @@ export const aiDistributeTaskPool = onCall(
           ? parsed.strategySummary.trim().slice(0, 600)
           : 'Görevler mevcut gün yükleri ve koç tercihlerine göre dengeli biçimde dağıtıldı.';
 
+      await recordAiUsageLog(db, {
+        userId: actor.uid,
+        orgId: null,
+        featureKey: 'weekly_program_pool_distributor',
+        modelUsed: aiRes.modelUsed,
+        promptTokens: aiRes.tokenUsage.promptTokens,
+        completionTokens: aiRes.tokenUsage.completionTokens,
+        totalTokens: aiRes.tokenUsage.totalTokens,
+        latencyMs: aiRes.latencyMs,
+        status: 'success',
+        providerMode: aiRes.providerMode,
+        summaryText: `Haftalık görev havuzu AI dağıtımı (${items.length} görev)`,
+      }).catch(() => undefined);
+
       try {
         const auditRef = db.collection(AUDIT_LOGS_COLLECTION).doc();
         await auditRef.set(
@@ -383,7 +372,8 @@ export const aiDistributeTaskPool = onCall(
               itemCount: items.length,
               assignmentCount: sanitizedAssignments.length,
               selectedDays,
-              modelUsed: GEMINI_POOL_MODEL,
+              modelUsed: aiRes.modelUsed,
+              usedFallback: aiRes.usedFallback === true,
             },
             createdAt: FieldValue.serverTimestamp(),
             expiresAt: buildTtlTimestamp(180),
@@ -396,9 +386,24 @@ export const aiDistributeTaskPool = onCall(
       return {
         strategySummary,
         assignments: sanitizedAssignments,
-        modelUsed: GEMINI_POOL_MODEL,
+        modelUsed: aiRes.modelUsed,
       };
     } catch (err) {
+      await recordAiUsageLog(db, {
+        userId: actor.uid,
+        orgId: null,
+        featureKey: 'weekly_program_pool_distributor',
+        modelUsed: promptCfg.primaryModel,
+        promptTokens: 0,
+        completionTokens: 0,
+        totalTokens: 0,
+        latencyMs: 0,
+        status: 'error',
+        providerMode: 'live',
+        errorCode: err instanceof HttpsError ? err.code : 'internal',
+        summaryText: 'Haftalık görev havuzu AI dağıtım hatası',
+      }).catch(() => undefined);
+
       if (err instanceof HttpsError) {
         throw err;
       }

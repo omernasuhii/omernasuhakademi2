@@ -1,7 +1,7 @@
 // FILE: src/lib/config/blueprint/panels/part4-governance.ts
 import { defineBlueprintPage, type BlueprintPageEntry } from '../types';
 
-// 10. GENEL MERKEZ PANELİ (5 Sayfa) + 11. YÖNETİCİ MODÜLÜ (14 Sayfa) + 12. DEMO MODÜLÜ (2 Sayfa) = 21 Sayfa
+// 10. GENEL MERKEZ PANELİ (5 Sayfa) + 11. YÖNETİCİ MODÜLÜ (15 Sayfa) + 12. DEMO MODÜLÜ (2 Sayfa) = 22 Sayfa
 export const PART4_GOVERNANCE_PAGES: ReadonlyArray<BlueprintPageEntry> = [
   // ============================================================================
   // 10. GENEL MERKEZ (HQ) PANELİ (5 SAYFA)
@@ -53,7 +53,7 @@ export const PART4_GOVERNANCE_PAGES: ReadonlyArray<BlueprintPageEntry> = [
   }),
 
   // ============================================================================
-  // 11. YÖNETİCİ MODÜLÜ (SÜPER ADMİN) (14 SAYFA)
+  // 11. YÖNETİCİ MODÜLÜ (SÜPER ADMİN) (15 SAYFA)
   // ============================================================================
   defineBlueprintPage({
     panelKey: 'admin', pageKey: 'ozet', category: 'Yönetici Modülü', section: 'Genel Bakış',
@@ -108,6 +108,15 @@ export const PART4_GOVERNANCE_PAGES: ReadonlyArray<BlueprintPageEntry> = [
     computedValues: ['responsesCountPerTemplate'],
     conditionalRules: ['auth.token.isSuperAdmin == true'],
     ragSummary: 'JSON şema tabanlı psikometrik envanter, öğrenme stili ve ÇABA test şablonları oluşturucu.',
+  }),
+  defineBlueprintPage({
+    panelKey: 'admin', pageKey: 'yapay_zeka', category: 'Yönetici Modülü', section: 'Yapay Zekâ Ops',
+    title: 'Yapay Zeka', routePath: '/yonetici/yapay-zeka', iconName: 'Sparkles',
+    connectedCollections: ['system_settings', 'audit_logs', 'ai_chats__messages'],
+    directFields: ['system_settings.config', 'system_settings.updatedAt', 'system_settings.updatedBy', 'ai_chats__messages.tokenUsage'],
+    computedValues: ['managedAiOperationsCount', 'activeFinanceModelsCount', 'fallbackProtectedOperationsCount'],
+    conditionalRules: ['auth.token.isSuperAdmin == true'],
+    ragSummary: 'Tüm AI asistan işlemlerinin sistem promptları, Genel Merkez Finans Merkezine bağlı dinamik model kodları ve otomatik yedek model (failover) yönetimi.',
   }),
   defineBlueprintPage({
     panelKey: 'admin', pageKey: 'ai_rag_yonetimi', category: 'Yönetici Modülü', section: 'Yapay Zekâ Ops',

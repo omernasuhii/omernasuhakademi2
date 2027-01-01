@@ -94,15 +94,15 @@ async function checkFirestoreEmulatorReachable(
 }
 
 async function runStaticContractTests(): Promise<void> {
-  // 1. Panel ve Sayfa Sayısı Kilidi (12 Panel, 127 Sayfa)
+  // 1. Panel ve Sayfa Sayısı Kilidi (12 Panel, 129 Sayfa)
   assertCondition(
     'PANEL_DEFINITIONS.length === 12',
     PANEL_DEFINITIONS.length === 12,
     `Bulunan: ${PANEL_DEFINITIONS.length}`
   );
   assertCondition(
-    'BLUEPRINT_PAGES.length === 127',
-    BLUEPRINT_PAGES.length === 127,
+    'BLUEPRINT_PAGES.length === 129',
+    BLUEPRINT_PAGES.length === 129,
     `Bulunan: ${BLUEPRINT_PAGES.length}`
   );
   assertCondition(
@@ -134,7 +134,7 @@ async function runStaticContractTests(): Promise<void> {
   }
 
   assertCondition(
-    '127 sayfa içinde yinelenen (duplicate) routePath bulunmuyor',
+    '129 sayfa içinde yinelenen (duplicate) routePath bulunmuyor',
     duplicateRoutes.length === 0,
     duplicateRoutes.join(', ')
   );
@@ -298,8 +298,8 @@ async function runStaticContractTests(): Promise<void> {
   const i18nSeed = buildI18nTranslationsSeedData();
   const blueprintSeed = buildSiteBlueprintSeedData();
   assertCondition(
-    'i18n-blueprint.seed.ts çeviri paketlerini ve 127 sayfalık blueprint verisini eksiksiz üretiyor',
-    i18nSeed.length >= 10 && blueprintSeed.length === 127
+    'i18n-blueprint.seed.ts çeviri paketlerini ve 129 sayfalık blueprint verisini eksiksiz üretiyor',
+    i18nSeed.length >= 10 && blueprintSeed.length === 129
   );
 
   // 6. Statik Güvenlik Kuralları ve İndeks/TTL Yapılandırma Doğrulaması

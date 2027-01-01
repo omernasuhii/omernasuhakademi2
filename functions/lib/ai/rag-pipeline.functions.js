@@ -14,6 +14,7 @@ const link_guards_js_1 = require("../utils/link-guards.js");
 const gemini_client_js_1 = require("./gemini-client.js");
 const pii_rag_sanitizer_js_1 = require("./pii-rag-sanitizer.js");
 const ai_quota_service_js_1 = require("./ai-quota.service.js");
+const prompt_registry_service_js_1 = require("./prompt-registry.service.js");
 const REGION = 'europe-west1';
 const RAG_INDEX_TTL_DAYS = 180;
 const SYNC_QUEUE_TTL_DAYS = 14;
@@ -633,10 +634,8 @@ exports.testGeminiPromptAdmin = (0, https_1.onCall)({
         allowedTasks.includes(data.taskKind)
         ? data.taskKind
         : 'fast_chat';
-    const modelOverride = data.modelOverride === 'gemini-2.5-flash' ||
-        data.modelOverride === 'gemini-2.5-pro'
-        ? data.modelOverride
-        : null;
+    const modelOverride = (0, prompt_registry_service_js_1.sanitizeOptionalServerModelKey)(data.modelOverride);
+    const fallbackModelOverride = (0, prompt_registry_service_js_1.sanitizeOptionalServerModelKey)(data.fallbackModelOverride);
     const rawPrompt = typeof data.userPrompt === 'string' ? data.userPrompt.trim() : '';
     if (!rawPrompt || rawPrompt.length > 4000) {
         throw new https_1.HttpsError('invalid-argument', 'Test istemi 1 ile 4000 karakter arasında olmalıdır.');
@@ -647,7 +646,7 @@ exports.testGeminiPromptAdmin = (0, https_1.onCall)({
         : '';
     let effectiveMaxTokens = typeof data.maxOutputTokens === 'number' &&
         Number.isFinite(data.maxOutputTokens)
-        ? Math.max(128, Math.min(4096, Math.round(data.maxOutputTokens)))
+        ? Math.max(128, Math.min(8192, Math.round(data.maxOutputTokens)))
         : 1024;
     if (!effectiveSystemInstruction) {
         const settingsSnap = await firebase_admin_js_1.db
@@ -663,7 +662,7 @@ exports.testGeminiPromptAdmin = (0, https_1.onCall)({
         }
         if (typeof aiPolicy.maxOutputTokens === 'number' &&
             typeof data.maxOutputTokens !== 'number') {
-            effectiveMaxTokens = Math.max(128, Math.min(4096, Math.round(aiPolicy.maxOutputTokens)));
+            effectiveMaxTokens = Math.max(128, Math.min(8192, Math.round(aiPolicy.maxOutputTokens)));
         }
     }
     const temperature = typeof data.temperature === 'number' && Number.isFinite(data.temperature)
@@ -673,12 +672,13 @@ exports.testGeminiPromptAdmin = (0, https_1.onCall)({
         const result = await (0, gemini_client_js_1.callGeminiStructured)({
             taskKind,
             modelOverride,
+            fallbackModelOverride,
             userPrompt: rawPrompt,
             systemInstruction: effectiveSystemInstruction || undefined,
             maxOutputTokens: effectiveMaxTokens,
             temperature,
             actorUserId: actor.uid,
-            routeContext: '/yonetici/ai-rag-yonetimi',
+            routeContext: '/yonetici/yapay-zeka',
         });
         await (0, ai_quota_service_js_1.recordAiUsageLog)(firebase_admin_js_1.db, {
             userId: actor.uid,

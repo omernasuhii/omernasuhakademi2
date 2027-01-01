@@ -12,13 +12,18 @@ import {
   type PromptGuardLevel,
 } from './pii-rag-sanitizer.js';
 
+import {
+  sanitizeOptionalServerModelKey,
+  sanitizeServerModelKey,
+} from './prompt-registry.service.js';
+
 export type GeminiTaskKind =
   | 'fast_chat'
   | 'rag_summary'
   | 'vision_solve'
   | 'deep_analysis';
 
-export type GeminiModelName = 'gemini-2.5-flash' | 'gemini-2.5-pro';
+export type GeminiModelName = string;
 export type GeminiProviderMode = 'live' | 'emulator_stub';
 
 export interface GeminiMediaPart {
@@ -31,6 +36,7 @@ export interface GeminiCallInput {
   userPrompt: string;
   systemInstruction?: string;
   modelOverride?: GeminiModelName | null;
+  fallbackModelOverride?: GeminiModelName | null;
   temperature?: number;
   maxOutputTokens?: number;
   responseMimeType?: 'text/plain' | 'application/json';
@@ -53,24 +59,17 @@ export interface GeminiCallResult {
   providerMode: GeminiProviderMode;
   tokenUsage: GeminiTokenUsage;
   latencyMs: number;
+  usedFallback?: boolean;
+  primaryModelFailed?: GeminiModelName | null;
 }
-
-const ALLOWED_MODELS: ReadonlySet<GeminiModelName> = new Set([
-  'gemini-2.5-flash',
-  'gemini-2.5-pro',
-]);
 
 export function resolveGeminiModelForTask(
   taskKind: GeminiTaskKind,
   modelOverride?: GeminiModelName | null
 ): GeminiModelName {
-  if (modelOverride && ALLOWED_MODELS.has(modelOverride)) {
-    return modelOverride;
-  }
-  if (taskKind === 'deep_analysis') {
-    return 'gemini-2.5-pro';
-  }
-  return 'gemini-2.5-flash';
+  const defaultModel =
+    taskKind === 'deep_analysis' ? 'gemini-2.5-pro' : 'gemini-2.5-flash';
+  return sanitizeServerModelKey(modelOverride, defaultModel);
 }
 
 function readServerGeminiApiKey(): string {
@@ -84,19 +83,26 @@ function isFunctionsEmulatorMode(): boolean {
   );
 }
 
+function isInteractionsOnlyModel(model: string): boolean {
+  const lower = model.trim().toLowerCase();
+  return lower === 'gemini-helium' || lower.startsWith('gemini-4');
+}
+
 async function logSanitizedAiError(params: {
   errorCode: string;
   message: string;
+  severity?: 'warning' | 'error';
   actorUserId?: string | null;
   routeContext?: string;
   taskKind: GeminiTaskKind;
   modelUsed: GeminiModelName;
+  extraMetadata?: Record<string, unknown>;
 }): Promise<void> {
   try {
     const safeMessage = sanitizeForRagAndPrompt(params.message).slice(0, 600);
     await db.collection('error_logs').add({
       source: 'cloud_function',
-      severity: 'error',
+      severity: params.severity ?? 'error',
       userId: params.actorUserId ?? null,
       routePath: params.routeContext ?? 'functions/ai/gemini-client',
       errorCode: params.errorCode,
@@ -105,6 +111,7 @@ async function logSanitizedAiError(params: {
       metadata: {
         taskKind: params.taskKind,
         modelUsed: params.modelUsed,
+        ...(params.extraMetadata ?? {}),
       },
       status: 'open',
       createdAt: FieldValue.serverTimestamp(),
@@ -463,83 +470,213 @@ export async function callGeminiStructured(
         }
       : cleanPrompt;
 
-  let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
+  const rawFallback = sanitizeOptionalServerModelKey(input.fallbackModelOverride);
+  const fallbackModel =
+    rawFallback && rawFallback !== modelUsed ? rawFallback : null;
+
+  const invokeModelOnce = async (
+    targetModel: GeminiModelName
+  ): Promise<{
+    text: string;
+    promptTokens: number;
+    completionTokens: number;
+    totalTokens: number;
+  }> => {
+    let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
+    try {
+      const timeoutPromise = new Promise<never>((_resolve, reject) => {
+        timeoutHandle = setTimeout(() => {
+          reject(new Error('GEMINI_REQUEST_TIMEOUT'));
+        }, timeoutMs);
+      });
+
+      if (isInteractionsOnlyModel(targetModel) && mediaParts.length === 0) {
+        const interactionPromise = ai.interactions.create({
+          model: targetModel,
+          input: cleanPrompt,
+          system_instruction: input.systemInstruction?.trim() || undefined,
+          store: false,
+          ...(input.responseMimeType === 'application/json'
+            ? {
+                response_format: {
+                  type: 'text' as const,
+                  mime_type: 'application/json' as const,
+                },
+              }
+            : {}),
+        });
+        const interaction = await Promise.race([
+          interactionPromise,
+          timeoutPromise,
+        ]);
+        const rawResponseText = (interaction.output_text ?? '').trim();
+        const text = sanitizeAiOutput(rawResponseText, [apiKey]);
+        const rawUsage = (
+          interaction as unknown as {
+            usage?: {
+              total_input_tokens?: number;
+              total_output_tokens?: number;
+              total_tokens?: number;
+            };
+          }
+        ).usage;
+        const promptTokens =
+          typeof rawUsage?.total_input_tokens === 'number'
+            ? rawUsage.total_input_tokens
+            : estimateTokenCount(input.systemInstruction ?? '') +
+              estimateTokenCount(cleanPrompt);
+        const completionTokens =
+          typeof rawUsage?.total_output_tokens === 'number'
+            ? rawUsage.total_output_tokens
+            : estimateTokenCount(text);
+        const totalTokens =
+          typeof rawUsage?.total_tokens === 'number'
+            ? rawUsage.total_tokens
+            : promptTokens + completionTokens;
+        return { text, promptTokens, completionTokens, totalTokens };
+      }
+
+      const generatePromise = ai.models.generateContent({
+        model: targetModel,
+        contents,
+        config: {
+          systemInstruction: input.systemInstruction?.trim() || undefined,
+          temperature,
+          maxOutputTokens,
+          responseMimeType: input.responseMimeType ?? 'text/plain',
+        },
+      });
+
+      const response = await Promise.race([generatePromise, timeoutPromise]);
+      const rawResponseText = (response.text ?? '').trim();
+      const text = sanitizeAiOutput(rawResponseText, [apiKey]);
+      const usage = response.usageMetadata;
+
+      const promptTokens =
+        typeof usage?.promptTokenCount === 'number'
+          ? usage.promptTokenCount
+          : estimateTokenCount(input.systemInstruction ?? '') +
+            estimateTokenCount(cleanPrompt);
+      const completionTokens =
+        typeof usage?.candidatesTokenCount === 'number'
+          ? usage.candidatesTokenCount
+          : estimateTokenCount(text);
+      const totalTokens =
+        typeof usage?.totalTokenCount === 'number'
+          ? usage.totalTokenCount
+          : promptTokens + completionTokens;
+      return { text, promptTokens, completionTokens, totalTokens };
+    } finally {
+      if (timeoutHandle !== null) {
+        clearTimeout(timeoutHandle);
+      }
+    }
+  };
+
   try {
-    const generatePromise = ai.models.generateContent({
-      model: modelUsed,
-      contents,
-      config: {
-        systemInstruction: input.systemInstruction?.trim() || undefined,
-        temperature,
-        maxOutputTokens,
-        responseMimeType: input.responseMimeType ?? 'text/plain',
-      },
-    });
-
-    const timeoutPromise = new Promise<never>((_resolve, reject) => {
-      timeoutHandle = setTimeout(() => {
-        reject(new Error('GEMINI_REQUEST_TIMEOUT'));
-      }, timeoutMs);
-    });
-
-    const response = await Promise.race([generatePromise, timeoutPromise]);
-    const rawResponseText = (response.text ?? '').trim();
-    const text = sanitizeAiOutput(rawResponseText, [apiKey]);
-    const usage = response.usageMetadata;
-
-    const promptTokens =
-      typeof usage?.promptTokenCount === 'number'
-        ? usage.promptTokenCount
-        : estimateTokenCount(input.systemInstruction ?? '') +
-          estimateTokenCount(cleanPrompt);
-    const completionTokens =
-      typeof usage?.candidatesTokenCount === 'number'
-        ? usage.candidatesTokenCount
-        : estimateTokenCount(text);
-    const totalTokens =
-      typeof usage?.totalTokenCount === 'number'
-        ? usage.totalTokenCount
-        : promptTokens + completionTokens;
-
+    const primaryRes = await invokeModelOnce(modelUsed);
     return {
-      text,
+      text: primaryRes.text,
       modelUsed,
       providerMode: 'live',
       tokenUsage: {
-        promptTokens,
-        completionTokens,
-        totalTokens,
+        promptTokens: primaryRes.promptTokens,
+        completionTokens: primaryRes.completionTokens,
+        totalTokens: primaryRes.totalTokens,
         model: modelUsed,
       },
       latencyMs: Math.max(1, Date.now() - startedAtMs),
+      usedFallback: false,
+      primaryModelFailed: null,
     };
-  } catch (error) {
-    const rawMsg =
-      error instanceof Error ? error.message : 'Bilinmeyen Gemini API hatası';
-    const isTimeout = rawMsg === 'GEMINI_REQUEST_TIMEOUT';
+  } catch (primaryError) {
+    const primaryMsg =
+      primaryError instanceof Error
+        ? primaryError.message
+        : 'Bilinmeyen Gemini API hatası';
+    const primaryIsTimeout = primaryMsg === 'GEMINI_REQUEST_TIMEOUT';
+
+    if (fallbackModel && !(primaryError instanceof HttpsError)) {
+      await logSanitizedAiError({
+        errorCode: 'GEMINI_PRIMARY_FALLBACK_TRIGGERED',
+        severity: 'warning',
+        message: `Birincil model (${modelUsed}) başarısız oldu; yedek model (${fallbackModel}) deneniyor. Hata: ${primaryMsg}`,
+        actorUserId: input.actorUserId,
+        routeContext: input.routeContext,
+        taskKind: input.taskKind,
+        modelUsed,
+        extraMetadata: {
+          primaryModel: modelUsed,
+          fallbackModel,
+          primaryIsTimeout,
+        },
+      });
+
+      try {
+        const fallbackRes = await invokeModelOnce(fallbackModel);
+        return {
+          text: fallbackRes.text,
+          modelUsed: fallbackModel,
+          providerMode: 'live',
+          tokenUsage: {
+            promptTokens: fallbackRes.promptTokens,
+            completionTokens: fallbackRes.completionTokens,
+            totalTokens: fallbackRes.totalTokens,
+            model: fallbackModel,
+          },
+          latencyMs: Math.max(1, Date.now() - startedAtMs),
+          usedFallback: true,
+          primaryModelFailed: modelUsed,
+        };
+      } catch (fallbackError) {
+        const fallbackMsg =
+          fallbackError instanceof Error
+            ? fallbackError.message
+            : 'Bilinmeyen yedek model hatası';
+        const fallbackIsTimeout = fallbackMsg === 'GEMINI_REQUEST_TIMEOUT';
+
+        await logSanitizedAiError({
+          errorCode: fallbackIsTimeout
+            ? 'GEMINI_FALLBACK_TIMEOUT'
+            : 'GEMINI_FALLBACK_FAILED',
+          message: `Hem birincil (${modelUsed}) hem yedek (${fallbackModel}) model başarısız oldu. Birincil: ${primaryMsg} | Yedek: ${fallbackMsg}`,
+          actorUserId: input.actorUserId,
+          routeContext: input.routeContext,
+          taskKind: input.taskKind,
+          modelUsed: fallbackModel,
+          extraMetadata: {
+            primaryModel: modelUsed,
+            fallbackModel,
+          },
+        });
+
+        throw new HttpsError(
+          fallbackIsTimeout ? 'deadline-exceeded' : 'internal',
+          fallbackIsTimeout
+            ? 'Yapay zeka birincil ve yedek model yanıt süresi zaman aşımına uğradı. Lütfen tekrar deneyin.'
+            : 'Yapay zeka servisinden (birincil ve yedek model) yanıt alınamadı. Lütfen daha sonra tekrar deneyin.'
+        );
+      }
+    }
 
     await logSanitizedAiError({
-      errorCode: isTimeout ? 'GEMINI_TIMEOUT' : 'GEMINI_INVOCATION_FAILED',
-      message: rawMsg,
+      errorCode: primaryIsTimeout ? 'GEMINI_TIMEOUT' : 'GEMINI_INVOCATION_FAILED',
+      message: primaryMsg,
       actorUserId: input.actorUserId,
       routeContext: input.routeContext,
       taskKind: input.taskKind,
       modelUsed,
     });
 
-    if (error instanceof HttpsError) {
-      throw error;
+    if (primaryError instanceof HttpsError) {
+      throw primaryError;
     }
 
     throw new HttpsError(
-      isTimeout ? 'deadline-exceeded' : 'internal',
-      isTimeout
+      primaryIsTimeout ? 'deadline-exceeded' : 'internal',
+      primaryIsTimeout
         ? 'Yapay zeka yanıt süresi zaman aşımına uğradı. Lütfen tekrar deneyin.'
         : 'Yapay zeka servisinden yanıt alınamadı. Lütfen daha sonra tekrar deneyin.'
     );
-  } finally {
-    if (timeoutHandle !== null) {
-      clearTimeout(timeoutHandle);
-    }
   }
 }

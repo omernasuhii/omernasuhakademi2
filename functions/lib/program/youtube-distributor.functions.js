@@ -3,6 +3,9 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.aiDistributeWeeklyTasks = exports.fetchYoutubePlaylist = void 0;
 // FILE: functions/src/program/youtube-distributor.functions.ts
 const https_1 = require("firebase-functions/v2/https");
+const ai_quota_service_js_1 = require("../ai/ai-quota.service.js");
+const gemini_client_js_1 = require("../ai/gemini-client.js");
+const prompt_registry_service_js_1 = require("../ai/prompt-registry.service.js");
 const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const server_secrets_js_1 = require("../config/server-secrets.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
@@ -13,8 +16,7 @@ const CALLABLE_OPTIONS = { region: 'europe-west1', timeoutSeconds: 60, memory: '
 const YOUTUBE_CACHE_COLLECTION = 'youtube_playlist_cache';
 const PLAYLIST_CACHE_TTL_MS = 60 * 60 * 1000;
 const YOUTUBE_API_BASE = 'https://www.googleapis.com/youtube/v3';
-const GEMINI_MODEL_ID = 'gemini-2.5-flash';
-const GEMINI_TIMEOUT_MS = 12_000;
+const GEMINI_TIMEOUT_MS = 18_000;
 const YOUTUBE_FETCH_TIMEOUT_MS = 15_000;
 const SKIPPED_VIDEO_TITLES = new Set(['private video', 'deleted video']);
 async function fetchJsonWithTimeout(url, init, timeoutMs) {
@@ -181,27 +183,49 @@ exports.fetchYoutubePlaylist = (0, https_1.onCall)(CALLABLE_OPTIONS, async (requ
     return { playlistId, playlistUrl, title, channelTitle, totalVideoCount: videos.length, totalDurationMinutes, videos, cached: false, fetchedAtMs: nowMs };
 });
 async function tryEnrichBlocksWithGemini(params) {
-    const apiKey = (process.env.GEMINI_API_KEY ?? '').trim();
+    const apiKey = (0, server_secrets_js_1.getServerSecret)('GEMINI_API_KEY') ?? '';
     if (!apiKey || params.blocks.length === 0)
         return { blocks: [...params.blocks], aiEnhanced: false };
+    const promptCfg = await (0, prompt_registry_service_js_1.resolveServerAiPromptConfig)(firebase_admin_js_1.db, 'youtube_playlist_enricher');
     const payloadForAi = params.blocks.map((b) => ({
         dayOfWeek: b.dayOfWeek, currentTitle: b.title, plannedMinutes: b.plannedMinutes, videoTitles: b.videoTitles.slice(0, 12),
     }));
-    const promptText = [
-        'Bir lise/sınav öğrencisinin YouTube video ders çalışma planı için her gün bloğuna kısa, motive edici ve pedagojik Türkçe başlık ile 1 cümlelik çalışma ipucu üret.',
-        'SADECE JSON dön: {"items":[{"dayOfWeek":1,"suggestedTitle":"...","studyTip":"..."}]}',
-        'Kurallar: suggestedTitle en fazla 95 karakter, studyTip en fazla 170 karakter olsun. Günleri veya video sayılarını değiştirme.',
+    const userPrompt = [
         `Oynatma Listesi: ${params.playlistTitle}${params.subjectTitle ? ` | Ders: ${params.subjectTitle}` : ''}`,
         `Bloklar: ${JSON.stringify(payloadForAi)}`,
     ].join('\n');
     try {
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL_ID}:generateContent?key=${encodeURIComponent(apiKey)}`;
-        const body = JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: promptText }] }],
-            generationConfig: { responseMimeType: 'application/json', temperature: 0.3, maxOutputTokens: 1024 },
+        const aiRes = await (0, gemini_client_js_1.callGeminiStructured)({
+            taskKind: 'fast_chat',
+            modelOverride: promptCfg.primaryModel,
+            fallbackModelOverride: promptCfg.fallbackModel,
+            systemInstruction: promptCfg.systemPrompt,
+            userPrompt,
+            responseMimeType: 'application/json',
+            temperature: promptCfg.temperature,
+            maxOutputTokens: promptCfg.maxOutputTokens,
+            timeoutMs: GEMINI_TIMEOUT_MS,
+            actorUserId: params.actorUid,
+            routeContext: 'functions/program/aiDistributeWeeklyTasks',
         });
-        const response = await fetchJsonWithTimeout(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }, GEMINI_TIMEOUT_MS);
-        const rawText = response.candidates?.[0]?.content?.parts?.[0]?.text;
+        await (0, ai_quota_service_js_1.recordAiUsageLog)(firebase_admin_js_1.db, {
+            userId: params.actorUid,
+            orgId: null,
+            featureKey: 'youtube_playlist_enricher',
+            modelUsed: aiRes.modelUsed,
+            promptTokens: aiRes.tokenUsage.promptTokens,
+            completionTokens: aiRes.tokenUsage.completionTokens,
+            totalTokens: aiRes.tokenUsage.totalTokens,
+            latencyMs: aiRes.latencyMs,
+            status: 'success',
+            providerMode: aiRes.providerMode,
+            summaryText: `YouTube plan zenginleştirme (${params.blocks.length} gün)`,
+        }).catch(() => undefined);
+        const rawText = aiRes.text
+            .replace(/^```json\s*/i, '')
+            .replace(/^```\s*/i, '')
+            .replace(/\s*```$/i, '')
+            .trim();
         if (!rawText)
             return { blocks: [...params.blocks], aiEnhanced: false };
         const parsed = JSON.parse(rawText);
@@ -286,7 +310,7 @@ exports.aiDistributeWeeklyTasks = (0, https_1.onCall)({ ...CALLABLE_OPTIONS, sec
     });
     const useAiEnrichment = typeof data.useAiEnrichment === 'boolean' ? data.useAiEnrichment : mode === 'balanced_ai';
     const enriched = useAiEnrichment
-        ? await tryEnrichBlocksWithGemini({ playlistTitle, subjectTitle, blocks: baseResult.blocks })
+        ? await tryEnrichBlocksWithGemini({ actorUid: access.actorUid, playlistTitle, subjectTitle, blocks: baseResult.blocks })
         : { blocks: baseResult.blocks, aiEnhanced: false };
     try {
         const auditRef = firebase_admin_js_1.db.collection(weekly_program_server_helpers_js_1.AUDIT_LOGS_COLLECTION).doc();

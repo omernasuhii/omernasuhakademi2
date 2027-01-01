@@ -6,6 +6,7 @@ const v2_1 = require("firebase-functions/v2");
 const https_1 = require("firebase-functions/v2/https");
 const ai_quota_service_js_1 = require("../ai/ai-quota.service.js");
 const gemini_client_js_1 = require("../ai/gemini-client.js");
+const prompt_registry_service_js_1 = require("../ai/prompt-registry.service.js");
 const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const server_secrets_js_1 = require("../config/server-secrets.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
@@ -300,11 +301,7 @@ exports.getTercihAiRecommendation = (0, https_1.onCall)({ region: 'europe-west1'
         const candidateSummaryLines = topCandidates
             .map((d) => `${d.id} | ${d.universityName} - ${d.departmentName} (${d.city}, ${d.universityType}, Taban Sıra: ${d.minRank ?? '-'}, Puan: ${d.minScore ?? '-'})`)
             .join('\n');
-        const systemInstruction = 'Sen Türkiye YKS/ÖSYM tercih danışmanısın. Yalnızca sana verilen aday bölüm listesini kullanarak JSON yanıt ver. ' +
-            'JSON şeması: {"coachSummary": string, "strategicTips": string[], "reachIds": string[], "targetIds": string[], "safeIds": string[]}. ' +
-            'reachIds: öğrencinin sıralamasından %15-%50 daha iyi iddialı bölümler (en fazla 4), ' +
-            'targetIds: sıralamaya yakın gerçekçi bölümler (en fazla 5), ' +
-            'safeIds: güvenlik amaçlı daha gerideki bölümler (en fazla 4). Halüsinasyon ID üretme.';
+        const tercihPromptCfg = await (0, prompt_registry_service_js_1.resolveServerAiPromptConfig)(firebase_admin_js_1.db, 'tercih_ai_recommendation');
         const userPrompt = [
             `Puan Türü: ${scoreType}`,
             `Öğrenci Sıralaması: ${studentRank}`,
@@ -320,11 +317,13 @@ exports.getTercihAiRecommendation = (0, https_1.onCall)({ region: 'europe-west1'
             .join('\n');
         const aiResult = await (0, gemini_client_js_1.callGeminiStructured)({
             taskKind: 'rag_summary',
-            systemInstruction,
+            modelOverride: tercihPromptCfg.primaryModel,
+            fallbackModelOverride: tercihPromptCfg.fallbackModel,
+            systemInstruction: tercihPromptCfg.systemPrompt,
             userPrompt,
             responseMimeType: 'application/json',
-            temperature: 0.3,
-            maxOutputTokens: 900,
+            temperature: tercihPromptCfg.temperature,
+            maxOutputTokens: tercihPromptCfg.maxOutputTokens,
             actorUserId: uid,
             routeContext: '/ogrenci/rehberlik',
         });

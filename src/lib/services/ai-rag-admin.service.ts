@@ -14,6 +14,7 @@ import type {
   AiSyncQueueDoc,
 } from '@/lib/types/domains/ai-crm-media';
 import type { FirestoreTimestamp, PaginatedResult } from '@/lib/types/primitives';
+import { sanitizeModelKey } from '@/lib/config/ai-prompts-catalog';
 import { computeChangesDiff } from '@/lib/utils/service-guards';
 import { auditService } from './audit.service';
 import { AppError, errorService } from './error.service';
@@ -129,10 +130,7 @@ function parseModelOption(
   val: unknown,
   fallback: GeminiModelOption
 ): GeminiModelOption {
-  if (val === 'gemini-2.5-flash' || val === 'gemini-2.5-pro') {
-    return val;
-  }
-  return fallback;
+  return sanitizeModelKey(val, fallback);
 }
 
 function parseStrictness(val: unknown): PromptInjectionStrictness {

@@ -7,6 +7,7 @@ import {
   reserveAndConsumeAiQuota,
 } from '../ai/ai-quota.service.js';
 import { callGeminiStructured } from '../ai/gemini-client.js';
+import { resolveServerAiPromptConfig } from '../ai/prompt-registry.service.js';
 import { isSuperAdminActor } from '../auth/staff-permissions.js';
 import { GEMINI_SECRETS } from '../config/server-secrets.js';
 import { db } from '../infra/firebase-admin.js';
@@ -362,12 +363,10 @@ export const getTercihAiRecommendation = onCall(
         )
         .join('\n');
 
-      const systemInstruction =
-        'Sen Türkiye YKS/ÖSYM tercih danışmanısın. Yalnızca sana verilen aday bölüm listesini kullanarak JSON yanıt ver. ' +
-        'JSON şeması: {"coachSummary": string, "strategicTips": string[], "reachIds": string[], "targetIds": string[], "safeIds": string[]}. ' +
-        'reachIds: öğrencinin sıralamasından %15-%50 daha iyi iddialı bölümler (en fazla 4), ' +
-        'targetIds: sıralamaya yakın gerçekçi bölümler (en fazla 5), ' +
-        'safeIds: güvenlik amaçlı daha gerideki bölümler (en fazla 4). Halüsinasyon ID üretme.';
+      const tercihPromptCfg = await resolveServerAiPromptConfig(
+        db,
+        'tercih_ai_recommendation'
+      );
 
       const userPrompt = [
         `Puan Türü: ${scoreType}`,
@@ -385,11 +384,13 @@ export const getTercihAiRecommendation = onCall(
 
       const aiResult = await callGeminiStructured({
         taskKind: 'rag_summary',
-        systemInstruction,
+        modelOverride: tercihPromptCfg.primaryModel,
+        fallbackModelOverride: tercihPromptCfg.fallbackModel,
+        systemInstruction: tercihPromptCfg.systemPrompt,
         userPrompt,
         responseMimeType: 'application/json',
-        temperature: 0.3,
-        maxOutputTokens: 900,
+        temperature: tercihPromptCfg.temperature,
+        maxOutputTokens: tercihPromptCfg.maxOutputTokens,
         actorUserId: uid,
         routeContext: '/ogrenci/rehberlik',
       });

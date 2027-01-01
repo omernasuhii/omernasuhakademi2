@@ -1193,7 +1193,7 @@ export type AiTaskKind =
   | 'vision_solve'
   | 'deep_analysis';
 
-export type GeminiModelOption = 'gemini-2.5-flash' | 'gemini-2.5-pro';
+export type GeminiModelOption = string;
 export type GeminiProviderMode = 'live' | 'emulator_stub';
 
 export type IndexableRagCollection =
@@ -1235,6 +1235,7 @@ export interface EnqueueManualRagReindexResult {
 export interface TestGeminiPromptAdminInput {
   taskKind: AiTaskKind;
   modelOverride?: GeminiModelOption | null;
+  fallbackModelOverride?: GeminiModelOption | null;
   userPrompt: string;
   systemInstruction?: string;
   maxOutputTokens?: number;
@@ -1244,6 +1245,8 @@ export interface TestGeminiPromptAdminInput {
 export interface TestGeminiPromptAdminResult {
   text: string;
   modelUsed: GeminiModelOption;
+  usedFallback?: boolean;
+  primaryModelFailed?: string | null;
   providerMode: GeminiProviderMode;
   tokenUsage: {
     promptTokens: number;

@@ -1,5 +1,5 @@
 // FILE: src/pages/admin/ai-rag/AiModelsPolicyTab.tsx
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Bot,
   Play,
@@ -20,6 +20,7 @@ import {
   Switch,
   Textarea,
   toast,
+  type SelectOption,
 } from '@/components/ui';
 import {
   aiRagAdminService,
@@ -33,17 +34,14 @@ import {
   type GeminiModelOption,
   type TestGeminiPromptAdminResult,
 } from '@/lib/services/functions-client.service';
+import { hqCostPnlService } from '@/lib/services/hq-cost-pnl.service';
 import { useI18nStore } from '@/lib/stores/i18n.store';
+import type { AiModelPricingRule } from '@/lib/utils/hq-cost-pnl';
 
 interface AiModelsPolicyTabProps {
   onPolicySaved?: () => void;
   onPromptTested?: () => void;
 }
-
-const MODEL_OPTIONS = [
-  { value: 'gemini-2.5-flash', label: 'gemini-2.5-flash (Hızlı & Düşük Maliyet)' },
-  { value: 'gemini-2.5-pro', label: 'gemini-2.5-pro (Derin Muhakeme & Analiz)' },
-] as const;
 
 const TASK_KIND_OPTIONS = [
   { value: 'fast_chat', label: 'Hızlı Sohbet (fast_chat)' },
@@ -67,6 +65,7 @@ export function AiModelsPolicyTab({
   const [policy, setPolicy] = useState<AiSystemPolicyConfig>(
     DEFAULT_AI_SYSTEM_POLICY
   );
+  const [financeModels, setFinanceModels] = useState<AiModelPricingRule[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<unknown>(null);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
@@ -85,8 +84,12 @@ export function AiModelsPolicyTab({
     setIsLoading(true);
     setLoadError(null);
     try {
-      const loaded = await aiRagAdminService.getAiSystemPolicyConfig();
+      const [loaded, costModelLoaded] = await Promise.all([
+        aiRagAdminService.getAiSystemPolicyConfig(),
+        hqCostPnlService.loadCostModelConfig(),
+      ]);
       setPolicy(loaded.policy);
+      setFinanceModels(costModelLoaded.config.aiModels);
     } catch (err) {
       setLoadError(err);
     } finally {
@@ -97,6 +100,35 @@ export function AiModelsPolicyTab({
   useEffect(() => {
     void loadPolicy();
   }, [loadPolicy]);
+
+  const modelOptions = useMemo<SelectOption[]>(() => {
+    const sorted = [...financeModels].sort((a, b) => {
+      if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
+      return a.label.localeCompare(b.label, 'tr-TR');
+    });
+    const seen = new Set<string>();
+    const list: SelectOption[] = sorted.map((model) => {
+      seen.add(model.modelKey);
+      const unit =
+        model.currency === 'TRY' ? '₺' : model.currency === 'EUR' ? '€' : '$';
+      const statusSuffix = model.isActive ? '' : ' [Pasif]';
+      return {
+        value: model.modelKey,
+        label: `${model.label} (${model.modelKey}) — ${unit}${model.inputPricePer1M.toFixed(2)}/${unit}${model.outputPricePer1M.toFixed(2)}${statusSuffix}`,
+      };
+    });
+    const referencedKeys = Object.values(policy.modelByTask);
+    for (const key of referencedKeys) {
+      if (key && !seen.has(key)) {
+        seen.add(key);
+        list.unshift({
+          value: key,
+          label: `${key} (Finans kataloğunda tanımsız)`,
+        });
+      }
+    }
+    return list;
+  }, [financeModels, policy.modelByTask]);
 
   const handleTaskModelChange = (
     task: AiTaskKind,
@@ -138,8 +170,7 @@ export function AiModelsPolicyTab({
     setIsTesting(true);
     try {
       const override: GeminiModelOption | null =
-        testModelOverride === 'gemini-2.5-flash' ||
-        testModelOverride === 'gemini-2.5-pro'
+        testModelOverride && testModelOverride !== 'auto'
           ? testModelOverride
           : null;
 
@@ -213,7 +244,7 @@ export function AiModelsPolicyTab({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Select
               label={t('adminAiRag.modelFastChatLabel')}
-              options={MODEL_OPTIONS}
+              options={modelOptions}
               value={policy.modelByTask.fast_chat}
               onChange={(e) =>
                 handleTaskModelChange(
@@ -224,7 +255,7 @@ export function AiModelsPolicyTab({
             />
             <Select
               label={t('adminAiRag.modelRagSummaryLabel')}
-              options={MODEL_OPTIONS}
+              options={modelOptions}
               value={policy.modelByTask.rag_summary}
               onChange={(e) =>
                 handleTaskModelChange(
@@ -235,7 +266,7 @@ export function AiModelsPolicyTab({
             />
             <Select
               label={t('adminAiRag.modelVisionSolveLabel')}
-              options={MODEL_OPTIONS}
+              options={modelOptions}
               value={policy.modelByTask.vision_solve}
               onChange={(e) =>
                 handleTaskModelChange(
@@ -246,7 +277,7 @@ export function AiModelsPolicyTab({
             />
             <Select
               label={t('adminAiRag.modelDeepAnalysisLabel')}
-              options={MODEL_OPTIONS}
+              options={modelOptions}
               value={policy.modelByTask.deep_analysis}
               onChange={(e) =>
                 handleTaskModelChange(
@@ -361,7 +392,7 @@ export function AiModelsPolicyTab({
               label={t('adminAiRag.testModelOverrideLabel')}
               options={[
                 { value: 'auto', label: t('adminAiRag.modelAutoRoute') },
-                ...MODEL_OPTIONS,
+                ...modelOptions,
               ]}
               value={testModelOverride}
               onChange={(e) => setTestModelOverride(e.target.value)}

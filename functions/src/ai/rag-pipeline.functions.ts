@@ -19,6 +19,7 @@ import {
   sanitizeForRagAndPrompt,
 } from './pii-rag-sanitizer.js';
 import { recordAiUsageLog } from './ai-quota.service.js';
+import { sanitizeOptionalServerModelKey } from './prompt-registry.service.js';
 
 const REGION = 'europe-west1';
 const RAG_INDEX_TTL_DAYS = 180;
@@ -825,6 +826,7 @@ export const testGeminiPromptAdmin = onCall(
     const data = (request.data ?? {}) as {
       taskKind?: unknown;
       modelOverride?: unknown;
+      fallbackModelOverride?: unknown;
       userPrompt?: unknown;
       systemInstruction?: unknown;
       maxOutputTokens?: unknown;
@@ -844,10 +846,9 @@ export const testGeminiPromptAdmin = onCall(
         : 'fast_chat';
 
     const modelOverride: GeminiModelName | null =
-      data.modelOverride === 'gemini-2.5-flash' ||
-      data.modelOverride === 'gemini-2.5-pro'
-        ? data.modelOverride
-        : null;
+      sanitizeOptionalServerModelKey(data.modelOverride);
+    const fallbackModelOverride: GeminiModelName | null =
+      sanitizeOptionalServerModelKey(data.fallbackModelOverride);
 
     const rawPrompt =
       typeof data.userPrompt === 'string' ? data.userPrompt.trim() : '';
@@ -869,7 +870,7 @@ export const testGeminiPromptAdmin = onCall(
     let effectiveMaxTokens =
       typeof data.maxOutputTokens === 'number' &&
       Number.isFinite(data.maxOutputTokens)
-        ? Math.max(128, Math.min(4096, Math.round(data.maxOutputTokens)))
+        ? Math.max(128, Math.min(8192, Math.round(data.maxOutputTokens)))
         : 1024;
 
     if (!effectiveSystemInstruction) {
@@ -891,7 +892,7 @@ export const testGeminiPromptAdmin = onCall(
       ) {
         effectiveMaxTokens = Math.max(
           128,
-          Math.min(4096, Math.round(aiPolicy.maxOutputTokens))
+          Math.min(8192, Math.round(aiPolicy.maxOutputTokens))
         );
       }
     }
@@ -905,12 +906,13 @@ export const testGeminiPromptAdmin = onCall(
       const result = await callGeminiStructured({
         taskKind,
         modelOverride,
+        fallbackModelOverride,
         userPrompt: rawPrompt,
         systemInstruction: effectiveSystemInstruction || undefined,
         maxOutputTokens: effectiveMaxTokens,
         temperature,
         actorUserId: actor.uid,
-        routeContext: '/yonetici/ai-rag-yonetimi',
+        routeContext: '/yonetici/yapay-zeka',
       });
 
       await recordAiUsageLog(db, {

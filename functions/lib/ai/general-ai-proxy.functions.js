@@ -7,6 +7,7 @@ const server_secrets_js_1 = require("../config/server-secrets.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
 const ai_quota_service_js_1 = require("./ai-quota.service.js");
 const gemini_client_js_1 = require("./gemini-client.js");
+const prompt_registry_service_js_1 = require("./prompt-registry.service.js");
 const CALLABLE_OPTIONS = {
     region: 'europe-west1',
     cors: true,
@@ -35,23 +36,24 @@ exports.generateAiTextProxy = (0, https_1.onCall)(CALLABLE_OPTIONS, async (reque
     if (!prompt || prompt.length > MAX_PROMPT_LENGTH) {
         throw new https_1.HttpsError('invalid-argument', 'Geçerli bir istem metni gönderilmelidir.');
     }
-    const systemInstruction = typeof body.systemInstruction === 'string'
+    const proxyCfg = await (0, prompt_registry_service_js_1.resolveServerAiPromptConfig)(firebase_admin_js_1.db, 'general_ai_proxy');
+    const systemInstruction = typeof body.systemInstruction === 'string' &&
+        body.systemInstruction.trim().length > 0
         ? body.systemInstruction.trim().slice(0, MAX_SYSTEM_INSTRUCTION_LENGTH)
-        : undefined;
-    const requestedModel = typeof body.model === 'string' ? body.model.trim() : 'gemini-2.5-flash';
-    const modelOverride = requestedModel === 'gemini-2.5-pro' ? 'gemini-2.5-pro' : 'gemini-2.5-flash';
+        : proxyCfg.systemPrompt;
+    const modelOverride = (0, prompt_registry_service_js_1.sanitizeServerModelKey)(body.model, proxyCfg.primaryModel);
     const maxOutputTokens = typeof body.maxOutputTokens === 'number' &&
         Number.isFinite(body.maxOutputTokens) &&
         body.maxOutputTokens >= 64 &&
         body.maxOutputTokens <= 8192
         ? Math.round(body.maxOutputTokens)
-        : 1536;
+        : proxyCfg.maxOutputTokens;
     const temperature = typeof body.temperature === 'number' &&
         Number.isFinite(body.temperature) &&
         body.temperature >= 0 &&
         body.temperature <= 1.5
         ? body.temperature
-        : 0.4;
+        : proxyCfg.temperature;
     const mediaParts = [];
     if (typeof body.imageBase64 === 'string' && body.imageBase64.length > 0) {
         if (body.imageBase64.length > MAX_IMAGE_BASE64_LENGTH) {
@@ -78,6 +80,7 @@ exports.generateAiTextProxy = (0, https_1.onCall)(CALLABLE_OPTIONS, async (reque
             userPrompt: prompt,
             systemInstruction,
             modelOverride,
+            fallbackModelOverride: proxyCfg.fallbackModel,
             maxOutputTokens,
             temperature,
             mediaParts: mediaParts.length > 0 ? mediaParts : undefined,

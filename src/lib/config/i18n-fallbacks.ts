@@ -7979,6 +7979,7 @@ export const I18N_FALLBACK_DICTIONARY: Record<
       'admin.curriculum': 'Müfredat & Takvim',
       'admin.catalog': 'Kaynak & Kitap Onay Havuzu',
       'admin.assessments': 'Dinamik Test & Kişilik Motoru',
+      'admin.aiPrompts': 'Yapay Zeka',
       'admin.aiRag': 'Yapay Zekâ & RAG Ops',
       'admin.users': 'Kullanıcılar & Koç Onayları',
       'admin.orgs': 'Kurum & Kiracı Yönetimi',

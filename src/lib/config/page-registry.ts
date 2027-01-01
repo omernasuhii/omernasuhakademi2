@@ -46,6 +46,7 @@ export const PAGE_COMPONENT_REGISTRY: Partial<
     import('@/pages/admin/AdminMediaI18nMarketingPage'),
   '/yonetici/denetim-hata-loglari': () =>
     import('@/pages/admin/AdminAuditErrorLogsPage'),
+  '/yonetici/yapay-zeka': () => import('@/pages/admin/AdminAiPromptsPage'),
   '/yonetici/ai-rag-yonetimi': () => import('@/pages/admin/AdminAiRagPage'),
   '/demo/baslat': () => import('@/pages/demo/DemoStartPage'),
   '/demo/paket-gecis': () => import('@/pages/demo/DemoUpgradePage'),

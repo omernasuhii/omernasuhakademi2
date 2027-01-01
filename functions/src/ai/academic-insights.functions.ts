@@ -24,6 +24,7 @@ import {
   type ServerExamAnalysisData,
   type ServerExamResultData,
 } from './insights-helpers.js';
+import { resolveServerAiPromptConfig } from './prompt-registry.service.js';
 import {
   loadServerAcademicTaxonomy,
   resolveStudentTaxonomyLabels,
@@ -311,14 +312,21 @@ export const generateExamAnalysisAiSummary = onCall<
       allowSuperAdminBypass: authCtx.isSuperAdmin,
     });
 
+    const examPromptCfg = await resolveServerAiPromptConfig(
+      db,
+      'exam_deep_reading'
+    );
+
     let geminiResult;
     try {
       geminiResult = await callGeminiStructured({
         taskKind: 'deep_analysis',
-        systemInstruction,
+        modelOverride: examPromptCfg.primaryModel,
+        fallbackModelOverride: examPromptCfg.fallbackModel,
+        systemInstruction: examPromptCfg.systemPrompt || systemInstruction,
         userPrompt,
-        maxOutputTokens: 1400,
-        temperature: 0.35,
+        maxOutputTokens: examPromptCfg.maxOutputTokens,
+        temperature: examPromptCfg.temperature,
         responseMimeType: 'text/plain',
         actorUserId: actorUid,
         routeContext: 'functions/ai/generateExamAnalysisAiSummary',
@@ -329,7 +337,7 @@ export const generateExamAnalysisAiSummary = onCall<
         userId: actorUid,
         orgId: quotaOrgId,
         featureKey: 'exam_ai_summary',
-        modelUsed: 'gemini-2.5-pro',
+        modelUsed: examPromptCfg.primaryModel,
         promptTokens: 0,
         completionTokens: 0,
         totalTokens: 0,
@@ -556,14 +564,21 @@ export const generateAssessmentAiInsight = onCall<
       allowSuperAdminBypass: authCtx.isSuperAdmin,
     });
 
+    const assessmentPromptCfg = await resolveServerAiPromptConfig(
+      db,
+      'assessment_insight'
+    );
+
     let geminiResult;
     try {
       geminiResult = await callGeminiStructured({
         taskKind: 'deep_analysis',
-        systemInstruction,
+        modelOverride: assessmentPromptCfg.primaryModel,
+        fallbackModelOverride: assessmentPromptCfg.fallbackModel,
+        systemInstruction: assessmentPromptCfg.systemPrompt || systemInstruction,
         userPrompt,
-        maxOutputTokens: 1400,
-        temperature: 0.4,
+        maxOutputTokens: assessmentPromptCfg.maxOutputTokens,
+        temperature: assessmentPromptCfg.temperature,
         responseMimeType: 'text/plain',
         actorUserId: actorUid,
         routeContext: 'functions/ai/generateAssessmentAiInsight',
@@ -574,7 +589,7 @@ export const generateAssessmentAiInsight = onCall<
         userId: actorUid,
         orgId: quotaOrgId,
         featureKey: 'assessment_ai_insight',
-        modelUsed: 'gemini-2.5-pro',
+        modelUsed: assessmentPromptCfg.primaryModel,
         promptTokens: 0,
         completionTokens: 0,
         totalTokens: 0,

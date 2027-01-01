@@ -9,6 +9,7 @@ const link_guards_js_1 = require("../utils/link-guards.js");
 const ai_quota_service_js_1 = require("./ai-quota.service.js");
 const gemini_client_js_1 = require("./gemini-client.js");
 const insights_helpers_js_1 = require("./insights-helpers.js");
+const prompt_registry_service_js_1 = require("./prompt-registry.service.js");
 const taxonomy_context_helper_js_1 = require("./taxonomy-context.helper.js");
 const REGION = 'europe-west1';
 async function resolveNameMapByIds(collectionName, ids) {
@@ -196,14 +197,17 @@ exports.generateExamAnalysisAiSummary = (0, https_1.onCall)({
         units: 1,
         allowSuperAdminBypass: authCtx.isSuperAdmin,
     });
+    const examPromptCfg = await (0, prompt_registry_service_js_1.resolveServerAiPromptConfig)(firebase_admin_js_1.db, 'exam_deep_reading');
     let geminiResult;
     try {
         geminiResult = await (0, gemini_client_js_1.callGeminiStructured)({
             taskKind: 'deep_analysis',
-            systemInstruction,
+            modelOverride: examPromptCfg.primaryModel,
+            fallbackModelOverride: examPromptCfg.fallbackModel,
+            systemInstruction: examPromptCfg.systemPrompt || systemInstruction,
             userPrompt,
-            maxOutputTokens: 1400,
-            temperature: 0.35,
+            maxOutputTokens: examPromptCfg.maxOutputTokens,
+            temperature: examPromptCfg.temperature,
             responseMimeType: 'text/plain',
             actorUserId: actorUid,
             routeContext: 'functions/ai/generateExamAnalysisAiSummary',
@@ -215,7 +219,7 @@ exports.generateExamAnalysisAiSummary = (0, https_1.onCall)({
             userId: actorUid,
             orgId: quotaOrgId,
             featureKey: 'exam_ai_summary',
-            modelUsed: 'gemini-2.5-pro',
+            modelUsed: examPromptCfg.primaryModel,
             promptTokens: 0,
             completionTokens: 0,
             totalTokens: 0,
@@ -386,14 +390,17 @@ exports.generateAssessmentAiInsight = (0, https_1.onCall)({
         units: 1,
         allowSuperAdminBypass: authCtx.isSuperAdmin,
     });
+    const assessmentPromptCfg = await (0, prompt_registry_service_js_1.resolveServerAiPromptConfig)(firebase_admin_js_1.db, 'assessment_insight');
     let geminiResult;
     try {
         geminiResult = await (0, gemini_client_js_1.callGeminiStructured)({
             taskKind: 'deep_analysis',
-            systemInstruction,
+            modelOverride: assessmentPromptCfg.primaryModel,
+            fallbackModelOverride: assessmentPromptCfg.fallbackModel,
+            systemInstruction: assessmentPromptCfg.systemPrompt || systemInstruction,
             userPrompt,
-            maxOutputTokens: 1400,
-            temperature: 0.4,
+            maxOutputTokens: assessmentPromptCfg.maxOutputTokens,
+            temperature: assessmentPromptCfg.temperature,
             responseMimeType: 'text/plain',
             actorUserId: actorUid,
             routeContext: 'functions/ai/generateAssessmentAiInsight',
@@ -405,7 +412,7 @@ exports.generateAssessmentAiInsight = (0, https_1.onCall)({
             userId: actorUid,
             orgId: quotaOrgId,
             featureKey: 'assessment_ai_insight',
-            modelUsed: 'gemini-2.5-pro',
+            modelUsed: assessmentPromptCfg.primaryModel,
             promptTokens: 0,
             completionTokens: 0,
             totalTokens: 0,

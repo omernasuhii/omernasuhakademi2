@@ -2,9 +2,11 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.aiDistributeTaskPool = void 0;
 // FILE: functions/src/program/program-ai-pool.functions.ts
-const genai_1 = require("@google/genai");
 const https_1 = require("firebase-functions/v2/https");
+const ai_quota_service_js_1 = require("../ai/ai-quota.service.js");
+const gemini_client_js_1 = require("../ai/gemini-client.js");
 const pii_rag_sanitizer_js_1 = require("../ai/pii-rag-sanitizer.js");
+const prompt_registry_service_js_1 = require("../ai/prompt-registry.service.js");
 const staff_permissions_js_1 = require("../auth/staff-permissions.js");
 const server_secrets_js_1 = require("../config/server-secrets.js");
 const firebase_admin_js_1 = require("../infra/firebase-admin.js");
@@ -18,7 +20,6 @@ const CALLABLE_OPTIONS = {
     maxInstances: 20,
     secrets: server_secrets_js_1.GEMINI_SECRETS,
 };
-const GEMINI_POOL_MODEL = 'gemini-helium';
 function isFunctionsEmulatorMode() {
     return (process.env.FUNCTIONS_EMULATOR === 'true' ||
         Boolean(process.env.FIREBASE_EMULATOR_HUB));
@@ -179,56 +180,28 @@ exports.aiDistributeTaskPool = (0, https_1.onCall)(CALLABLE_OPTIONS, async (requ
     ]
         .filter((line) => line !== null)
         .join('\n');
+    const promptCfg = await (0, prompt_registry_service_js_1.resolveServerAiPromptConfig)(firebase_admin_js_1.db, 'weekly_program_pool_distributor');
+    const jsonContractSuffix = '\nYanıtını SADECE geçerli bir JSON nesnesi olarak döndür: ' +
+        '{"strategySummary":"...","assignments":[{"itemId":"...","dayOfWeek":1,"partIndex":1,"totalParts":1,"plannedMinutes":45,"targetQuestions":30,"note":null}]}.';
     try {
-        const ai = new genai_1.GoogleGenAI({
-            apiKey,
-            httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+        const aiRes = await (0, gemini_client_js_1.callGeminiStructured)({
+            taskKind: 'rag_summary',
+            modelOverride: promptCfg.primaryModel,
+            fallbackModelOverride: promptCfg.fallbackModel,
+            systemInstruction: `${promptCfg.systemPrompt}${jsonContractSuffix}`,
+            userPrompt: prompt,
+            responseMimeType: 'application/json',
+            temperature: promptCfg.temperature,
+            maxOutputTokens: promptCfg.maxOutputTokens,
+            actorUserId: actor.uid,
+            routeContext: 'functions/program/aiDistributeTaskPool',
         });
-        const interaction = await ai.interactions.create({
-            model: GEMINI_POOL_MODEL,
-            input: prompt,
-            system_instruction: 'Sen Türkiye YKS/LGS eğitim koçluğu program planlama uzmanısın. Verilen görev havuzunu SADECE izin verilen gün slotlarına dengeli dağıt. ' +
-                'Kurallar: 1) Her görev en az 1 kez atanmalıdır. 2) "manual" bölme belirtilen görev tam olarak belirtilen gün sayısına bölünmeli ve soru/süre eşit paylaştırılmalıdır. ' +
-                '3) "auto" bölmede büyük soru hedefli (ör. 100+ soru) görevleri 2-3 güne dengeli bölebilirsin. 4) Sadece verilen itemId değerlerini ve seçili gün slotlarını kullan; halüsinasyon ID üretme. ' +
-                '5) strategySummary alanında Türkçe, 2-3 cümlelik net bir koçluk dağıtım özeti yaz.',
-            store: false,
-            response_format: {
-                type: 'text',
-                mime_type: 'application/json',
-                schema: {
-                    type: 'object',
-                    properties: {
-                        strategySummary: { type: 'string' },
-                        assignments: {
-                            type: 'array',
-                            items: {
-                                type: 'object',
-                                properties: {
-                                    itemId: { type: 'string' },
-                                    dayOfWeek: { type: 'integer' },
-                                    partIndex: { type: 'integer' },
-                                    totalParts: { type: 'integer' },
-                                    plannedMinutes: { type: 'integer' },
-                                    targetQuestions: { type: 'integer' },
-                                    note: { type: 'string' },
-                                },
-                                required: [
-                                    'itemId',
-                                    'dayOfWeek',
-                                    'partIndex',
-                                    'totalParts',
-                                    'plannedMinutes',
-                                    'targetQuestions',
-                                ],
-                            },
-                        },
-                    },
-                    required: ['strategySummary', 'assignments'],
-                },
-            },
-        });
-        const rawText = interaction.output_text?.trim() || '{}';
-        const parsed = JSON.parse(rawText);
+        const cleanedRaw = aiRes.text
+            .replace(/^```json\s*/i, '')
+            .replace(/^```\s*/i, '')
+            .replace(/\s*```$/i, '')
+            .trim();
+        const parsed = JSON.parse(cleanedRaw || '{}');
         const validIds = new Set(items.map((it) => it.id));
         const validDays = new Set(selectedDays);
         const sanitizedAssignments = Array.isArray(parsed.assignments)
@@ -252,6 +225,19 @@ exports.aiDistributeTaskPool = (0, https_1.onCall)(CALLABLE_OPTIONS, async (requ
         const strategySummary = typeof parsed.strategySummary === 'string' && parsed.strategySummary.trim()
             ? parsed.strategySummary.trim().slice(0, 600)
             : 'Görevler mevcut gün yükleri ve koç tercihlerine göre dengeli biçimde dağıtıldı.';
+        await (0, ai_quota_service_js_1.recordAiUsageLog)(firebase_admin_js_1.db, {
+            userId: actor.uid,
+            orgId: null,
+            featureKey: 'weekly_program_pool_distributor',
+            modelUsed: aiRes.modelUsed,
+            promptTokens: aiRes.tokenUsage.promptTokens,
+            completionTokens: aiRes.tokenUsage.completionTokens,
+            totalTokens: aiRes.tokenUsage.totalTokens,
+            latencyMs: aiRes.latencyMs,
+            status: 'success',
+            providerMode: aiRes.providerMode,
+            summaryText: `Haftalık görev havuzu AI dağıtımı (${items.length} görev)`,
+        }).catch(() => undefined);
         try {
             const auditRef = firebase_admin_js_1.db.collection(weekly_program_server_helpers_js_1.AUDIT_LOGS_COLLECTION).doc();
             await auditRef.set((0, weekly_program_server_helpers_js_1.stripUndefinedDeepServer)({
@@ -265,7 +251,8 @@ exports.aiDistributeTaskPool = (0, https_1.onCall)(CALLABLE_OPTIONS, async (requ
                     itemCount: items.length,
                     assignmentCount: sanitizedAssignments.length,
                     selectedDays,
-                    modelUsed: GEMINI_POOL_MODEL,
+                    modelUsed: aiRes.modelUsed,
+                    usedFallback: aiRes.usedFallback === true,
                 },
                 createdAt: firebase_admin_js_1.FieldValue.serverTimestamp(),
                 expiresAt: (0, link_guards_js_1.buildTtlTimestamp)(180),
@@ -277,10 +264,24 @@ exports.aiDistributeTaskPool = (0, https_1.onCall)(CALLABLE_OPTIONS, async (requ
         return {
             strategySummary,
             assignments: sanitizedAssignments,
-            modelUsed: GEMINI_POOL_MODEL,
+            modelUsed: aiRes.modelUsed,
         };
     }
     catch (err) {
+        await (0, ai_quota_service_js_1.recordAiUsageLog)(firebase_admin_js_1.db, {
+            userId: actor.uid,
+            orgId: null,
+            featureKey: 'weekly_program_pool_distributor',
+            modelUsed: promptCfg.primaryModel,
+            promptTokens: 0,
+            completionTokens: 0,
+            totalTokens: 0,
+            latencyMs: 0,
+            status: 'error',
+            providerMode: 'live',
+            errorCode: err instanceof https_1.HttpsError ? err.code : 'internal',
+            summaryText: 'Haftalık görev havuzu AI dağıtım hatası',
+        }).catch(() => undefined);
         if (err instanceof https_1.HttpsError) {
             throw err;
         }

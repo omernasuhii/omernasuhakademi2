@@ -12,6 +12,7 @@ const ai_quota_service_js_1 = require("./ai-quota.service.js");
 const gemini_client_js_1 = require("./gemini-client.js");
 const insights_helpers_js_1 = require("./insights-helpers.js");
 const pii_rag_sanitizer_js_1 = require("./pii-rag-sanitizer.js");
+const prompt_registry_service_js_1 = require("./prompt-registry.service.js");
 const taxonomy_context_helper_js_1 = require("./taxonomy-context.helper.js");
 const REGION = 'europe-west1';
 const MAX_PROMPT_LENGTH = 2000;
@@ -650,14 +651,27 @@ exports.generateCoachCopilotResponse = (0, https_1.onCall)({
     ].filter(Boolean);
     const serverTaxonomy = await (0, taxonomy_context_helper_js_1.loadServerAcademicTaxonomy)(firebase_admin_js_1.db);
     const copilotTaskMeta = (0, taxonomy_context_helper_js_1.getActiveCopilotTaskTypes)(serverTaxonomy);
+    const promptKeyByMode = {
+        general_coaching: 'coach_copilot_general',
+        weekly_plan_draft: 'coach_copilot_weekly_plan',
+        report_comment_draft: 'coach_copilot_report_comment',
+        risk_intervention: 'coach_copilot_risk_intervention',
+    };
+    const promptCfg = await (0, prompt_registry_service_js_1.resolveServerAiPromptConfig)(firebase_admin_js_1.db, promptKeyByMode[mode]);
+    const systemInstruction = mode === 'weekly_plan_draft' && copilotTaskMeta.promptSpecLine
+        ? `${promptCfg.systemPrompt}\nAktif sistem görev türleri (metricType için bunlardan birini seç): ${copilotTaskMeta.promptSpecLine}.`
+        : promptCfg.systemPrompt ||
+            buildModeSystemInstruction(mode, copilotTaskMeta.promptSpecLine);
     let geminiResult;
     try {
         geminiResult = await (0, gemini_client_js_1.callGeminiStructured)({
             taskKind,
-            systemInstruction: buildModeSystemInstruction(mode, copilotTaskMeta.promptSpecLine),
+            modelOverride: promptCfg.primaryModel,
+            fallbackModelOverride: promptCfg.fallbackModel,
+            systemInstruction,
             userPrompt: userPromptBlocks.join('\n\n'),
-            maxOutputTokens: 1600,
-            temperature: 0.35,
+            maxOutputTokens: promptCfg.maxOutputTokens,
+            temperature: promptCfg.temperature,
             responseMimeType: isStructuredMode ? 'application/json' : 'text/plain',
             actorUserId: coachUid,
             routeContext: `functions/ai/generateCoachCopilotResponse:${mode}`,
@@ -669,7 +683,7 @@ exports.generateCoachCopilotResponse = (0, https_1.onCall)({
             userId: coachUid,
             orgId: studentCtx.orgId ?? callerMeta.defaultOrgId,
             featureKey: 'coach_copilot',
-            modelUsed: taskKind === 'deep_analysis' ? 'gemini-2.5-pro' : 'gemini-2.5-flash',
+            modelUsed: promptCfg.primaryModel,
             promptTokens: 0,
             completionTokens: 0,
             totalTokens: 0,

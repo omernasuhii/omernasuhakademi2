@@ -8,6 +8,10 @@ import {
   type GeminiMediaPart,
   type GeminiModelName,
 } from './gemini-client.js';
+import {
+  resolveServerAiPromptConfig,
+  sanitizeServerModelKey,
+} from './prompt-registry.service.js';
 
 const CALLABLE_OPTIONS = {
   region: 'europe-west1' as const,
@@ -62,15 +66,18 @@ export const generateAiTextProxy = onCall(
       );
     }
 
-    const systemInstruction =
-      typeof body.systemInstruction === 'string'
-        ? body.systemInstruction.trim().slice(0, MAX_SYSTEM_INSTRUCTION_LENGTH)
-        : undefined;
+    const proxyCfg = await resolveServerAiPromptConfig(db, 'general_ai_proxy');
 
-    const requestedModel =
-      typeof body.model === 'string' ? body.model.trim() : 'gemini-2.5-flash';
-    const modelOverride: GeminiModelName =
-      requestedModel === 'gemini-2.5-pro' ? 'gemini-2.5-pro' : 'gemini-2.5-flash';
+    const systemInstruction =
+      typeof body.systemInstruction === 'string' &&
+      body.systemInstruction.trim().length > 0
+        ? body.systemInstruction.trim().slice(0, MAX_SYSTEM_INSTRUCTION_LENGTH)
+        : proxyCfg.systemPrompt;
+
+    const modelOverride: GeminiModelName = sanitizeServerModelKey(
+      body.model,
+      proxyCfg.primaryModel
+    );
 
     const maxOutputTokens =
       typeof body.maxOutputTokens === 'number' &&
@@ -78,7 +85,7 @@ export const generateAiTextProxy = onCall(
       body.maxOutputTokens >= 64 &&
       body.maxOutputTokens <= 8192
         ? Math.round(body.maxOutputTokens)
-        : 1536;
+        : proxyCfg.maxOutputTokens;
 
     const temperature =
       typeof body.temperature === 'number' &&
@@ -86,7 +93,7 @@ export const generateAiTextProxy = onCall(
       body.temperature >= 0 &&
       body.temperature <= 1.5
         ? body.temperature
-        : 0.4;
+        : proxyCfg.temperature;
 
     const mediaParts: GeminiMediaPart[] = [];
     if (typeof body.imageBase64 === 'string' && body.imageBase64.length > 0) {
@@ -121,6 +128,7 @@ export const generateAiTextProxy = onCall(
         userPrompt: prompt,
         systemInstruction,
         modelOverride,
+        fallbackModelOverride: proxyCfg.fallbackModel,
         maxOutputTokens,
         temperature,
         mediaParts: mediaParts.length > 0 ? mediaParts : undefined,

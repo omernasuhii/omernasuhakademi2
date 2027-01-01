@@ -13,6 +13,7 @@ const link_guards_js_1 = require("../utils/link-guards.js");
 const gemini_client_js_1 = require("./gemini-client.js");
 const pii_rag_sanitizer_js_1 = require("./pii-rag-sanitizer.js");
 const ai_quota_service_js_1 = require("./ai-quota.service.js");
+const prompt_registry_service_js_1 = require("./prompt-registry.service.js");
 const taxonomy_context_helper_js_1 = require("./taxonomy-context.helper.js");
 const REGION = 'europe-west1';
 const AUDIT_LOG_TTL_DAYS = 365;
@@ -433,16 +434,20 @@ exports.sendStudentAiMessage = (0, https_1.onCall)({
         subjectId,
         topicId,
     });
+    const promptKeyByMode = {
+        socratic_tutor: 'student_chat_socratic',
+        concept_explainer: 'student_chat_concept',
+        study_coach: 'student_chat_coach',
+    };
+    const promptCfg = await (0, prompt_registry_service_js_1.resolveServerAiPromptConfig)(firebase_admin_js_1.db, promptKeyByMode[assistantMode]);
     const reservation = await (0, ai_quota_service_js_1.reserveAndConsumeAiQuota)(firebase_admin_js_1.db, {
         userId: uid,
         orgId: context.orgId,
         featureKey: 'student_ai_chat',
         units: 1,
     });
-    const combinedSystemInstruction = [
-        context.systemInstruction,
-        MODE_INSTRUCTIONS[assistantMode],
-    ].join('\n\n');
+    const combinedSystemInstruction = promptCfg.systemPrompt.trim() ||
+        [context.systemInstruction, MODE_INSTRUCTIONS[assistantMode]].join('\n\n');
     const promptSections = [
         context.contextBlock ? `Bağlam:\n${context.contextBlock}` : '',
         historyLines.length > 0
@@ -454,11 +459,12 @@ exports.sendStudentAiMessage = (0, https_1.onCall)({
     try {
         result = await (0, gemini_client_js_1.callGeminiStructured)({
             taskKind: 'fast_chat',
-            modelOverride: context.fastChatModel,
+            modelOverride: promptCfg.primaryModel,
+            fallbackModelOverride: promptCfg.fallbackModel,
             systemInstruction: combinedSystemInstruction,
             userPrompt: promptSections.join('\n\n'),
-            maxOutputTokens: context.maxOutputTokens,
-            temperature: context.temperature,
+            maxOutputTokens: promptCfg.maxOutputTokens,
+            temperature: promptCfg.temperature,
             actorUserId: uid,
             routeContext: '/ogrenci/yapay-zeka-asistan',
         });
@@ -469,7 +475,7 @@ exports.sendStudentAiMessage = (0, https_1.onCall)({
             userId: uid,
             orgId: context.orgId,
             featureKey: 'student_ai_chat',
-            modelUsed: context.fastChatModel,
+            modelUsed: promptCfg.primaryModel,
             promptTokens: 0,
             completionTokens: 0,
             totalTokens: 0,
@@ -646,6 +652,7 @@ exports.solveQuestionPhotoAi = (0, https_1.onCall)({
         subjectId,
         topicId,
     });
+    const visionPromptCfg = await (0, prompt_registry_service_js_1.resolveServerAiPromptConfig)(firebase_admin_js_1.db, 'vision_question_solve');
     const reservation = await (0, ai_quota_service_js_1.reserveAndConsumeAiQuota)(firebase_admin_js_1.db, {
         userId: uid,
         orgId: context.orgId,
@@ -653,11 +660,7 @@ exports.solveQuestionPhotoAi = (0, https_1.onCall)({
         units: 1,
     });
     const visionSystemInstruction = [
-        context.systemInstruction,
-        'Fotoğraftaki sınav/ders sorusunu analiz et ve SADECE geçerli bir JSON nesnesi döndür.',
-        'JSON alanları: summary, detectedSubjectTopic, hint, stepByStepSolution, keyConcept, commonMistakeWarning, finalAnswer, diagramSvg, ttsScript.',
-        'diagramSvg: Soru geometri, fizik, grafik, devre veya şema içeriyorsa temiz, ölçeklenebilir ve XSS-güvenli (script/event içermeyen) <svg viewBox="0 0 360 220" xmlns="http://www.w3.org/2000/svg">...</svg> çizimi ver; diyagram gerekmiyorsa null ver.',
-        'ttsScript: Öğrenciye sesli okunacak akıcı, formülleri konuşma diliyle ifade eden Türkçe anlatım metni (en fazla 1200 karakter).',
+        visionPromptCfg.systemPrompt,
         solutionStyle === 'hint_first'
             ? 'hint alanında cevabı söylemeden öğrenciye çok net bir başlangıç ipucu ver; stepByStepSolution alanında ayrıntılı numaralı çözüm adımlarını ver.'
             : 'stepByStepSolution alanında açık ve pedagojik numaralı adımlar sun; hint alanını da kısa özet ipucuyla doldur.',
@@ -673,13 +676,14 @@ exports.solveQuestionPhotoAi = (0, https_1.onCall)({
     try {
         geminiRes = await (0, gemini_client_js_1.callGeminiStructured)({
             taskKind: 'vision_solve',
-            modelOverride: context.visionSolveModel,
+            modelOverride: visionPromptCfg.primaryModel,
+            fallbackModelOverride: visionPromptCfg.fallbackModel,
             systemInstruction: visionSystemInstruction,
             userPrompt: visionUserPrompt,
             responseMimeType: 'application/json',
             mediaParts: [{ mimeType, bytes: imageBytes }],
-            maxOutputTokens: Math.max(context.maxOutputTokens, 1600),
-            temperature: 0.25,
+            maxOutputTokens: Math.max(visionPromptCfg.maxOutputTokens, 1600),
+            temperature: visionPromptCfg.temperature,
             actorUserId: uid,
             routeContext: '/ogrenci/yapay-zeka-asistan',
         });
@@ -690,7 +694,7 @@ exports.solveQuestionPhotoAi = (0, https_1.onCall)({
             userId: uid,
             orgId: context.orgId,
             featureKey: 'vision_question_solve',
-            modelUsed: context.visionSolveModel,
+            modelUsed: visionPromptCfg.primaryModel,
             promptTokens: 0,
             completionTokens: 0,
             totalTokens: 0,

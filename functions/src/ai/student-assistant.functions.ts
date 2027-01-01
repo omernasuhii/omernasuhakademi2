@@ -21,6 +21,10 @@ import {
   reserveAndConsumeAiQuota,
 } from './ai-quota.service.js';
 import {
+  resolveServerAiPromptConfig,
+  type ServerAiPromptKey,
+} from './prompt-registry.service.js';
+import {
   loadServerAcademicTaxonomy,
   resolveStudentTaxonomyLabels,
 } from './taxonomy-context.helper.js';
@@ -617,6 +621,16 @@ export const sendStudentAiMessage = onCall(
       topicId,
     });
 
+    const promptKeyByMode: Record<StudentAssistantMode, ServerAiPromptKey> = {
+      socratic_tutor: 'student_chat_socratic',
+      concept_explainer: 'student_chat_concept',
+      study_coach: 'student_chat_coach',
+    };
+    const promptCfg = await resolveServerAiPromptConfig(
+      db,
+      promptKeyByMode[assistantMode]
+    );
+
     const reservation = await reserveAndConsumeAiQuota(db, {
       userId: uid,
       orgId: context.orgId,
@@ -624,10 +638,9 @@ export const sendStudentAiMessage = onCall(
       units: 1,
     });
 
-    const combinedSystemInstruction = [
-      context.systemInstruction,
-      MODE_INSTRUCTIONS[assistantMode],
-    ].join('\n\n');
+    const combinedSystemInstruction =
+      promptCfg.systemPrompt.trim() ||
+      [context.systemInstruction, MODE_INSTRUCTIONS[assistantMode]].join('\n\n');
 
     const promptSections = [
       context.contextBlock ? `Bağlam:\n${context.contextBlock}` : '',
@@ -641,11 +654,12 @@ export const sendStudentAiMessage = onCall(
     try {
       result = await callGeminiStructured({
         taskKind: 'fast_chat',
-        modelOverride: context.fastChatModel,
+        modelOverride: promptCfg.primaryModel,
+        fallbackModelOverride: promptCfg.fallbackModel,
         systemInstruction: combinedSystemInstruction,
         userPrompt: promptSections.join('\n\n'),
-        maxOutputTokens: context.maxOutputTokens,
-        temperature: context.temperature,
+        maxOutputTokens: promptCfg.maxOutputTokens,
+        temperature: promptCfg.temperature,
         actorUserId: uid,
         routeContext: '/ogrenci/yapay-zeka-asistan',
       });
@@ -655,7 +669,7 @@ export const sendStudentAiMessage = onCall(
         userId: uid,
         orgId: context.orgId,
         featureKey: 'student_ai_chat',
-        modelUsed: context.fastChatModel,
+        modelUsed: promptCfg.primaryModel,
         promptTokens: 0,
         completionTokens: 0,
         totalTokens: 0,
@@ -897,6 +911,11 @@ export const solveQuestionPhotoAi = onCall(
       topicId,
     });
 
+    const visionPromptCfg = await resolveServerAiPromptConfig(
+      db,
+      'vision_question_solve'
+    );
+
     const reservation = await reserveAndConsumeAiQuota(db, {
       userId: uid,
       orgId: context.orgId,
@@ -905,11 +924,7 @@ export const solveQuestionPhotoAi = onCall(
     });
 
     const visionSystemInstruction = [
-      context.systemInstruction,
-      'Fotoğraftaki sınav/ders sorusunu analiz et ve SADECE geçerli bir JSON nesnesi döndür.',
-      'JSON alanları: summary, detectedSubjectTopic, hint, stepByStepSolution, keyConcept, commonMistakeWarning, finalAnswer, diagramSvg, ttsScript.',
-      'diagramSvg: Soru geometri, fizik, grafik, devre veya şema içeriyorsa temiz, ölçeklenebilir ve XSS-güvenli (script/event içermeyen) <svg viewBox="0 0 360 220" xmlns="http://www.w3.org/2000/svg">...</svg> çizimi ver; diyagram gerekmiyorsa null ver.',
-      'ttsScript: Öğrenciye sesli okunacak akıcı, formülleri konuşma diliyle ifade eden Türkçe anlatım metni (en fazla 1200 karakter).',
+      visionPromptCfg.systemPrompt,
       solutionStyle === 'hint_first'
         ? 'hint alanında cevabı söylemeden öğrenciye çok net bir başlangıç ipucu ver; stepByStepSolution alanında ayrıntılı numaralı çözüm adımlarını ver.'
         : 'stepByStepSolution alanında açık ve pedagojik numaralı adımlar sun; hint alanını da kısa özet ipucuyla doldur.',
@@ -927,13 +942,14 @@ export const solveQuestionPhotoAi = onCall(
     try {
       geminiRes = await callGeminiStructured({
         taskKind: 'vision_solve',
-        modelOverride: context.visionSolveModel,
+        modelOverride: visionPromptCfg.primaryModel,
+        fallbackModelOverride: visionPromptCfg.fallbackModel,
         systemInstruction: visionSystemInstruction,
         userPrompt: visionUserPrompt,
         responseMimeType: 'application/json',
         mediaParts: [{ mimeType, bytes: imageBytes }],
-        maxOutputTokens: Math.max(context.maxOutputTokens, 1600),
-        temperature: 0.25,
+        maxOutputTokens: Math.max(visionPromptCfg.maxOutputTokens, 1600),
+        temperature: visionPromptCfg.temperature,
         actorUserId: uid,
         routeContext: '/ogrenci/yapay-zeka-asistan',
       });
@@ -943,7 +959,7 @@ export const solveQuestionPhotoAi = onCall(
         userId: uid,
         orgId: context.orgId,
         featureKey: 'vision_question_solve',
-        modelUsed: context.visionSolveModel,
+        modelUsed: visionPromptCfg.primaryModel,
         promptTokens: 0,
         completionTokens: 0,
         totalTokens: 0,

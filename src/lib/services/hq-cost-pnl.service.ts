@@ -30,6 +30,32 @@ export interface HqCostPnlDataset {
 
 class HqCostPnlService {
   /**
+   * Lightweight single-document read for `system_settings/financial.config.costModel`
+   * (used by AI prompt management and AI policy selectors to stay in sync with HQ Finance model codes).
+   */
+  async loadCostModelConfig(): Promise<{ config: HqCostModelConfig }> {
+    try {
+      const financialDoc = await firestoreService
+        .getById('system_settings', SYSTEM_SETTING_IDS.FINANCIAL)
+        .catch(() => null);
+      const rawFinConfig = (financialDoc?.config ?? {}) as Record<
+        string,
+        unknown
+      >;
+      return {
+        config: normalizeHqCostModelConfig(rawFinConfig.costModel),
+      };
+    } catch (error) {
+      const actor = getActiveActorContext();
+      throw await errorService.capture(error, {
+        userId: actor?.uid ?? null,
+        routePath: actor?.routePath ?? '/yonetici/yapay-zeka',
+        operation: 'hqCostPnlService.loadCostModelConfig',
+      });
+    }
+  }
+
+  /**
    * Loads `system_settings/financial.config.costModel` (locked schema)
    * together with bounded recent financial, communication, and AI usage records.
    */

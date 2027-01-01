@@ -683,6 +683,7 @@ export const ADMIN_ROUTE_REQUIRED_PERMISSIONS: Readonly<
   '/yonetici/medya-i18n-pazarlama': ['content.manage_media_i18n'],
   '/yonetici/rbac-yetkiler': ['system.manage_roles', 'system.manage_module_flags'],
   '/yonetici/sistem-ayarlari': ['system.manage_settings'],
+  '/yonetici/yapay-zeka': ['system.manage_settings'],
   '/yonetici/ai-rag-yonetimi': ['system.manage_settings'],
   '/yonetici/site-plani-notlar': ['system.manage_settings'],
   '/yonetici/denetim-hata-loglari': ['system.manage_settings', 'system.view_error_logs'],

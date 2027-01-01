@@ -1051,6 +1051,13 @@ export const PANEL_NAVIGATION_REGISTRY: Record<PanelContextKey, PanelContextMeta
             requiredStaffPermission: 'assessments.manage',
           },
           {
+            id: 'admin.ai_prompts',
+            path: '/yonetici/yapay-zeka',
+            labelKey: 'panelNav.admin.aiPrompts',
+            iconName: 'Sparkles',
+            requiredStaffPermission: 'system.manage_settings',
+          },
+          {
             id: 'admin.ai_rag',
             path: '/yonetici/ai-rag-yonetimi',
             labelKey: 'panelNav.admin.aiRag',
