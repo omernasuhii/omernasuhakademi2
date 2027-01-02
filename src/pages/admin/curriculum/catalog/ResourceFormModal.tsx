@@ -181,7 +181,10 @@ export function ResourceFormModal({
     [t, coveredTopicIds.length, videos.length]
   );
 
-  const resourceTypeOptions = useMemo(() => getResourceTypeOptions(t), [t]);
+  const resourceTypeOptions = useMemo(
+    () => getResourceTypeOptions(t, false, true),
+    [t]
+  );
   const difficultyOptions = useMemo(() => getDifficultyOptions(t), [t]);
   const verificationOptions = useMemo(
     () => getVerificationStatusOptions(t),

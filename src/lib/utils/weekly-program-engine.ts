@@ -298,6 +298,7 @@ export function resolveWeeklyProgramPermissions(params: {
   actorRoleId: string | null | undefined; actorUid: string | null | undefined; targetStudentUid: string;
   isSuperAdmin?: boolean; hasActiveCoachLink?: boolean; hasActiveTutorLink?: boolean;
   hasApprovedParentLink?: boolean; sameInstitution?: boolean;
+  studentSelfProgramAllowed?: boolean;
 }): WeeklyProgramPermissionSet {
   const denied: WeeklyProgramPermissionSet = {
     canView: false, canManagePlan: false, canLockBlocks: false, canLogExecution: false,
@@ -312,7 +313,16 @@ export function resolveWeeklyProgramPermissions(params: {
   if (!actorUid || !targetUid) return denied;
 
   if (role === 'student' && actorUid === targetUid) {
-    return { canView: true, canManagePlan: true, canLockBlocks: false, canLogExecution: true, canWriteCoachNotes: false, canManageOwnPrivateLessonsOnly: false, isReadOnly: false };
+    const canSelfManage = params.studentSelfProgramAllowed !== false;
+    return {
+      canView: true,
+      canManagePlan: canSelfManage,
+      canLockBlocks: false,
+      canLogExecution: true,
+      canWriteCoachNotes: false,
+      canManageOwnPrivateLessonsOnly: false,
+      isReadOnly: false,
+    };
   }
   if (role === 'coach' && params.hasActiveCoachLink === true) {
     return { canView: true, canManagePlan: true, canLockBlocks: true, canLogExecution: true, canWriteCoachNotes: true, canManageOwnPrivateLessonsOnly: false, isReadOnly: false };

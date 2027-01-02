@@ -2,8 +2,8 @@
 import React, { useEffect, useId, useState } from 'react';
 import {
   AlertCircle, AlertTriangle, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight,
-  Clock, Copy, Eye, FileEdit, Flame, Forward, Layers, LayoutTemplate, Loader2, PlaySquare, Plus,
-  Printer, RotateCcw, Save, Send, X,
+  Clock, Copy, Eye, FileEdit, Flame, Forward, Layers, LayoutTemplate, Loader2, Lock, PlaySquare, Plus,
+  Printer, RotateCcw, Save, Send, Unlock, X,
 } from 'lucide-react';
 import type { DraftAutoSaveStatus } from '@/hooks/useWeeklyProgramStudio';
 import type { WeeklyProgramPublishState } from '@/lib/services/weekly-program.service';
@@ -28,6 +28,7 @@ export interface WeeklyProgramHeaderProps {
   autoSaveStatus?: DraftAutoSaveStatus;
   lastAutoSavedAtMs?: number | null;
   taskPoolCount?: number;
+  isTaskPoolOpen?: boolean;
   repetitionModel?: SpacedRepetitionModel;
   isSavingDraft?: boolean;
   isPublishing?: boolean;
@@ -35,6 +36,9 @@ export interface WeeklyProgramHeaderProps {
   weightedWeeklyPercent?: number;
   streakQualifiedDaysCount?: number;
   spacedRepetitionBlockCount?: number;
+  allowStudentSelfProgramTasks?: boolean;
+  isUpdatingStudentSelfPermission?: boolean;
+  onToggleStudentSelfProgramTasks?: (next: boolean) => void;
   onPrevDay?: () => void;
   onNextDay?: () => void;
   onPrevWeek: () => void;
@@ -46,8 +50,8 @@ export interface WeeklyProgramHeaderProps {
   onOpenAddBlock: () => void;
   onOpenTaskPool?: () => void;
   onOpenYoutubeDistributor?: () => void;
-  onOpenTemplates: () => void;
-  onOpenCarryOver: () => void;
+  onOpenTemplates?: () => void;
+  onOpenCarryOver?: () => void;
   onOpenCopyWeek?: () => void;
   onPrint?: () => void;
   onSaveDraft: () => void;
@@ -92,11 +96,12 @@ export const WeeklyProgramHeader: React.FC<WeeklyProgramHeaderProps> = ({
   weekDescriptor, studentDisplayName, permissions, coachGoalNote, hasUnsavedChanges,
   hasExternalServerUpdate, isSavingPlan, isCarryingOver, conflictCount, errorMessage,
   publishState = 'published', hasPendingDraftRevision = false,
-  autoSaveStatus = 'idle', lastAutoSavedAtMs = null, taskPoolCount = 0,
+  autoSaveStatus = 'idle', lastAutoSavedAtMs = null, taskPoolCount = 0, isTaskPoolOpen = false,
   repetitionModel = 'daily_1_3_7_14_30',
   isSavingDraft = false,
   isPublishing = false, isCopyingWeek = false, weightedWeeklyPercent,
   streakQualifiedDaysCount, spacedRepetitionBlockCount = 0,
+  allowStudentSelfProgramTasks = true, isUpdatingStudentSelfPermission = false, onToggleStudentSelfProgramTasks,
   onPrevDay, onNextDay, onPrevWeek, onNextWeek, onCurrentWeek, onSelectStartDate,
   onCoachGoalNoteChange, onChangeRepetitionModel, onOpenAddBlock, onOpenTaskPool,
   onOpenYoutubeDistributor, onOpenTemplates, onOpenCarryOver, onOpenCopyWeek, onPrint, onSaveDraft,
@@ -286,7 +291,16 @@ export const WeeklyProgramHeader: React.FC<WeeklyProgramHeaderProps> = ({
             </button>
           )}
           {permissions.canManagePlan && onOpenTaskPool && (
-            <button type="button" onClick={onOpenTaskPool} className={OUTLINE_BTN}>
+            <button
+              type="button"
+              aria-pressed={isTaskPoolOpen}
+              onClick={onOpenTaskPool}
+              className={
+                isTaskPoolOpen
+                  ? `inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] px-3 text-xs font-semibold text-[var(--accent-primary)] transition-colors hover:bg-[var(--accent-primary-soft)] ${FOCUS_RING}`
+                  : OUTLINE_BTN
+              }
+            >
               <Layers className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" aria-hidden="true" />
               <span>
                 {t('weeklyProgram.header.taskPool')}
@@ -308,18 +322,44 @@ export const WeeklyProgramHeader: React.FC<WeeklyProgramHeaderProps> = ({
               <span>{t('weeklyProgram.copyWeek.button')}</span>
             </button>
           )}
-          {canUseTemplates && (
+          {canUseTemplates && onOpenTemplates && (
             <button type="button" onClick={onOpenTemplates} className={OUTLINE_BTN}>
               <LayoutTemplate className="h-3.5 w-3.5 shrink-0 text-[var(--accent-secondary)]" aria-hidden="true" />
               <span>{t('weeklyProgram.header.templates')}</span>
             </button>
           )}
-          {canCarryOver && (
+          {canCarryOver && onOpenCarryOver && (
             <button type="button" onClick={onOpenCarryOver} disabled={isCarryingOver} className={OUTLINE_BTN}>
               {isCarryingOver
                 ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
                 : <Forward className="h-3.5 w-3.5 shrink-0 text-[var(--accent-warm)]" aria-hidden="true" />}
               <span>{t('weeklyProgram.header.carryOver')}</span>
+            </button>
+          )}
+          {isCoachMode && onToggleStudentSelfProgramTasks && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={allowStudentSelfProgramTasks}
+              disabled={isUpdatingStudentSelfPermission}
+              onClick={() => onToggleStudentSelfProgramTasks(!allowStudentSelfProgramTasks)}
+              title="Öğrencinin programa kendi ekstra görevlerini ekleme yetkisini aç/kapat"
+              className={`inline-flex h-9 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-[var(--radius-md)] border px-3 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-55 ${FOCUS_RING} ${
+                allowStudentSelfProgramTasks
+                  ? 'border-[var(--status-success)]/45 bg-[var(--status-success-soft)] text-[var(--status-success)] hover:border-[var(--status-success)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {isUpdatingStudentSelfPermission ? (
+                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+              ) : allowStudentSelfProgramTasks ? (
+                <Unlock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              )}
+              <span>
+                Öğrenci Ek Görev: {allowStudentSelfProgramTasks ? 'Açık' : 'Kapalı'}
+              </span>
             </button>
           )}
           {onPrint && (

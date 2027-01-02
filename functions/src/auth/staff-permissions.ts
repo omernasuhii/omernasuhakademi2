@@ -67,6 +67,7 @@ const EDITABLE_STAFF_ROLE_DEFAULTS: Readonly<
     allowedRoutes: [
       '/yonetici/ozet',
       '/yonetici/mufredat-katalog',
+      '/yonetici/kaynak-takibi',
       '/yonetici/dinamik-test-motoru',
     ],
     defaultPermissions: [

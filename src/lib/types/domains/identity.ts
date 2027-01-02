@@ -304,6 +304,7 @@ export interface ProviderLinkPermissions {
   canViewPsychometrics?: boolean;
   canAssignTasks?: boolean;
   canViewOtherTutorsTasks?: boolean;
+  allowStudentSelfProgramTasks?: boolean;
 }
 
 export interface ProviderSnapshot {

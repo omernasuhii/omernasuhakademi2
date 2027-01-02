@@ -38,6 +38,7 @@ export interface TaskPoolAiPanelProps {
   defaultQuestions: number;
   aiPreview: AiPoolDistributionResponse | null;
   aiApplyMode: 'merge' | 'replace_selected_days';
+  compact?: boolean;
   onChangeAiPreview: (next: AiPoolDistributionResponse | null) => void;
   onChangeAiApplyMode: (mode: 'merge' | 'replace_selected_days') => void;
   onUpdateItem: (key: string, patch: Partial<PersistentTaskPoolItem>) => void;
@@ -59,6 +60,7 @@ export const TaskPoolAiPanel: React.FC<TaskPoolAiPanelProps> = ({
   defaultQuestions,
   aiPreview,
   aiApplyMode,
+  compact = false,
   onChangeAiPreview,
   onChangeAiApplyMode,
   onUpdateItem,
@@ -274,7 +276,7 @@ export const TaskPoolAiPanel: React.FC<TaskPoolAiPanelProps> = ({
           </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className={compact ? 'grid grid-cols-1 gap-2.5' : 'grid grid-cols-1 gap-3 sm:grid-cols-2'}>
           <div className="flex flex-col gap-1.5">
             <span className="text-[11px] font-medium text-[var(--text-secondary)]">Hedef Günler</span>
             <div className="flex flex-wrap gap-1">
@@ -461,7 +463,7 @@ export const TaskPoolAiPanel: React.FC<TaskPoolAiPanelProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <div className={compact ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3'}>
               {previewGroupedByDay.map((grp) => (
                 <div
                   key={grp.dayOfWeek}

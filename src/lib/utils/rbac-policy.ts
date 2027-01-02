@@ -295,6 +295,7 @@ export const STAFF_ROLE_CATALOG: readonly StaffRoleMeta[] = [
     defaultRoutes: [
       '/yonetici/ozet',
       '/yonetici/mufredat-katalog',
+      '/yonetici/kaynak-takibi',
       '/yonetici/dinamik-test-motoru',
     ],
     hierarchyLevel: 75,
@@ -670,6 +671,7 @@ export const ADMIN_ROUTE_REQUIRED_PERMISSIONS: Readonly<
   Record<string, readonly string[]>
 > = {
   '/yonetici/mufredat-katalog': ['curriculum.manage', 'catalog.approve'],
+  '/yonetici/kaynak-takibi': ['catalog.approve', 'curriculum.manage'],
   '/yonetici/dinamik-test-motoru': ['assessments.manage', 'curriculum.manage'],
   '/yonetici/ticaret-finans': [
     'finance.view_ledger',

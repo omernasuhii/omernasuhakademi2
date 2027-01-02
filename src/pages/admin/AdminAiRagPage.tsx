@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
-  Bot,
   Clock,
   Cpu,
   Database,
@@ -35,7 +34,7 @@ import { RagKnowledgeBaseTab } from './ai-rag/RagKnowledgeBaseTab';
 
 type AdminAiRagTabKey = 'models' | 'rag_kb' | 'sync_queue' | 'analytics';
 
-export function AdminAiRagPage({ page }: PageComponentProps) {
+export function AdminAiRagPage({ page, onNavigate }: PageComponentProps) {
   const { t } = useI18nStore();
   const { checkAccess, can } = useRbacStore();
 
@@ -53,7 +52,7 @@ export function AdminAiRagPage({ page }: PageComponentProps) {
     accessDecision.allowed &&
     (can('admin.ai.manage') || can('admin.system.manage') || can('*'));
 
-  const [activeTab, setActiveTab] = useState<AdminAiRagTabKey>('models');
+  const [activeTab, setActiveTab] = useState<AdminAiRagTabKey>('rag_kb');
   const [metrics, setMetrics] = useState<AiRagAdminMetrics | null>(null);
   const [isLoadingMetrics, setIsLoadingMetrics] = useState(true);
   const [metricsError, setMetricsError] = useState<unknown>(null);
@@ -98,11 +97,6 @@ export function AdminAiRagPage({ page }: PageComponentProps) {
 
   const tabs: readonly TabItem<AdminAiRagTabKey>[] = [
     {
-      key: 'models',
-      label: t('adminAiRag.tabModels'),
-      icon: <Bot className="h-4 w-4" />,
-    },
-    {
       key: 'rag_kb',
       label: t('adminAiRag.tabRagKb'),
       icon: <Database className="h-4 w-4" />,
@@ -120,6 +114,11 @@ export function AdminAiRagPage({ page }: PageComponentProps) {
       key: 'analytics',
       label: t('adminAiRag.tabAnalytics'),
       icon: <Activity className="h-4 w-4" />,
+    },
+    {
+      key: 'models',
+      label: t('adminAiRag.tabModels'),
+      icon: <ShieldCheck className="h-4 w-4" />,
     },
   ];
 
@@ -231,7 +230,7 @@ export function AdminAiRagPage({ page }: PageComponentProps) {
       {activeTab === 'models' && (
         <AiModelsPolicyTab
           onPolicySaved={() => void loadMetrics()}
-          onPromptTested={() => void loadMetrics()}
+          onNavigateToAiPrompts={() => onNavigate('/yonetici/yapay-zeka')}
         />
       )}
       {activeTab === 'rag_kb' && (

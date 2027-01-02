@@ -383,7 +383,7 @@ export function AiCostsSubTab({
             </p>
           ) : (
             <div className="divide-y divide-[var(--border-subtle)]">
-              {aiSummary.byFeature.slice(0, 10).map((feat) => (
+              {aiSummary.byFeature.slice(0, 20).map((feat) => (
                 <div
                   key={feat.featureKey}
                   className="py-2.5 flex items-center justify-between gap-2"

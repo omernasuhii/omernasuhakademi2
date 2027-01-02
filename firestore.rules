@@ -1155,6 +1155,14 @@ service cloud.firestore {
           changedKeys().hasOnly(['accessStatus', 'endedAt', 'updatedAt']) &&
           request.resource.data.accessStatus == 'ended_by_provider'
         ) || (
+          (request.auth != null) &&
+          resource.data.providerId == request.auth.uid &&
+          resource.data.providerRole == 'coach' &&
+          resource.data.isDeleted == false &&
+          resource.data.accessStatus in ['active', 'grace_period'] &&
+          changedKeys().hasOnly(['permissions', 'updatedAt']) &&
+          request.resource.data.permissions is map
+        ) || (
           resource.data.orgId is string &&
           hasOrgRole(resource.data.orgId, ['institution_admin']) &&
           request.resource.data.orgId == resource.data.orgId &&
@@ -1645,6 +1653,7 @@ service cloud.firestore {
           (request.auth != null) &&
           resource.data.isDeleted == false && (
             resource.data.verificationStatus == 'verified' ||
+            (resource.data.verificationStatus == 'pending' && resource.data.get('submittedByUid', '') == request.auth.uid) ||
             (resource.data.publisherOrgId is string && hasOrgRole(resource.data.publisherOrgId, ['publisher'])) ||
             (resource.data.verificationStatus == 'pending' && isActiveStoreOrPublisherUser())
           )
@@ -1652,6 +1661,15 @@ service cloud.firestore {
       );
       allow create: if isValidResourceCatalog(request.resource.data) && (
           isHqAdmin() ||
+          (
+            (request.auth != null) &&
+            request.resource.data.resourceType in ['youtube_channel', 'youtube_playlist'] &&
+            request.resource.data.publisherOrgId == null &&
+            request.resource.data.verificationStatus == 'pending' &&
+            request.resource.data.isDefault == false &&
+            request.resource.data.isDeleted == false &&
+            request.resource.data.get('submittedByUid', '') == request.auth.uid
+          ) ||
           (
             request.resource.data.keys().hasAll([
               'id',

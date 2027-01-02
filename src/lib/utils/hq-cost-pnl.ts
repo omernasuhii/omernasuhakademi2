@@ -656,10 +656,15 @@ export function getPeriodWindow(
   };
 }
 
+const CLOCK_SKEW_BUFFER_MS = 5 * 60 * 1000;
+
 function isInPeriod(timestampMs: number, window: PeriodWindow): boolean {
   if (window.startMs === null) return true;
   if (timestampMs <= 0) return false;
-  return timestampMs >= window.startMs && timestampMs <= window.endMs;
+  return (
+    timestampMs >= window.startMs &&
+    timestampMs <= window.endMs + CLOCK_SKEW_BUFFER_MS
+  );
 }
 
 export function aggregateSiteRevenue(params: {
@@ -925,9 +930,12 @@ export function aggregateAiCosts(params: {
     const pTokens = Math.max(0, row.promptTokens || 0);
     const cTokens = Math.max(0, row.completionTokens || 0);
     const tTokens = Math.max(pTokens + cTokens, row.totalTokens || 0);
+    // Gemini thinking modelleri (ör. 2.5 Pro) düşünme tokenlarını totalTokens içine dahil eder ve çıkış tarifesinden ücretlendirir.
+    const billableOutputTokens = Math.max(cTokens, tTokens - pTokens);
 
     const inputNativeCost = (pTokens / 1_000_000) * rule.inputPricePer1M;
-    const outputNativeCost = (cTokens / 1_000_000) * rule.outputPricePer1M;
+    const outputNativeCost =
+      (billableOutputTokens / 1_000_000) * rule.outputPricePer1M;
     const nativeCost = inputNativeCost + outputNativeCost;
     const inputCostReport = convertCurrency(
       inputNativeCost,

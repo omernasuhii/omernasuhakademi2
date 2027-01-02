@@ -48,6 +48,8 @@ export interface ResourceCatalogDoc extends SoftDeletableFlagOnly {
   searchTokens?: string[];
   orderIndex?: number;
   isActive?: boolean;
+  submittedByUid?: string | null;
+  parentChannelVerified?: boolean;
   contentHash?: string;
   updatedAt: FirestoreTimestamp;
 }

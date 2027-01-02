@@ -2,18 +2,43 @@
 import type { BadgeTone, SelectOption } from '@/components/ui';
 import { RESOURCE_TYPES, type ResourceType } from '@/lib/types/constants';
 
+export const BOOK_RESOURCE_TYPES: readonly ResourceType[] = [
+  RESOURCE_TYPES.QUESTION_BANK,
+  RESOURCE_TYPES.TOPIC_BOOK,
+  RESOURCE_TYPES.MOCK_EXAM,
+  RESOURCE_TYPES.EBOOK_PDF,
+  RESOURCE_TYPES.PAST_EXAM,
+];
+
+export const YOUTUBE_RESOURCE_TYPES: readonly ResourceType[] = [
+  RESOURCE_TYPES.YOUTUBE_CHANNEL,
+  RESOURCE_TYPES.YOUTUBE_PLAYLIST,
+  RESOURCE_TYPES.VIDEO_PLAYLIST,
+];
+
 export function getResourceTypeOptions(
   t: (key: string) => string,
-  includeAll = false
+  includeAll = false,
+  booksOnly = false
 ): SelectOption[] {
-  const base: SelectOption[] = [
-    { value: RESOURCE_TYPES.QUESTION_BANK, label: t('adminCatalog.typeQuestionBank') },
-    { value: RESOURCE_TYPES.TOPIC_BOOK, label: t('adminCatalog.typeTopicBook') },
-    { value: RESOURCE_TYPES.MOCK_EXAM, label: t('adminCatalog.typeMockExam') },
-    { value: RESOURCE_TYPES.VIDEO_PLAYLIST, label: t('adminCatalog.typeVideoPlaylist') },
-    { value: RESOURCE_TYPES.EBOOK_PDF, label: t('adminCatalog.typeEbookPdf') },
-    { value: RESOURCE_TYPES.PAST_EXAM, label: t('adminCatalog.typePastExam') },
-  ];
+  const base: SelectOption[] = booksOnly
+    ? [
+        { value: RESOURCE_TYPES.QUESTION_BANK, label: t('adminCatalog.typeQuestionBank') },
+        { value: RESOURCE_TYPES.TOPIC_BOOK, label: t('adminCatalog.typeTopicBook') },
+        { value: RESOURCE_TYPES.MOCK_EXAM, label: t('adminCatalog.typeMockExam') },
+        { value: RESOURCE_TYPES.EBOOK_PDF, label: t('adminCatalog.typeEbookPdf') },
+        { value: RESOURCE_TYPES.PAST_EXAM, label: t('adminCatalog.typePastExam') },
+      ]
+    : [
+        { value: RESOURCE_TYPES.QUESTION_BANK, label: t('adminCatalog.typeQuestionBank') },
+        { value: RESOURCE_TYPES.TOPIC_BOOK, label: t('adminCatalog.typeTopicBook') },
+        { value: RESOURCE_TYPES.MOCK_EXAM, label: t('adminCatalog.typeMockExam') },
+        { value: RESOURCE_TYPES.VIDEO_PLAYLIST, label: t('adminCatalog.typeVideoPlaylist') },
+        { value: RESOURCE_TYPES.YOUTUBE_CHANNEL, label: t('adminCatalog.typeYoutubeChannel') },
+        { value: RESOURCE_TYPES.YOUTUBE_PLAYLIST, label: t('adminCatalog.typeYoutubePlaylist') },
+        { value: RESOURCE_TYPES.EBOOK_PDF, label: t('adminCatalog.typeEbookPdf') },
+        { value: RESOURCE_TYPES.PAST_EXAM, label: t('adminCatalog.typePastExam') },
+      ];
   if (includeAll) {
     return [{ value: 'all', label: t('adminCatalog.filterAllTypes') }, ...base];
   }
@@ -33,6 +58,10 @@ export function getResourceTypeLabel(
       return t('adminCatalog.typeMockExam');
     case RESOURCE_TYPES.VIDEO_PLAYLIST:
       return t('adminCatalog.typeVideoPlaylist');
+    case RESOURCE_TYPES.YOUTUBE_CHANNEL:
+      return t('adminCatalog.typeYoutubeChannel');
+    case RESOURCE_TYPES.YOUTUBE_PLAYLIST:
+      return t('adminCatalog.typeYoutubePlaylist');
     case RESOURCE_TYPES.EBOOK_PDF:
       return t('adminCatalog.typeEbookPdf');
     case RESOURCE_TYPES.PAST_EXAM:
@@ -52,6 +81,10 @@ export function getResourceTypeTone(resourceType: ResourceType | string): BadgeT
       return 'warning';
     case RESOURCE_TYPES.VIDEO_PLAYLIST:
       return 'success';
+    case RESOURCE_TYPES.YOUTUBE_CHANNEL:
+      return 'danger';
+    case RESOURCE_TYPES.YOUTUBE_PLAYLIST:
+      return 'info';
     case RESOURCE_TYPES.EBOOK_PDF:
       return 'neutral';
     case RESOURCE_TYPES.PAST_EXAM:

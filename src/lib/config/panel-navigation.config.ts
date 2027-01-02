@@ -1038,7 +1038,7 @@ export const PANEL_NAVIGATION_REGISTRY: Record<PanelContextKey, PanelContextMeta
           },
           {
             id: 'admin.catalog',
-            path: '/yonetici/mufredat-katalog?tab=catalog',
+            path: '/yonetici/kaynak-takibi',
             labelKey: 'panelNav.admin.catalog',
             iconName: 'BookMarked',
             requiredStaffPermission: 'catalog.approve',

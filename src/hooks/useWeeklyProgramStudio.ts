@@ -17,6 +17,7 @@ import {
   savePerDayCoachNotes,
   syncPublishedBlocksToStudentBooks,
 } from '@/lib/services/program-studio-extras.service';
+import { updateCoachStudentSelfProgramPermission } from '@/lib/services/program-guided-resources.service';
 import {
   applyDraftBlockMutation, applyOptimisticBlockExecution, classifyWeeklyProgramError,
   createEmptyCoachDraftDocument, createEmptyWeeklyProgramDocument, listAccessibleWeeklyTemplates,
@@ -78,12 +79,16 @@ export interface UseWeeklyProgramStudioReturn {
   dayStudentNotes: Partial<Record<ProgramDayOfWeek, string>>;
   workingSummary: WeeklyProgramSummary; weightedMetrics: WeightedWeeklyProgramMetrics;
   availableTaskTypes: DynamicProgramTaskTypeConfig[]; studentActiveBooks: StudentActiveBookOption[];
+  hasActiveCoachLink: boolean; activeCoachLinkId: string | null;
+  allowStudentSelfProgramTasks: boolean; isUpdatingStudentSelfPermission: boolean;
   hasUnsavedChanges: boolean; hasExternalServerUpdate: boolean;
   autoSaveStatus: DraftAutoSaveStatus; lastAutoSavedAtMs: number | null;
   isLoadingProgram: boolean; isSavingPlan: boolean; isSavingDraft: boolean; isPublishing: boolean;
   isCopyingWeek: boolean; isLoggingStopwatch: boolean; executingBlockIds: Record<string, boolean>; isCarryingOver: boolean;
   templates: WeeklyProgramTemplateItem[]; isLoadingTemplates: boolean; isSavingTemplate: boolean; isApplyingTemplate: boolean;
   recentWeeks: RecentWeeklyProgramMeta[]; isLoadingRecentWeeks: boolean; lastError: WeeklyProgramStudioError | null;
+  appendStudentActiveBook: (book: StudentActiveBookOption) => void;
+  toggleStudentSelfProgramTasks: (next: boolean) => Promise<boolean>;
   goToPreviousDay: () => void; goToNextDay: () => void;
   goToPreviousWeek: () => void; goToNextWeek: () => void; goToCurrentWeek: () => void; goToWeek: (dateIso: string) => void;
   addDraftBlock: (input: Partial<LiveWeeklyProgramBlock> & { title: string; dayOfWeek: ProgramDayOfWeek; createdByUid?: string }) => boolean;
@@ -148,19 +153,71 @@ export function useWeeklyProgramStudio(options?: UseWeeklyProgramStudioOptions):
     return actorRoleId === 'student' ? actorUid : (activeStudentState.selectedStudent?.studentUid ?? null);
   }, [options?.explicitStudentUid, actorRoleId, actorUid, activeStudentState.selectedStudent?.studentUid]);
 
+  const activeCoachLink = useMemo(() => {
+    if (!targetStudentUid) return null;
+    return (
+      authState.providerLinks.find((l) => {
+        if (l.studentId !== targetStudentUid) return false;
+        if (l.providerRole !== PROVIDER_ROLES.COACH) return false;
+        if (!ACTIVE_LINK_STATUSES.has(l.accessStatus)) return false;
+        if (actorRoleId === 'coach' && actorUid) {
+          return l.providerId === actorUid;
+        }
+        return true;
+      }) ?? null
+    );
+  }, [authState.providerLinks, targetStudentUid, actorRoleId, actorUid]);
+
+  const [studentSelfPermOverride, setStudentSelfPermOverride] = useState<{
+    linkId: string;
+    allowed: boolean;
+  } | null>(null);
+  const [isUpdatingStudentSelfPermission, setIsUpdatingStudentSelfPermission] = useState(false);
+
+  const allowStudentSelfProgramTasks = useMemo(() => {
+    if (!activeCoachLink) return true;
+    if (studentSelfPermOverride && studentSelfPermOverride.linkId === activeCoachLink.id) {
+      return studentSelfPermOverride.allowed;
+    }
+    return activeCoachLink.permissions?.allowStudentSelfProgramTasks !== false;
+  }, [activeCoachLink, studentSelfPermOverride]);
+
+  const hasActiveCoachLink = useMemo(() => {
+    if (!targetStudentUid) return false;
+    if (activeCoachLink) return true;
+    const sel = activeStudentState.selectedStudent?.studentUid === targetStudentUid ? activeStudentState.selectedStudent : null;
+    return Boolean(
+      sel &&
+      (sel.relationKind === 'independent_coaching' || sel.relationKind === 'institutional_coaching' || sel.relationKind === 'external_coaching') &&
+      sel.accessStatus !== LINK_ACCESS_STATUSES.FROZEN_LOCKED
+    );
+  }, [targetStudentUid, activeCoachLink, activeStudentState.selectedStudent]);
+
   const permissions = useMemo<WeeklyProgramPermissionSet>(() => {
     if (!targetStudentUid) return resolveWeeklyProgramPermissions({ actorRoleId, actorUid, targetStudentUid: '', isSuperAdmin });
     const sel = activeStudentState.selectedStudent?.studentUid === targetStudentUid ? activeStudentState.selectedStudent : null;
-    const hasCoachSel = sel !== null && (sel.relationKind === 'independent_coaching' || sel.relationKind === 'institutional_coaching' || sel.relationKind === 'external_coaching') && sel.accessStatus !== LINK_ACCESS_STATUSES.FROZEN_LOCKED;
-    const hasCoachLink = hasCoachSel || authState.providerLinks.some((l) => l.studentId === targetStudentUid && l.providerRole === PROVIDER_ROLES.COACH && ACTIVE_LINK_STATUSES.has(l.accessStatus));
     const hasTutorLink = (sel?.relationKind === 'private_tutoring' && sel.accessStatus !== LINK_ACCESS_STATUSES.FROZEN_LOCKED)
       || authState.providerLinks.some((l) => l.studentId === targetStudentUid && l.providerRole === PROVIDER_ROLES.PRIVATE_TUTOR && ACTIVE_LINK_STATUSES.has(l.accessStatus));
     const hasParentLink = sel?.relationKind === 'family_child'
       || authState.familyLinks.some((l) => l.studentUserId === targetStudentUid && l.status === 'active' && l.kvkkConsent?.accepted !== false);
     const sameInstitution = Boolean(actorOrgId && ((sel && (sel.orgId === actorOrgId || sel.activeCoachOrgId === actorOrgId))
       || activeStudentState.selectableStudents.some((s) => s.studentUid === targetStudentUid && (s.orgId === actorOrgId || s.activeCoachOrgId === actorOrgId))));
-    return resolveWeeklyProgramPermissions({ actorRoleId, actorUid, targetStudentUid, isSuperAdmin, hasActiveCoachLink: hasCoachLink, hasActiveTutorLink: hasTutorLink, hasApprovedParentLink: hasParentLink, sameInstitution });
-  }, [actorRoleId, actorUid, targetStudentUid, isSuperAdmin, actorOrgId, activeStudentState.selectedStudent, activeStudentState.selectableStudents, authState.providerLinks, authState.familyLinks]);
+    return resolveWeeklyProgramPermissions({
+      actorRoleId,
+      actorUid,
+      targetStudentUid,
+      isSuperAdmin,
+      hasActiveCoachLink,
+      hasActiveTutorLink: hasTutorLink,
+      hasApprovedParentLink: hasParentLink,
+      sameInstitution,
+      studentSelfProgramAllowed: allowStudentSelfProgramTasks,
+    });
+  }, [
+    actorRoleId, actorUid, targetStudentUid, isSuperAdmin, actorOrgId,
+    activeStudentState.selectedStudent, activeStudentState.selectableStudents,
+    authState.providerLinks, authState.familyLinks, hasActiveCoachLink, allowStudentSelfProgramTasks,
+  ]);
 
   const isCoachDraftCapable = permissions.canLockBlocks === true;
   const [weekStartIso, setWeekStartIso] = useState<string>(() => resolveRollingWindowDescriptor(options?.initialDateIso ?? undefined).weekStartIso);
@@ -199,9 +256,11 @@ export function useWeeklyProgramStudio(options?: UseWeeklyProgramStudioOptions):
 
   const baseSourceBlocks = useMemo<LiveWeeklyProgramBlock[]>(() => {
     if (useCoachDraftSource) return coachDraft.blocks;
-    if (!isCoachDraftCapable && serverProgram.publishState === 'draft') return [];
+    if (!isCoachDraftCapable && hasActiveCoachLink && serverProgram.exists && serverProgram.publishState === 'draft') {
+      return [];
+    }
     return serverProgram.blocks;
-  }, [useCoachDraftSource, coachDraft.blocks, isCoachDraftCapable, serverProgram.publishState, serverProgram.blocks]);
+  }, [useCoachDraftSource, coachDraft.blocks, isCoachDraftCapable, hasActiveCoachLink, serverProgram.exists, serverProgram.publishState, serverProgram.blocks]);
 
   const baseSourceGoalNote = useCoachDraftSource ? coachDraft.coachWeeklyGoalNote : serverProgram.coachWeeklyGoalNote;
   const baseSourceDayCoachNotes = useMemo<Partial<Record<ProgramDayOfWeek, string>>>(
@@ -303,6 +362,43 @@ export function useWeeklyProgramStudio(options?: UseWeeklyProgramStudioOptions):
     listStudentActiveBooks(targetStudentUid).then((books) => { if (!cancelled) setStudentActiveBooks(books); }).catch(() => { if (!cancelled) setStudentActiveBooks([]); });
     return () => { cancelled = true; };
   }, [targetStudentUid, actorUid]);
+
+  const appendStudentActiveBook = useCallback((book: StudentActiveBookOption) => {
+    setStudentActiveBooks((prev) => {
+      if (prev.some((item) => item.id === book.id)) {
+        return prev.map((item) => (item.id === book.id ? { ...item, ...book } : item));
+      }
+      return [book, ...prev];
+    });
+  }, []);
+
+  const toggleStudentSelfProgramTasks = useCallback(async (next: boolean): Promise<boolean> => {
+    if (!isCoachDraftCapable || !activeCoachLink || isUpdatingStudentSelfPermission) return false;
+    setIsUpdatingStudentSelfPermission(true);
+    setLastError(null);
+    const previousOverride = studentSelfPermOverride;
+    setStudentSelfPermOverride({ linkId: activeCoachLink.id, allowed: next });
+    try {
+      await updateCoachStudentSelfProgramPermission({
+        linkId: activeCoachLink.id,
+        currentPermissions: activeCoachLink.permissions,
+        allowStudentSelfProgramTasks: next,
+        orgId: activeCoachLink.orgId ?? actorOrgId,
+      });
+      return true;
+    } catch (err) {
+      setStudentSelfPermOverride(previousOverride);
+      errorService.capture(err, {
+        source: 'client',
+        collection: 'student_provider_links',
+        operation: 'toggleStudentSelfProgramTasks',
+      });
+      setLastError(toStudioError(classifyWeeklyProgramError(err).code));
+      return false;
+    } finally {
+      setIsUpdatingStudentSelfPermission(false);
+    }
+  }, [isCoachDraftCapable, activeCoachLink, isUpdatingStudentSelfPermission, studentSelfPermOverride, actorOrgId]);
 
   const refreshRecentWeeks = useCallback(async (): Promise<RecentWeeklyProgramMeta[]> => {
     if (!targetStudentUid || !actorUid) { setRecentWeeks([]); return []; }
@@ -669,10 +765,14 @@ export function useWeeklyProgramStudio(options?: UseWeeklyProgramStudioOptions):
     actorUid, actorRoleId, targetStudentUid, weekDescriptor, permissions, canEditBlock, serverProgram, coachDraft,
     publishState, hasPendingDraftRevision, workingBlocks, workingCoachGoalNote,
     workingDayCoachNotes, dayStudentNotes, workingSummary, weightedMetrics,
-    availableTaskTypes, studentActiveBooks, hasUnsavedChanges, hasExternalServerUpdate,
+    availableTaskTypes, studentActiveBooks,
+    hasActiveCoachLink, activeCoachLinkId: activeCoachLink?.id ?? null,
+    allowStudentSelfProgramTasks, isUpdatingStudentSelfPermission,
+    hasUnsavedChanges, hasExternalServerUpdate,
     autoSaveStatus, lastAutoSavedAtMs, isLoadingProgram,
     isSavingPlan, isSavingDraft, isPublishing, isCopyingWeek, isLoggingStopwatch, executingBlockIds, isCarryingOver,
     templates, isLoadingTemplates, isSavingTemplate, isApplyingTemplate, recentWeeks, isLoadingRecentWeeks, lastError,
+    appendStudentActiveBook, toggleStudentSelfProgramTasks,
     goToPreviousDay, goToNextDay, goToPreviousWeek, goToNextWeek, goToCurrentWeek, goToWeek, addDraftBlock, updateDraftBlock, deleteDraftBlock,
     moveDraftBlock, reorderDraftDayBlocks, setCoachGoalNoteDraft, setDayCoachNoteDraft, discardDraft, acceptLatestServerProgram,
     savePlanDraft, saveCoachDraft, publishProgram, copyWeek, logBlockExecution, logStopwatchSession,

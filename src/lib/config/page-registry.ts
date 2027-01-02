@@ -363,6 +363,9 @@ export const PAGE_COMPONENT_REGISTRY: Partial<
   '/yonetici/crm': () => import('@/pages/admin/AdminCrmPage'),
   '/yonetici/ik-basvurular': () =>
     import('@/pages/admin/AdminHrApplicationsPage'),
+  // Kaynak Takibi (Kitaplar & YouTube Kanalları/Oynatma Listeleri)
+  '/yonetici/kaynak-takibi': () =>
+    import('@/pages/admin/AdminResourcesTrackingPage'),
 };
 
 function normalizeRouteKey(routePath: string): string {

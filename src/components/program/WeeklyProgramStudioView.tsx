@@ -1,6 +1,6 @@
 // FILE: src/components/program/WeeklyProgramStudioView.tsx
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CalendarClock, CheckCircle2, Eye, Info, Layers, ShieldAlert, X } from 'lucide-react';
+import { AlertTriangle, CalendarClock, CheckCircle2, Compass, Eye, Info, Lock, ShieldAlert, X } from 'lucide-react';
 import { NoStudentSelectedState } from '@/components/context-bar/NoStudentSelectedState';
 import { useWeeklyProgramStudio } from '@/hooks/useWeeklyProgramStudio';
 import {
@@ -38,7 +38,8 @@ import { ProgramCopyWeekModal } from './ProgramCopyWeekModal';
 import { ProgramExecutionLogModal, type ProgramExecutionLogSubmitValue } from './ProgramExecutionLogModal';
 import { ProgramTemplatesDrawer } from './ProgramTemplatesDrawer';
 import { StudentStreakBanner } from './StudentStreakBanner';
-import { TaskPoolModal, type TaskPoolInsertOptions } from './TaskPoolModal';
+import type { TaskPoolInsertOptions } from './TaskPoolModal';
+import { TaskPoolRightSidebar } from './task-pool/TaskPoolRightSidebar';
 import {
   createStopwatchSessionId,
   readPersistedStopwatchSession,
@@ -133,7 +134,28 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
   }, [matchedStudent?.displayName, actorRoleId, effectiveStudentUid, actorUid, authState.profile?.firstName, authState.profile?.lastName, authState.firebaseUser?.displayName, t]);
 
   const studentSubtitle = useMemo(() => (matchedStudent ? buildStudentSubtitle(matchedStudent) : null), [matchedStudent]);
-  const studentTrackId = useMemo(() => normalizeTrackId(matchedStudent?.trackLabel), [matchedStudent?.trackLabel]);
+  const studentTrackId = useMemo(
+    () =>
+      normalizeTrackId(
+        matchedStudent?.trackLabel ??
+          (actorRoleId === 'student' && effectiveStudentUid === actorUid
+            ? (authState.profile?.studentProfile?.trackId ?? authState.profile?.studentProfile?.branchCode ?? null)
+            : null)
+      ),
+    [
+      matchedStudent?.trackLabel,
+      actorRoleId,
+      effectiveStudentUid,
+      actorUid,
+      authState.profile?.studentProfile?.trackId,
+      authState.profile?.studentProfile?.branchCode,
+    ]
+  );
+  const studentGradeLabel =
+    matchedStudent?.gradeLabel ??
+    (actorRoleId === 'student' && effectiveStudentUid === actorUid
+      ? (authState.profile?.studentProfile?.gradeId ?? null)
+      : null);
   const studio = useWeeklyProgramStudio({ explicitStudentUid: effectiveStudentUid, initialDateIso });
 
   const isParentReadOnly = actorRoleId === 'parent' || studio.permissions.isReadOnly;
@@ -151,7 +173,16 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
   const [isTemplatesDrawerOpen, setIsTemplatesDrawerOpen] = useState(false);
   const [isCarryOverModalOpen, setIsCarryOverModalOpen] = useState(false);
   const [isCopyWeekModalOpen, setIsCopyWeekModalOpen] = useState(false);
-  const [isTaskPoolOpen, setIsTaskPoolOpen] = useState(false);
+  const [isCoachTaskPoolOpen, setIsCoachTaskPoolOpen] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    if (window.innerWidth < 1280) return false;
+    try {
+      const saved = window.localStorage.getItem('focuson_coach_task_pool_dock_open');
+      return saved === null ? true : saved === '1';
+    } catch {
+      return true;
+    }
+  });
   const [isYoutubeDistributorOpen, setIsYoutubeDistributorOpen] = useState(false);
   const [pendingDeleteBlock, setPendingDeleteBlock] = useState<ProgramCardBlock | null>(null);
   const [feedbackNotice, setFeedbackNotice] = useState<FeedbackNotice | null>(null);
@@ -291,6 +322,54 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
     if (ok) setEditorState((prev) => ({ ...prev, isOpen: false, editingBlock: null }));
   }, [editorState.mode, editorState.editingBlock, studio]);
 
+  const handleSubmitMultipleBlocks = useCallback((values: readonly ProgramBlockEditorDraftValue[]) => {
+    let addedCount = 0;
+    for (const draft of values) {
+      if (studio.addDraftBlock(draft)) addedCount += 1;
+    }
+    if (addedCount > 0) {
+      setEditorState((prev) => ({ ...prev, isOpen: false, editingBlock: null }));
+      showNotice('success', `${addedCount} video görevi haftalık programa eklendi.`);
+    }
+  }, [studio, showNotice]);
+
+  const handleToggleStudentSelfProgramTasks = useCallback(async (next: boolean) => {
+    const ok = await studio.toggleStudentSelfProgramTasks(next);
+    if (ok) {
+      showNotice(
+        'info',
+        next
+          ? 'Öğrencinin kendi ekstra görevlerini ekleme izni açıldı.'
+          : 'Öğrencinin kendi ekstra görevlerini ekleme izni kapatıldı.'
+      );
+    }
+  }, [studio, showNotice]);
+
+  const navigateInternal = useCallback((url: string) => {
+    if (onNavigate) {
+      onNavigate(url);
+    } else if (typeof window !== 'undefined') {
+      window.history.pushState(null, '', url);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
+  }, [onNavigate]);
+
+  const useCoachRightTaskPool = isCoachMode && !isParentReadOnly && studio.permissions.canManagePlan;
+
+  const setCoachTaskPoolDocked = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
+    setIsCoachTaskPoolOpen((prev) => {
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      if (typeof window !== 'undefined' && window.innerWidth >= 1280) {
+        try {
+          window.localStorage.setItem('focuson_coach_task_pool_dock_open', resolved ? '1' : '0');
+        } catch {
+          // Depolama erişilemiyorsa yalnızca bellek içi durum kullanılır.
+        }
+      }
+      return resolved;
+    });
+  }, []);
+
   const handleInsertTaskPoolBlocks = useCallback((draftBlocks: readonly ProgramBlockEditorDraftValue[], options?: TaskPoolInsertOptions) => {
     if (options?.replaceSelectedDays && options.replaceSelectedDays.length > 0) {
       const targetSet = new Set<ProgramDayOfWeek>(options.replaceSelectedDays);
@@ -309,7 +388,9 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
     if (options?.clearPoolAfterInsert) {
       handleChangeTaskPool([]);
     }
-    setIsTaskPoolOpen(false);
+    if (options?.clearPoolAfterInsert && typeof window !== 'undefined' && window.innerWidth < 1280) {
+      setIsCoachTaskPoolOpen(false);
+    }
     if (addedCount > 0) showNotice('success', t('weeklyProgram.taskPool.insertedNotice', { count: addedCount }));
   }, [studio, handleChangeTaskPool, showNotice, t]);
 
@@ -661,8 +742,21 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
   }
 
   const localizedError = studio.lastError ? t(`weeklyProgram.errors.${studio.lastError.code}`) : null;
+  const isSoloStudentMode =
+    !isParentReadOnly && actorRoleId === 'student' && effectiveStudentUid === actorUid && !studio.hasActiveCoachLink;
+  const isCoachLinkedStudentLocked =
+    !isParentReadOnly &&
+    actorRoleId === 'student' &&
+    effectiveStudentUid === actorUid &&
+    studio.hasActiveCoachLink &&
+    !studio.permissions.canManagePlan;
   const showUnpublishedEmptyState =
-    !isCoachMode && !studio.isLoadingProgram && studio.publishState === 'draft' && studio.workingBlocks.length === 0;
+    !isCoachMode &&
+    studio.hasActiveCoachLink &&
+    !studio.isLoadingProgram &&
+    studio.publishState === 'draft' &&
+    studio.workingBlocks.length === 0 &&
+    !studio.permissions.canManagePlan;
   const targetExamsRoute = resolveTargetExamsRoute(actorRoleId, effectiveStudentUid);
 
   return (
@@ -704,6 +798,36 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
           </div>
         )}
 
+        {/* 1.5) Koçsuz Öğrenci İçin Sakin Koçluk Yönlendirme Şeridi */}
+        {isSoloStudentMode && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs print:hidden">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Compass className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" aria-hidden="true" />
+              <p className="text-[var(--text-secondary)] leading-snug">
+                <span className="font-semibold text-[var(--text-primary)]">Kendi çalışma programını manuel düzenliyorsun.</span>{' '}
+                Görev havuzu, yapay zekâ dağıtımı ve düzenli takip için bir koçla daha sistemli ilerleyebilirsin.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigateInternal('/ogrenci/kesfet')}
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-md)] border border-[var(--accent-primary)]/45 bg-[var(--accent-primary-soft)] px-3 text-xs font-semibold text-[var(--accent-primary)] transition-colors hover:bg-[var(--accent-primary)] hover:text-[var(--text-on-accent)]"
+            >
+              <span>Koçları Keşfet</span>
+            </button>
+          </div>
+        )}
+
+        {/* 1.6) Koç Tarafından Manuel Ek Görev Eklemesi Kapatılmış Öğrenci Bilgilendirmesi */}
+        {isCoachLinkedStudentLocked && (
+          <div role="note" className="flex items-center gap-2.5 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-4 py-2.5 text-xs text-[var(--text-secondary)] print:hidden">
+            <Lock className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+            <span>
+              Koçun şu an bu haftada manuel ek görev eklemeyi kapattı. Atanmış görevlerini tamamlayabilir, süre/soru kaydı girebilir ve günlük not ekleyebilirsin.
+            </span>
+          </div>
+        )}
+
         {/* 2) Canlı Seri, Dondurma & %85 Eşik Şeridi */}
         <StudentStreakBanner
           streak={studentStreak}
@@ -722,21 +846,32 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
           conflictCount={studio.workingSummary.conflictCount} errorMessage={localizedError}
           publishState={studio.publishState} hasPendingDraftRevision={studio.hasPendingDraftRevision}
           autoSaveStatus={studio.autoSaveStatus} lastAutoSavedAtMs={studio.lastAutoSavedAtMs}
-          taskPoolCount={persistedTaskPool.length} repetitionModel={repetitionModel}
+          taskPoolCount={persistedTaskPool.length}
+          isTaskPoolOpen={useCoachRightTaskPool ? isCoachTaskPoolOpen : false}
+          repetitionModel={repetitionModel}
           isSavingDraft={studio.isSavingDraft} isPublishing={studio.isPublishing} isCopyingWeek={studio.isCopyingWeek}
           weightedWeeklyPercent={studio.weightedMetrics.weeklyWeightedCompletionPercent}
           streakQualifiedDaysCount={studio.weightedMetrics.streakQualifiedDaysCount}
           spacedRepetitionBlockCount={spacedRepetitionBlockCount}
+          allowStudentSelfProgramTasks={studio.allowStudentSelfProgramTasks}
+          isUpdatingStudentSelfPermission={studio.isUpdatingStudentSelfPermission}
+          onToggleStudentSelfProgramTasks={
+            isCoachMode && studio.activeCoachLinkId
+              ? (next) => void handleToggleStudentSelfProgramTasks(next)
+              : undefined
+          }
           onPrevDay={studio.goToPreviousDay} onNextDay={studio.goToNextDay}
           onPrevWeek={studio.goToPreviousWeek} onNextWeek={studio.goToNextWeek} onCurrentWeek={studio.goToCurrentWeek}
           onSelectStartDate={studio.goToWeek}
           onCoachGoalNoteChange={studio.setCoachGoalNoteDraft}
           onChangeRepetitionModel={setRepetitionModel}
           onOpenAddBlock={() => handleOpenCreateBlock(1)}
-          onOpenTaskPool={!isParentReadOnly && studio.permissions.canManagePlan ? () => setIsTaskPoolOpen(true) : undefined}
-          onOpenYoutubeDistributor={!isParentReadOnly && studio.permissions.canManagePlan ? () => setIsYoutubeDistributorOpen(true) : undefined}
-          onOpenTemplates={() => !isParentReadOnly && setIsTemplatesDrawerOpen(true)}
-          onOpenCarryOver={() => !isParentReadOnly && setIsCarryOverModalOpen(true)}
+          onOpenTaskPool={
+            useCoachRightTaskPool ? () => setCoachTaskPoolDocked((prev) => !prev) : undefined
+          }
+          onOpenYoutubeDistributor={isCoachMode && !isParentReadOnly ? () => setIsYoutubeDistributorOpen(true) : undefined}
+          onOpenTemplates={isCoachMode && !isParentReadOnly ? () => setIsTemplatesDrawerOpen(true) : undefined}
+          onOpenCarryOver={isCoachMode && !isParentReadOnly ? () => setIsCarryOverModalOpen(true) : undefined}
           onOpenCopyWeek={isCoachMode ? () => setIsCopyWeekModalOpen(true) : undefined}
           onPrint={() => window.print()}
           onSaveDraft={() => void (isCoachMode ? handleSaveCoachDraft(false) : handleSavePlan(false))}
@@ -752,14 +887,14 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
           weekDescriptor={studio.weekDescriptor}
           blocks={studio.workingBlocks}
           availableTaskTypes={studio.availableTaskTypes}
-          gradeLabel={matchedStudent?.gradeLabel ?? null}
+          gradeLabel={studentGradeLabel}
           trackLabel={matchedStudent?.trackLabel ?? null}
           routines={dailyRoutines}
-          canEditRoutines={!isParentReadOnly && studio.permissions.canManagePlan}
+          canEditRoutines={isCoachMode && !isParentReadOnly && studio.permissions.canManagePlan}
           isSavingRoutines={isSavingRoutines}
           onChangeRoutines={setDailyRoutines}
-          onSaveRoutines={!isParentReadOnly && studio.permissions.canManagePlan ? handleSaveDailyRoutines : undefined}
-          onApplyRoutinesToWeek={!isParentReadOnly && studio.permissions.canManagePlan ? handleApplyDailyRoutinesToWeek : undefined}
+          onSaveRoutines={isCoachMode && !isParentReadOnly && studio.permissions.canManagePlan ? handleSaveDailyRoutines : undefined}
+          onApplyRoutinesToWeek={isCoachMode && !isParentReadOnly && studio.permissions.canManagePlan ? handleApplyDailyRoutinesToWeek : undefined}
         />
 
         {/* 4) KPI ve Ders Filtre Barı */}
@@ -774,7 +909,7 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
           isLoading={studio.isLoadingRecentWeeks} onSelectWeek={studio.goToWeek}
         />
 
-        {/* 6) 7 Günlük Program Tahtası */}
+        {/* 6) 7 Günlük Program Tahtası & Koç Sağ Görev Havuzu Yan Menüsü */}
         {showUnpublishedEmptyState ? (
           <div className="flex flex-col items-center justify-center gap-2.5 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-12 text-center">
             <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]">
@@ -784,40 +919,64 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
             <p className="max-w-md text-xs text-[var(--text-muted)]">{t('weeklyProgram.studio.notPublishedDesc')}</p>
           </div>
         ) : (
-          <WeeklyProgramBoard
-            weekDescriptor={studio.weekDescriptor} blocks={studio.workingBlocks} summary={studio.workingSummary}
-            todayIstanbulIso={todayIstanbulIso} activeSubjectFilter={activeSubjectFilter} isLoading={studio.isLoadingProgram}
-            executingBlockIds={studio.executingBlockIds}
-            canAddBlock={!isParentReadOnly && (studio.permissions.canManagePlan || studio.permissions.canManageOwnPrivateLessonsOnly)}
-            canLogExecution={!isParentReadOnly && studio.permissions.canLogExecution}
-            canWriteCoachNotes={!isParentReadOnly && studio.permissions.canWriteCoachNotes}
-            canWriteStudentNotes={canWriteStudentNotes}
-            dayCoachNotesByDay={studio.workingDayCoachNotes}
-            dayStudentNotesByDay={studio.dayStudentNotes}
-            onDayCoachNoteChange={!isParentReadOnly && studio.permissions.canWriteCoachNotes ? studio.setDayCoachNoteDraft : undefined}
-            onSaveDayStudentNote={canWriteStudentNotes ? handleSaveDayStudentNote : undefined}
-            canEditBlock={isParentReadOnly ? () => false : studio.canEditBlock}
-            onQuickAddDay={handleOpenCreateBlock} onToggleComplete={(b) => void handleToggleComplete(b)}
-            onOpenExecutionModal={(b) => !isParentReadOnly && setExecutionModalBlock(toLegacyExecutionBlock(b))}
-            onEditBlock={handleOpenEditBlock} onDeleteBlock={handleRequestDeleteBlock}
-            onReorderDayBlocks={studio.reorderDraftDayBlocks}
-            onMoveBlockToDay={!isParentReadOnly ? handleMoveBlockToDay : undefined}
-            onDuplicateBlock={!isParentReadOnly ? handleDuplicateBlock : undefined}
-            onQuickUpdateTarget={!isParentReadOnly ? handleQuickUpdateTarget : undefined}
-            onSplitAcrossDays={!isParentReadOnly && studio.permissions.canManagePlan ? handleSplitAcrossDays : undefined}
-            activeStopwatchBlockId={activeStopwatch?.blockId ?? null}
-            onStartStopwatch={canUseStopwatch ? handleStartStopwatch : undefined}
-            onOpenExamResultPrompt={!isParentReadOnly ? (b) => openExamPromptForBlock(b, false) : undefined}
-          />
-        )}
+          <div className={useCoachRightTaskPool ? 'flex flex-col xl:flex-row xl:items-start gap-4 min-w-0' : 'flex flex-col gap-4 min-w-0'}>
+            <div className="flex flex-col gap-4 min-w-0 flex-1">
+              <WeeklyProgramBoard
+                weekDescriptor={studio.weekDescriptor} blocks={studio.workingBlocks} summary={studio.workingSummary}
+                todayIstanbulIso={todayIstanbulIso} activeSubjectFilter={activeSubjectFilter} isLoading={studio.isLoadingProgram}
+                executingBlockIds={studio.executingBlockIds}
+                canAddBlock={!isParentReadOnly && (studio.permissions.canManagePlan || studio.permissions.canManageOwnPrivateLessonsOnly)}
+                canLogExecution={!isParentReadOnly && studio.permissions.canLogExecution}
+                canWriteCoachNotes={!isParentReadOnly && studio.permissions.canWriteCoachNotes}
+                canWriteStudentNotes={canWriteStudentNotes}
+                dayCoachNotesByDay={studio.workingDayCoachNotes}
+                dayStudentNotesByDay={studio.dayStudentNotes}
+                onDayCoachNoteChange={!isParentReadOnly && studio.permissions.canWriteCoachNotes ? studio.setDayCoachNoteDraft : undefined}
+                onSaveDayStudentNote={canWriteStudentNotes ? handleSaveDayStudentNote : undefined}
+                canEditBlock={isParentReadOnly ? () => false : studio.canEditBlock}
+                onQuickAddDay={handleOpenCreateBlock} onToggleComplete={(b) => void handleToggleComplete(b)}
+                onOpenExecutionModal={(b) => !isParentReadOnly && setExecutionModalBlock(toLegacyExecutionBlock(b))}
+                onEditBlock={handleOpenEditBlock} onDeleteBlock={handleRequestDeleteBlock}
+                onReorderDayBlocks={studio.reorderDraftDayBlocks}
+                onMoveBlockToDay={!isParentReadOnly ? handleMoveBlockToDay : undefined}
+                onDuplicateBlock={!isParentReadOnly ? handleDuplicateBlock : undefined}
+                onQuickUpdateTarget={!isParentReadOnly ? handleQuickUpdateTarget : undefined}
+                onSplitAcrossDays={!isParentReadOnly && studio.permissions.canManagePlan ? handleSplitAcrossDays : undefined}
+                activeStopwatchBlockId={activeStopwatch?.blockId ?? null}
+                onStartStopwatch={canUseStopwatch ? handleStartStopwatch : undefined}
+                onOpenExamResultPrompt={!isParentReadOnly ? (b) => openExamPromptForBlock(b, false) : undefined}
+              />
 
-        {/* 6.5) Katlanabilir Haftalık Ders × 7 Gün Dağılım Matrisi */}
-        {!showUnpublishedEmptyState && (
-          <WeeklySubjectMatrixSection
-            weekDescriptor={studio.weekDescriptor}
-            blocks={studio.workingBlocks}
-            availableTaskTypes={studio.availableTaskTypes}
-          />
+              {/* 6.5) Katlanabilir Haftalık Ders × 7 Gün Dağılım Matrisi */}
+              <WeeklySubjectMatrixSection
+                weekDescriptor={studio.weekDescriptor}
+                blocks={studio.workingBlocks}
+                availableTaskTypes={studio.availableTaskTypes}
+              />
+            </div>
+
+            {useCoachRightTaskPool && (
+              <TaskPoolRightSidebar
+                isOpen={isCoachTaskPoolOpen}
+                onToggleOpen={() => setCoachTaskPoolDocked((prev) => !prev)}
+                onClose={() => setCoachTaskPoolDocked(false)}
+                defaultDayOfWeek={1}
+                weekDescriptor={studio.weekDescriptor}
+                coachUid={actorUid}
+                studentDisplayName={studentDisplayName}
+                existingWeekBlocks={studio.workingBlocks}
+                existingDayLoadMinutes={existingDayLoadMinutes}
+                availableTaskTypes={studio.availableTaskTypes}
+                studentActiveBooks={studio.studentActiveBooks}
+                studentTrackId={studentTrackId}
+                canLockBlocks={isCoachMode}
+                repetitionModel={repetitionModel}
+                stagedItems={persistedTaskPool}
+                onChangeStagedItems={handleChangeTaskPool}
+                onInsertBlocks={handleInsertTaskPoolBlocks}
+              />
+            )}
+          </div>
         )}
 
         {/* 7) Yetkili Modallar, Deneme Sonuç Tetikleyici & Canlı Kronometre (Veli salt-okunurda sıfır montaj) */}
@@ -826,77 +985,59 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
             <ProgramBlockEditorModal
               isOpen={editorState.isOpen} mode={editorState.mode} initialDayOfWeek={editorState.initialDayOfWeek}
               editingBlock={editorState.editingBlock} existingWeekBlocks={studio.workingBlocks}
-              permissions={studio.permissions} actorRoleId={studio.actorRoleId} studentTrackId={studentTrackId}
+              permissions={studio.permissions} actorRoleId={studio.actorRoleId}
+              actorUid={actorUid} studentUid={effectiveStudentUid}
+              orgId={contextState.activeOrgId ?? activeStudentState.actorOrgId ?? null}
+              studentTrackId={studentTrackId}
+              studentGradeLabel={studentGradeLabel}
               weekStartIso={studio.weekDescriptor.weekStartIso}
               availableTaskTypes={studio.availableTaskTypes} studentActiveBooks={studio.studentActiveBooks}
               repetitionModel={repetitionModel}
+              onBookAdded={studio.appendStudentActiveBook}
               onClose={() => setEditorState((prev) => ({ ...prev, isOpen: false, editingBlock: null }))}
               onSubmit={handleSubmitBlockEditor}
+              onSubmitMultiple={handleSubmitMultipleBlocks}
             />
 
-            <TaskPoolModal
-              isOpen={isTaskPoolOpen} defaultDayOfWeek={1}
-              weekDescriptor={studio.weekDescriptor}
-              coachUid={actorUid}
-              studentDisplayName={studentDisplayName}
-              existingWeekBlocks={studio.workingBlocks}
-              existingDayLoadMinutes={existingDayLoadMinutes}
-              availableTaskTypes={studio.availableTaskTypes} studentActiveBooks={studio.studentActiveBooks}
-              studentTrackId={studentTrackId} canLockBlocks={isCoachMode}
-              repetitionModel={repetitionModel}
-              stagedItems={persistedTaskPool}
-              onChangeStagedItems={handleChangeTaskPool}
-              onClose={() => setIsTaskPoolOpen(false)} onInsertBlocks={handleInsertTaskPoolBlocks}
-            />
+            {isCoachMode && (
+              <>
+                <YouTubeDistributorModal
+                  isOpen={isYoutubeDistributorOpen} studentUid={effectiveStudentUid} weekDescriptor={studio.weekDescriptor}
+                  existingDayLoadMinutes={existingDayLoadMinutes} canLockBlocks={isCoachMode} studentTrackId={studentTrackId}
+                  onClose={() => setIsYoutubeDistributorOpen(false)} onInsertBlocks={handleInsertTaskPoolBlocks}
+                />
 
-            {studio.permissions.canManagePlan && persistedTaskPool.length > 0 && !isTaskPoolOpen && (
-              <div className="fixed bottom-4 left-4 z-40 print:hidden">
-                <button
-                  type="button"
-                  onClick={() => setIsTaskPoolOpen(true)}
-                  className="inline-flex items-center gap-2 rounded-[var(--radius-lg)] border border-[var(--accent-primary)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] shadow-[var(--shadow-md)] transition-colors hover:bg-[var(--accent-primary-soft)]"
-                >
-                  <Layers className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
-                  <span>Görev Havuzu ({persistedTaskPool.length} görev bekliyor)</span>
-                </button>
-              </div>
+                <ProgramTemplatesDrawer
+                  isOpen={isTemplatesDrawerOpen} actorUid={studio.actorUid} actorRoleId={studio.actorRoleId}
+                  isSuperAdmin={isSuperAdmin} hasOrgScope={hasOrgScope} weekDescriptor={studio.weekDescriptor}
+                  currentWeekBlocks={studio.workingBlocks} templates={studio.templates}
+                  isLoadingTemplates={studio.isLoadingTemplates} isSavingTemplate={studio.isSavingTemplate}
+                  isApplyingTemplate={studio.isApplyingTemplate} onClose={() => setIsTemplatesDrawerOpen(false)}
+                  onRefreshTemplates={() => void studio.refreshTemplates()}
+                  onSaveTemplate={(input) => studio.saveTemplate({ ...input, templateId: input.templateId ?? undefined })}
+                  onApplyTemplate={handleApplyTemplate}
+                />
+
+                <ProgramCarryOverModal
+                  isOpen={isCarryOverModalOpen} sourceWeekDescriptor={studio.weekDescriptor}
+                  sourceBlocks={legacyBlocks} permissions={studio.permissions}
+                  isCarryingOver={studio.isCarryingOver} onClose={() => setIsCarryOverModalOpen(false)}
+                  onConfirmCarryOver={handleConfirmCarryOver}
+                />
+
+                <ProgramCopyWeekModal
+                  isOpen={isCopyWeekModalOpen} sourceWeekDescriptor={studio.weekDescriptor}
+                  sourceBlockCount={studio.workingBlocks.length} hasUnsavedLocalChanges={studio.hasUnsavedChanges}
+                  isCopying={studio.isCopyingWeek} onClose={() => setIsCopyWeekModalOpen(false)}
+                  onConfirmCopy={handleConfirmCopyWeek}
+                />
+              </>
             )}
-
-            <YouTubeDistributorModal
-              isOpen={isYoutubeDistributorOpen} studentUid={effectiveStudentUid} weekDescriptor={studio.weekDescriptor}
-              existingDayLoadMinutes={existingDayLoadMinutes} canLockBlocks={isCoachMode} studentTrackId={studentTrackId}
-              onClose={() => setIsYoutubeDistributorOpen(false)} onInsertBlocks={handleInsertTaskPoolBlocks}
-            />
 
             <ProgramExecutionLogModal
               isOpen={executionModalBlock !== null} block={executionModalBlock}
               isSubmitting={executionModalBlock ? Boolean(studio.executingBlockIds[executionModalBlock.id]) : false}
               onClose={() => setExecutionModalBlock(null)} onSubmit={handleSubmitExecution}
-            />
-
-            <ProgramTemplatesDrawer
-              isOpen={isTemplatesDrawerOpen} actorUid={studio.actorUid} actorRoleId={studio.actorRoleId}
-              isSuperAdmin={isSuperAdmin} hasOrgScope={hasOrgScope} weekDescriptor={studio.weekDescriptor}
-              currentWeekBlocks={studio.workingBlocks} templates={studio.templates}
-              isLoadingTemplates={studio.isLoadingTemplates} isSavingTemplate={studio.isSavingTemplate}
-              isApplyingTemplate={studio.isApplyingTemplate} onClose={() => setIsTemplatesDrawerOpen(false)}
-              onRefreshTemplates={() => void studio.refreshTemplates()}
-              onSaveTemplate={(input) => studio.saveTemplate({ ...input, templateId: input.templateId ?? undefined })}
-              onApplyTemplate={handleApplyTemplate}
-            />
-
-            <ProgramCarryOverModal
-              isOpen={isCarryOverModalOpen} sourceWeekDescriptor={studio.weekDescriptor}
-              sourceBlocks={legacyBlocks} permissions={studio.permissions}
-              isCarryingOver={studio.isCarryingOver} onClose={() => setIsCarryOverModalOpen(false)}
-              onConfirmCarryOver={handleConfirmCarryOver}
-            />
-
-            <ProgramCopyWeekModal
-              isOpen={isCopyWeekModalOpen} sourceWeekDescriptor={studio.weekDescriptor}
-              sourceBlockCount={studio.workingBlocks.length} hasUnsavedLocalChanges={studio.hasUnsavedChanges}
-              isCopying={studio.isCopyingWeek} onClose={() => setIsCopyWeekModalOpen(false)}
-              onConfirmCopy={handleConfirmCopyWeek}
             />
 
             <ExamResultPromptModal
@@ -905,13 +1046,7 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
               todayIstanbulIso={todayIstanbulIso}
               targetExamsRoute={targetExamsRoute}
               onOpenQuickExamResultModal={onOpenQuickExamResultModal}
-              onNavigateToExams={(url) => {
-                if (onNavigate) onNavigate(url);
-                else if (typeof window !== 'undefined') {
-                  window.history.pushState(null, '', url);
-                  window.dispatchEvent(new PopStateEvent('popstate'));
-                }
-              }}
+              onNavigateToExams={navigateInternal}
               onClose={() => setExamPromptContext(null)}
             />
 

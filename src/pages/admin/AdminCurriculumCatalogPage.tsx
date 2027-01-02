@@ -26,10 +26,7 @@ import {
 import { CatalogBulkImportTab } from '@/components/admin/catalog/CatalogBulkImportTab';
 import type { PageComponentProps } from '@/lib/config/page-registry';
 import type { AggregatedCommitResult } from '@/lib/services/catalog-import-orchestrator.service';
-import {
-  CATALOG_IMPORT_DOMAINS,
-  type CatalogImportDomain,
-} from '@/lib/utils/legacy-data-normalizer';
+import type { CatalogImportDomain } from '@/lib/utils/legacy-data-normalizer';
 import {
   AppError,
   curriculumService,
@@ -50,7 +47,6 @@ import { SubjectsTab } from './curriculum/SubjectsTab';
 import { TaskTypesTab } from './curriculum/TaskTypesTab';
 import { TopicsTab } from './curriculum/TopicsTab';
 import { TracksBranchesTab } from './curriculum/TracksBranchesTab';
-import { ResourceCatalogTab } from './curriculum/catalog/ResourceCatalogTab';
 
 type CurriculumTabKey =
   | 'grade_levels'
@@ -60,7 +56,6 @@ type CurriculumTabKey =
   | 'topics'
   | 'task_types'
   | 'calendar'
-  | 'catalog'
   | 'bulk_import';
 
 const INITIAL_METRICS: CurriculumOverviewMetrics = {
@@ -72,10 +67,19 @@ const INITIAL_METRICS: CurriculumOverviewMetrics = {
 
 export default function AdminCurriculumCatalogPage({
   page,
+  onNavigate,
 }: PageComponentProps) {
   const { t, formatNumber } = useI18nStore();
   const { checkAccess, can } = useRbacStore();
   const { taxonomy } = useTaxonomyStore();
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('tab') === 'catalog') {
+      onNavigate('/yonetici/kaynak-takibi');
+    }
+  }, [onNavigate]);
 
   const accessDecision = useMemo(
     () =>
@@ -91,14 +95,14 @@ export default function AdminCurriculumCatalogPage({
 
   const allowedBulkImportDomains = useMemo<readonly CatalogImportDomain[]>(() => {
     if (can('*') || can('hq.*')) {
-      return CATALOG_IMPORT_DOMAINS;
+      return ['curriculum', 'tercih', 'rag'];
     }
     const domains: CatalogImportDomain[] = [];
     if (can('curriculum.manage') || can('admin.curriculum.manage')) {
       domains.push('curriculum', 'rag');
     }
     if (can('catalog.approve') || can('admin.catalog.approve')) {
-      domains.push('youtube', 'tercih');
+      domains.push('tercih');
     }
     return domains;
   }, [can]);
@@ -244,12 +248,6 @@ export default function AdminCurriculumCatalogPage({
         label: t('adminCurriculum.tabCalendar'),
         icon: <CalendarDays className="h-4 w-4" aria-hidden="true" />,
       },
-      {
-        id: 'catalog',
-        label: t('adminCurriculum.tabCatalog'),
-        icon: <BookMarked className="h-4 w-4" aria-hidden="true" />,
-        badge: metrics.pendingCatalogVerificationCount,
-      },
     ];
     if (allowedBulkImportDomains.length > 0) {
       baseTabs.push({
@@ -267,7 +265,6 @@ export default function AdminCurriculumCatalogPage({
     levels.length,
     subjects.length,
     metrics.totalTopicsCount,
-    metrics.pendingCatalogVerificationCount,
     allowedBulkImportDomains.length,
   ]);
 
@@ -283,15 +280,25 @@ export default function AdminCurriculumCatalogPage({
           </p>
         </div>
 
-        <Button
-          variant="outline"
-          size="sm"
-          isSubmitting={refreshing}
-          leftIcon={<RefreshCw className="h-4 w-4" aria-hidden="true" />}
-          onClick={() => void handleManualRefresh()}
-        >
-          {t('common.refresh')}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            leftIcon={<BookMarked className="h-4 w-4" aria-hidden="true" />}
+            onClick={() => onNavigate('/yonetici/kaynak-takibi')}
+          >
+            {t('panelNav.admin.catalog')}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            isSubmitting={refreshing}
+            leftIcon={<RefreshCw className="h-4 w-4" aria-hidden="true" />}
+            onClick={() => void handleManualRefresh()}
+          >
+            {t('common.refresh')}
+          </Button>
+        </div>
       </header>
 
       <DataStateBoundary
@@ -354,14 +361,14 @@ export default function AdminCurriculumCatalogPage({
             <div className="flex items-center justify-between gap-3">
               <div>
                 <p className="text-[length:var(--text-xs)] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                  {t('adminCurriculum.kpiPendingCatalogLabel')}
+                  {t('adminCurriculum.tabTaskTypes')}
                 </p>
                 <p className="mt-1 text-[length:var(--text-2xl)] font-bold tabular-nums text-[var(--text-primary)]">
-                  {formatNumber(metrics.pendingCatalogVerificationCount)}
+                  {formatNumber(taxonomy.taskTypes.length)}
                 </p>
               </div>
               <span className="h-10 w-10 rounded-[var(--radius-md)] bg-[var(--status-warning-soft)] text-[var(--status-warning)] flex items-center justify-center">
-                <BookMarked className="h-5 w-5" aria-hidden="true" />
+                <Tags className="h-5 w-5" aria-hidden="true" />
               </span>
             </div>
           </Card>
@@ -423,16 +430,6 @@ export default function AdminCurriculumCatalogPage({
 
         {activeTab === 'calendar' && (
           <AcademicCalendarTab canManage={canManage} />
-        )}
-
-        {activeTab === 'catalog' && (
-          <ResourceCatalogTab
-            levels={levels}
-            subjects={subjects}
-            pendingCount={metrics.pendingCatalogVerificationCount}
-            canManage={canManage}
-            onCatalogMutated={refreshMetrics}
-          />
         )}
 
         {activeTab === 'bulk_import' && allowedBulkImportDomains.length > 0 && (

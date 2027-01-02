@@ -32,6 +32,7 @@ import {
 } from './CatalogFiltersBar';
 import { buildCatalogColumns } from './catalog-columns';
 import {
+  BOOK_RESOURCE_TYPES,
   getDifficultyOptions,
   getResourceTypeOptions,
   getVerificationStatusOptions,
@@ -121,6 +122,7 @@ export function ResourceCatalogTab({
           subtab === 'pending' ? 'pending' : statusFilter;
 
         const res = await resourcesCatalogService.listResourcesPaginated({
+          includeResourceTypes: BOOK_RESOURCE_TYPES,
           resourceType: typeFilter,
           levelId: levelFilter,
           subjectId: subjectFilter,
@@ -192,7 +194,7 @@ export function ResourceCatalogTab({
     [t, pendingCount]
   );
 
-  const typeOptions = useMemo(() => getResourceTypeOptions(t, true), [t]);
+  const typeOptions = useMemo(() => getResourceTypeOptions(t, true, true), [t]);
   const statusOptions = useMemo(
     () => getVerificationStatusOptions(t, true),
     [t]

@@ -120,6 +120,16 @@ export function AiUsageAnalyticsTab() {
     [filteredRows]
   );
 
+  const modelFilterOptions = useMemo(() => {
+    const models = Array.from(
+      new Set(rows.map((r) => r.modelUsed).filter(Boolean))
+    ).sort();
+    return [
+      { value: 'all', label: t('adminAiRag.allModels') },
+      ...models.map((m) => ({ value: m, label: m })),
+    ];
+  }, [rows, t]);
+
   const columns: readonly ColumnDef<AiUsageLogRow>[] = useMemo(
     () => [
       {
@@ -310,11 +320,7 @@ export function AiUsageAnalyticsTab() {
               <div className="w-52">
                 <Select
                   label={t('adminAiRag.colModel')}
-                  options={[
-                    { value: 'all', label: t('adminAiRag.allModels') },
-                    { value: 'gemini-2.5-flash', label: 'gemini-2.5-flash' },
-                    { value: 'gemini-2.5-pro', label: 'gemini-2.5-pro' },
-                  ]}
+                  options={modelFilterOptions}
                   value={modelFilter}
                   onChange={(e) => setModelFilter(e.target.value)}
                 />

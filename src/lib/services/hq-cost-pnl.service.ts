@@ -1,7 +1,9 @@
 // FILE: src/lib/services/hq-cost-pnl.service.ts
+import type { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import { AUDIT_ACTION_TYPES, SYSTEM_SETTING_IDS } from '@/lib/types/constants';
 import type { WalletTransactionDoc } from '@/lib/types/domains/commerce';
 import type { CommunicationLogDoc } from '@/lib/types/domains/system';
+import type { PaginatedResult } from '@/lib/types/primitives';
 import {
   normalizeHqCostModelConfig,
   type HqCostModelConfig,
@@ -13,7 +15,11 @@ import {
 } from './ai-rag-admin.service';
 import { auditService } from './audit.service';
 import { errorService } from './error.service';
-import { firestoreService, getActiveActorContext } from './firestore.service';
+import {
+  firestoreService,
+  getActiveActorContext,
+  MAX_PAGE_LIMIT,
+} from './firestore.service';
 import {
   assertNoSecretKeysInConfig,
   DEFAULT_SETTINGS_CONFIG,
@@ -64,25 +70,116 @@ class HqCostPnlService {
   }): Promise<HqCostPnlDataset> {
     const cap = Math.min(400, Math.max(50, options?.maxRecordsPerSource ?? 250));
 
+    const fetchPaginatedUpTo = async <T>(
+      fetchPage: (params: {
+        limit: number;
+        cursor: QueryDocumentSnapshot<DocumentData> | null;
+      }) => Promise<PaginatedResult<T, QueryDocumentSnapshot<DocumentData>>>,
+      maxItems: number
+    ): Promise<T[]> => {
+      const collected: T[] = [];
+      let cursor: QueryDocumentSnapshot<DocumentData> | null = null;
+      let guard = 0;
+
+      while (collected.length < maxItems && guard < 10) {
+        guard += 1;
+        const pageLimit = Math.min(MAX_PAGE_LIMIT, maxItems - collected.length);
+        const page = await fetchPage({ limit: pageLimit, cursor });
+        if (page.items.length === 0) break;
+        collected.push(...page.items);
+        if (!page.hasMore || !page.lastCursor) break;
+        cursor = page.lastCursor;
+      }
+
+      return collected;
+    };
+
     const fetchCommChannel = async (
       channel: string
     ): Promise<CommunicationLogDoc[]> => {
       try {
-        const res = await firestoreService.getPaginated('communication_logs', {
-          where: [{ field: 'channel', op: '==', value: channel }],
-          orderBy: [{ field: 'createdAt', direction: 'desc' }],
-          limit: cap,
-        });
-        return res.items;
+        return await fetchPaginatedUpTo(
+          ({ limit, cursor }) =>
+            firestoreService.getPaginated('communication_logs', {
+              where: [{ field: 'channel', op: '==', value: channel }],
+              orderBy: [{ field: 'createdAt', direction: 'desc' }],
+              limit,
+              cursor,
+            }),
+          cap
+        );
       } catch {
         // Composite index fallback: query without orderBy
-        const fallback = await firestoreService
-          .getPaginated('communication_logs', {
-            where: [{ field: 'channel', op: '==', value: channel }],
-            limit: cap,
+        try {
+          return await fetchPaginatedUpTo(
+            ({ limit, cursor }) =>
+              firestoreService.getPaginated('communication_logs', {
+                where: [{ field: 'channel', op: '==', value: channel }],
+                limit,
+                cursor,
+              }),
+            cap
+          );
+        } catch (fallbackErr) {
+          const actor = getActiveActorContext();
+          await errorService
+            .capture(fallbackErr, {
+              userId: actor?.uid ?? null,
+              routePath: actor?.routePath ?? '/genel-merkez/finans-merkezi',
+              operation: `hqCostPnlService.fetchCommChannel.${channel}`,
+            })
+            .catch(() => undefined);
+          return [];
+        }
+      }
+    };
+
+    const fetchWalletTransactions = async (): Promise<
+      WalletTransactionDoc[]
+    > => {
+      try {
+        return await fetchPaginatedUpTo(
+          ({ limit, cursor }) =>
+            firestoreService.getPaginated('wallet_transactions', {
+              orderBy: [{ field: 'createdAt', direction: 'desc' }],
+              limit,
+              cursor,
+            }),
+          cap
+        );
+      } catch (err) {
+        const actor = getActiveActorContext();
+        await errorService
+          .capture(err, {
+            userId: actor?.uid ?? null,
+            routePath: actor?.routePath ?? '/genel-merkez/finans-merkezi',
+            operation: 'hqCostPnlService.fetchWalletTransactions',
           })
-          .catch(() => ({ items: [] as CommunicationLogDoc[] }));
-        return fallback.items;
+          .catch(() => undefined);
+        return [];
+      }
+    };
+
+    const fetchAiUsageLogs = async (): Promise<AiUsageLogRow[]> => {
+      try {
+        return await fetchPaginatedUpTo(
+          ({ limit, cursor }) =>
+            aiRagAdminService.listAiUsageLogsPaginated({
+              limit,
+              cursor,
+            }),
+          cap
+        );
+      } catch (err) {
+        const actor = getActiveActorContext();
+        await errorService
+          .capture(err, {
+            userId: actor?.uid ?? null,
+            routePath: actor?.routePath ?? '/genel-merkez/finans-merkezi',
+            operation: 'hqCostPnlService.fetchAiUsageLogs',
+          })
+          .catch(() => undefined);
+        return [];
       }
     };
 
@@ -94,8 +191,8 @@ class HqCostPnlService {
         smsItems,
         emailItems,
         pushItems,
-        walletPage,
-        aiPage,
+        walletItems,
+        aiItems,
       ] = await Promise.all([
         firestoreService
           .getById('system_settings', SYSTEM_SETTING_IDS.FINANCIAL)
@@ -105,15 +202,8 @@ class HqCostPnlService {
         fetchCommChannel('sms'),
         fetchCommChannel('email'),
         fetchCommChannel('push'),
-        firestoreService
-          .getPaginated('wallet_transactions', {
-            orderBy: [{ field: 'createdAt', direction: 'desc' }],
-            limit: cap,
-          })
-          .catch(() => ({ items: [] as WalletTransactionDoc[] })),
-        aiRagAdminService
-          .listAiUsageLogsPaginated({ limit: cap })
-          .catch(() => ({ items: [] as AiUsageLogRow[] })),
+        fetchWalletTransactions(),
+        fetchAiUsageLogs(),
       ]);
 
       const rawFinConfig = (financialDoc?.config ?? {}) as Record<
@@ -136,8 +226,8 @@ class HqCostPnlService {
         config,
         paymentLogs: paymentItems,
         commLogs: Array.from(commDedup.values()),
-        walletTransactions: walletPage.items,
-        aiLogs: aiPage.items,
+        walletTransactions: walletItems,
+        aiLogs: aiItems,
         loadedAtIso: new Date().toISOString(),
       };
     } catch (error) {

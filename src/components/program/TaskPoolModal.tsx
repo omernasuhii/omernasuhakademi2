@@ -60,6 +60,7 @@ import { TaskPoolAiPanel } from './TaskPoolAiPanel';
 export interface TaskPoolInsertOptions {
   replaceSelectedDays?: ProgramDayOfWeek[];
   clearPoolAfterInsert?: boolean;
+  keepPanelOpen?: boolean;
 }
 
 export interface TaskPoolModalProps {
