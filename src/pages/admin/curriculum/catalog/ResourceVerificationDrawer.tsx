@@ -4,6 +4,9 @@ import {
   BookOpen,
   CheckCircle2,
   ExternalLink,
+  Loader2,
+  Lock,
+  ScanBarcode,
   XCircle,
 } from 'lucide-react';
 import { Badge, Button, ConfirmModal, Drawer, toast } from '@/components/ui';
@@ -13,6 +16,8 @@ import {
   curriculumService,
   resourcesCatalogService,
 } from '@/lib/services';
+import { adminConfirmBookTopicQuestionCount } from '@/lib/services/book-barcode-consensus.service';
+import { useAuthStore } from '@/lib/stores/auth.store';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import type {
   CurriculumLevelDoc,
@@ -20,6 +25,11 @@ import type {
 } from '@/lib/types/domains/academic';
 import type { OrganizationDoc } from '@/lib/types/domains/identity';
 import type { ResourceCatalogDoc } from '@/lib/types/domains/library';
+import {
+  BOOK_QUESTION_CONSENSUS_THRESHOLD,
+  resolveBookTopicQuestionState,
+  summarizeTopicProposals,
+} from '@/lib/utils/book-question-consensus';
 import {
   getDifficultyLabel,
   getResourceTypeLabel,
@@ -47,18 +57,25 @@ export function ResourceVerificationDrawer({
   onStatusChanged,
 }: ResourceVerificationDrawerProps) {
   const { t, formatNumber } = useI18nStore();
+  const { firebaseUser } = useAuthStore();
+  const adminUid = firebaseUser?.uid ?? '';
+  const [localResource, setLocalResource] = useState<ResourceCatalogDoc | null>(resource);
   const [imgError, setImgError] = useState(false);
   const [topicNameMap, setTopicNameMap] = useState<Map<string, string>>(
     () => new Map()
   );
+  const [topicDraftCounts, setTopicDraftCounts] = useState<Record<string, string>>({});
+  const [savingTopicId, setSavingTopicId] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<
     'verified' | 'rejected' | null
   >(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
+    setLocalResource(resource);
     setImgError(false);
     setPendingAction(null);
+    setTopicDraftCounts({});
     let cancelled = false;
 
     if (!resource?.levelId || !resource?.subjectId) {
@@ -88,41 +105,54 @@ export function ResourceVerificationDrawer({
     };
   }, [resource]);
 
+  const activeResource = localResource;
+
   const levelLabel = useMemo(() => {
-    if (!resource?.levelId) return '—';
-    const found = levels.find((l) => l.id === resource.levelId);
-    return found ? `${found.shortName} — ${found.name}` : resource.levelId;
-  }, [levels, resource?.levelId]);
+    if (!activeResource?.levelId) return '—';
+    const found = levels.find((l) => l.id === activeResource.levelId);
+    return found ? `${found.shortName} — ${found.name}` : activeResource.levelId;
+  }, [levels, activeResource?.levelId]);
 
   const subjectLabel = useMemo(() => {
-    if (!resource?.subjectId) return '—';
+    if (!activeResource?.subjectId) return '—';
     return (
-      subjects.find((s) => s.id === resource.subjectId)?.name ??
-      resource.subjectId
+      subjects.find((s) => s.id === activeResource.subjectId)?.name ??
+      activeResource.subjectTitle ??
+      activeResource.subjectId
     );
-  }, [subjects, resource?.subjectId]);
+  }, [subjects, activeResource?.subjectId, activeResource?.subjectTitle]);
 
   const publisherLabel = useMemo(() => {
-    if (!resource?.publisherOrgId) {
+    if (activeResource?.publisher) return activeResource.publisher;
+    if (!activeResource?.publisherOrgId) {
       return t('adminCatalog.independentPublisherLabel');
     }
     return (
-      publishers.find((p) => p.id === resource.publisherOrgId)?.name ??
-      resource.publisherOrgId
+      publishers.find((p) => p.id === activeResource.publisherOrgId)?.name ??
+      activeResource.publisherOrgId
     );
-  }, [publishers, resource?.publisherOrgId, t]);
+  }, [publishers, activeResource?.publisherOrgId, activeResource?.publisher, t]);
 
   const totalQuestions = useMemo(
-    () => calculateTotalQuestions(resource?.topicQuestionCounts),
-    [resource?.topicQuestionCounts]
+    () => calculateTotalQuestions(activeResource?.topicQuestionCounts),
+    [activeResource?.topicQuestionCounts]
   );
 
+  const allTopicIds = useMemo(() => {
+    if (!activeResource) return [];
+    const set = new Set<string>();
+    for (const id of activeResource.coveredTopicIds ?? []) if (id) set.add(id);
+    for (const id of Object.keys(activeResource.topicQuestionCounts ?? {})) if (id) set.add(id);
+    for (const id of Object.keys(activeResource.topicQuestionProposals ?? {})) if (id) set.add(id);
+    return Array.from(set);
+  }, [activeResource]);
+
   const handleConfirmAction = async () => {
-    if (!resource || !pendingAction || isSubmitting) return;
+    if (!activeResource || !pendingAction || isSubmitting) return;
     setIsSubmitting(true);
     try {
       await resourcesCatalogService.setVerificationStatus(
-        resource.id,
+        activeResource.id,
         pendingAction
       );
       toast.success(
@@ -142,26 +172,57 @@ export function ResourceVerificationDrawer({
     }
   };
 
-  const verificationBadge = resource
-    ? getVerificationBadgeProps(resource.verificationStatus, t)
+  const handleAdminConfirmTopic = async (topicId: string, rawCount: number | string) => {
+    if (!activeResource || !adminUid || savingTopicId) return;
+    const numeric = typeof rawCount === 'number' ? rawCount : Number(rawCount);
+    if (!Number.isFinite(numeric) || numeric < 1 || numeric > 5000) {
+      toast.error('Soru sayısı 1 ile 5000 arasında geçerli bir tam sayı olmalıdır.');
+      return;
+    }
+
+    setSavingTopicId(topicId);
+    try {
+      const updated = await adminConfirmBookTopicQuestionCount({
+        catalogId: activeResource.id,
+        topicId,
+        confirmedCount: Math.round(numeric),
+        adminUid,
+      });
+      setLocalResource(updated);
+      setTopicDraftCounts((prev) => {
+        const copy = { ...prev };
+        delete copy[topicId];
+        return copy;
+      });
+      toast.success('Konu soru sayısı yönetici tarafından onaylanıp kilitlendi.');
+      void onStatusChanged();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Konu soru sayısı onaylanamadı.');
+    } finally {
+      setSavingTopicId(null);
+    }
+  };
+
+  const verificationBadge = activeResource
+    ? getVerificationBadgeProps(activeResource.verificationStatus, t)
     : null;
 
   return (
     <>
       <Drawer
-        open={Boolean(resource)}
+        open={Boolean(activeResource)}
         onClose={onClose}
         side="right"
         widthClassName="max-w-xl"
         title={t('adminCatalog.drawerTitle')}
         description={t('adminCatalog.drawerSubtitle')}
         footer={
-          canManage && resource ? (
+          canManage && activeResource ? (
             <div className="flex flex-wrap items-center justify-end gap-2.5">
               <Button
                 variant="danger"
                 size="sm"
-                disabled={resource.verificationStatus === 'rejected'}
+                disabled={activeResource.verificationStatus === 'rejected'}
                 leftIcon={<XCircle className="h-4 w-4" aria-hidden="true" />}
                 onClick={() => setPendingAction('rejected')}
               >
@@ -170,7 +231,7 @@ export function ResourceVerificationDrawer({
               <Button
                 variant="primary"
                 size="sm"
-                disabled={resource.verificationStatus === 'verified'}
+                disabled={activeResource.verificationStatus === 'verified'}
                 leftIcon={
                   <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                 }
@@ -182,14 +243,14 @@ export function ResourceVerificationDrawer({
           ) : undefined
         }
       >
-        {resource && (
+        {activeResource && (
           <div className="space-y-5">
             <div className="flex items-start gap-4">
               <div className="h-32 w-24 shrink-0 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] overflow-hidden flex items-center justify-center">
-                {resource.coverImageUrl && !imgError ? (
+                {activeResource.coverImageUrl && !imgError ? (
                   <img
-                    src={resource.coverImageUrl}
-                    alt={resource.title}
+                    src={activeResource.coverImageUrl}
+                    alt={activeResource.title}
                     referrerPolicy="no-referrer"
                     onError={() => setImgError(true)}
                     className="h-full w-full object-cover"
@@ -204,15 +265,15 @@ export function ResourceVerificationDrawer({
 
               <div className="space-y-2 min-w-0 flex-1">
                 <h3 className="text-[length:var(--text-lg)] font-bold text-[var(--text-primary)]">
-                  {resource.title}
+                  {activeResource.title}
                 </h3>
 
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge
-                    tone={getResourceTypeTone(resource.resourceType)}
+                    tone={getResourceTypeTone(activeResource.resourceType)}
                     size="sm"
                   >
-                    {getResourceTypeLabel(resource.resourceType, t)}
+                    {getResourceTypeLabel(activeResource.resourceType, t)}
                   </Badge>
                   {verificationBadge && (
                     <Badge tone={verificationBadge.tone} size="sm">
@@ -224,8 +285,8 @@ export function ResourceVerificationDrawer({
                 <div className="text-[length:var(--text-xs)] text-[var(--text-secondary)] space-y-1">
                   <div>
                     {t('adminCatalog.fieldIsbnLabel')}:{' '}
-                    <span className="font-mono text-[var(--text-primary)]">
-                      {resource.isbn ?? t('adminCatalog.noIsbnLabel')}
+                    <span className="font-mono font-semibold text-[var(--text-primary)] tabular-nums">
+                      {activeResource.isbn ?? t('adminCatalog.noIsbnLabel')}
                     </span>
                   </div>
                   <div>
@@ -236,13 +297,13 @@ export function ResourceVerificationDrawer({
                   </div>
                   <div>
                     {levelLabel} · {subjectLabel} ·{' '}
-                    {getDifficultyLabel(resource.difficulty, t)}
+                    {getDifficultyLabel(activeResource.difficulty, t)}
                   </div>
                 </div>
 
-                {resource.digitalFileUrl && (
+                {activeResource.digitalFileUrl && (
                   <a
-                    href={resource.digitalFileUrl}
+                    href={activeResource.digitalFileUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 text-[length:var(--text-xs)] font-medium text-[var(--accent-primary)] hover:underline pt-1"
@@ -254,50 +315,143 @@ export function ResourceVerificationDrawer({
               </div>
             </div>
 
+            {activeResource.submittedByUid && (
+              <div className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--accent-primary)]/30 bg-[var(--accent-primary-soft)]/35 px-3 py-2.5 text-xs text-[var(--text-primary)]">
+                <ScanBarcode
+                  className="h-4 w-4 mt-0.5 shrink-0 text-[var(--accent-primary)]"
+                  aria-hidden="true"
+                />
+                <div className="min-w-0">
+                  <p className="font-semibold">Topluluk Barkod Önerisi</p>
+                  <p className="text-[11px] text-[var(--text-secondary)]">
+                    Kullanıcı tarafından barkod ile eklendi. ISBN numarası ve kitap başlığı
+                    doğruysa onaylayarak genel kataloğa açabilirsiniz.
+                  </p>
+                </div>
+              </div>
+            )}
+
             <section className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <h4 className="text-[length:var(--text-sm)] font-semibold text-[var(--text-primary)]">
                   {t('adminCatalog.drawerTopicBreakdownTitle')}
                 </h4>
-                <span className="text-[length:var(--text-xs)] font-semibold tabular-nums text-[var(--accent-primary)]">
+                <span className="text-[length:var(--text-xs)] font-semibold font-mono tabular-nums text-[var(--accent-primary)]">
                   {t('adminCatalog.questionsCountLabel', {
                     count: formatNumber(totalQuestions),
                   })}
                 </span>
               </div>
 
-              {resource.coveredTopicIds.length === 0 ? (
+              {allTopicIds.length === 0 ? (
                 <p className="text-[length:var(--text-xs)] text-[var(--text-muted)]">
                   {t('adminCatalog.drawerNoTopicsLabel')}
                 </p>
               ) : (
                 <div className="divide-y divide-[var(--border-subtle)] rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-                  {resource.coveredTopicIds.map((topicId) => (
-                    <div
-                      key={topicId}
-                      className="flex items-center justify-between gap-3 px-3 py-2 text-[length:var(--text-xs)]"
-                    >
-                      <span className="text-[var(--text-primary)] truncate">
-                        {topicNameMap.get(topicId) ?? topicId}
-                      </span>
-                      <span className="tabular-nums font-semibold text-[var(--text-secondary)] shrink-0">
-                        {formatNumber(
-                          resource.topicQuestionCounts[topicId] ?? 0
+                  {allTopicIds.map((topicId) => {
+                    const st = resolveBookTopicQuestionState({
+                      topicId,
+                      topicQuestionCounts: activeResource.topicQuestionCounts,
+                      topicQuestionProposals: activeResource.topicQuestionProposals,
+                      topicQuestionMeta: activeResource.topicQuestionMeta,
+                      bookVerificationStatus: activeResource.verificationStatus,
+                    });
+                    const summary = summarizeTopicProposals(
+                      activeResource.topicQuestionProposals?.[topicId]
+                    );
+                    const draftVal =
+                      topicDraftCounts[topicId] ??
+                      String(st.totalQuestions || summary.topCount || '');
+                    const isSavingThis = savingTopicId === topicId;
+
+                    return (
+                      <div
+                        key={topicId}
+                        className="flex flex-col gap-2 px-3 py-2.5 text-[length:var(--text-xs)]"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <p className="font-medium text-[var(--text-primary)] truncate">
+                              {topicNameMap.get(topicId) ?? topicId}
+                            </p>
+                            <p className="text-[11px] text-[var(--text-muted)]">
+                              <span
+                                className={
+                                  st.status === 'admin_verified' ||
+                                  st.status === 'consensus_verified'
+                                    ? 'text-[var(--status-success)] font-medium'
+                                    : 'text-[var(--status-warning)] font-medium'
+                                }
+                              >
+                                {st.status === 'admin_verified'
+                                  ? 'Yönetici Onaylı (Kilitli)'
+                                  : st.status === 'consensus_verified'
+                                    ? `${BOOK_QUESTION_CONSENSUS_THRESHOLD}/${BOOK_QUESTION_CONSENSUS_THRESHOLD} Uzlaşı Onaylı`
+                                    : `Öneri (${st.agreementCount}/${BOOK_QUESTION_CONSENSUS_THRESHOLD})`}
+                              </span>
+                              {summary.breakdown.length > 0 && (
+                                <span className="font-mono tabular-nums">
+                                  {' · Oylar: '}
+                                  {summary.breakdown
+                                    .map((b) => `${b.count} (${b.voterCount} kişi)`)
+                                    .join(', ')}
+                                </span>
+                              )}
+                            </p>
+                          </div>
+
+                          <span className="font-mono tabular-nums font-semibold text-[var(--text-primary)] shrink-0">
+                            {formatNumber(st.totalQuestions)} soru
+                          </span>
+                        </div>
+
+                        {canManage && (
+                          <div className="flex items-center justify-end gap-1.5">
+                            <input
+                              type="number"
+                              min={1}
+                              max={5000}
+                              inputMode="numeric"
+                              value={draftVal}
+                              onChange={(e) =>
+                                setTopicDraftCounts((prev) => ({
+                                  ...prev,
+                                  [topicId]: e.target.value,
+                                }))
+                              }
+                              aria-label={`${topicNameMap.get(topicId) ?? topicId} kesin soru sayısı`}
+                              className="w-24 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-2 py-1 font-mono text-xs tabular-nums text-[var(--text-primary)] focus:border-[var(--border-focus)] focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              disabled={isSavingThis || !draftVal.trim()}
+                              onClick={() => void handleAdminConfirmTopic(topicId, draftVal)}
+                              className="inline-flex h-7 items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--accent-primary)]/40 bg-[var(--accent-primary-soft)] px-2.5 text-[11px] font-semibold text-[var(--accent-primary)] hover:bg-[var(--accent-primary)] hover:text-[var(--text-on-accent)] disabled:opacity-50 whitespace-nowrap shrink-0 transition-colors"
+                            >
+                              {isSavingThis ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <Lock className="h-3 w-3" aria-hidden="true" />
+                              )}
+                              <span>Onayla &amp; Kilitle</span>
+                            </button>
+                          </div>
                         )}
-                      </span>
-                    </div>
-                  ))}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </section>
 
-            {resource.videos.length > 0 && (
+            {activeResource.videos.length > 0 && (
               <section className="space-y-2">
                 <h4 className="text-[length:var(--text-sm)] font-semibold text-[var(--text-primary)]">
-                  {t('adminCatalog.drawerVideosTitle')} ({resource.videos.length})
+                  {t('adminCatalog.drawerVideosTitle')} ({activeResource.videos.length})
                 </h4>
                 <ul className="space-y-1.5 text-[length:var(--text-xs)]">
-                  {resource.videos.map((vid, idx) => (
+                  {activeResource.videos.map((vid, idx) => (
                     <li
                       key={vid.id}
                       className="flex items-center justify-between gap-2 px-3 py-2 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]"
@@ -323,7 +477,7 @@ export function ResourceVerificationDrawer({
       </Drawer>
 
       <ConfirmModal
-        open={Boolean(pendingAction && resource)}
+        open={Boolean(pendingAction && activeResource)}
         onClose={() => {
           if (!isSubmitting) setPendingAction(null);
         }}
@@ -338,10 +492,10 @@ export function ResourceVerificationDrawer({
         description={
           pendingAction === 'verified'
             ? t('adminCatalog.confirmApproveDesc', {
-                title: resource?.title ?? '',
+                title: activeResource?.title ?? '',
               })
             : t('adminCatalog.confirmRejectDesc', {
-                title: resource?.title ?? '',
+                title: activeResource?.title ?? '',
               })
         }
       />

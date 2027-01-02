@@ -1,4 +1,8 @@
 // FILE: src/lib/types/domains/library.ts
+import type {
+  TopicQuestionMetaMap,
+  TopicQuestionProposalsMap,
+} from '@/lib/utils/book-question-consensus';
 import type { ResourceType } from '../constants';
 import type {
   AuditableTimestamps,
@@ -20,6 +24,7 @@ export interface CatalogVideoItem {
 export interface ResourceCatalogDoc extends SoftDeletableFlagOnly {
   id: string;
   publisherOrgId: string | null;
+  publisher?: string | null;
   isbn: string | null;
   title: string;
   resourceType: ResourceType;
@@ -28,6 +33,8 @@ export interface ResourceCatalogDoc extends SoftDeletableFlagOnly {
   difficulty: string | null;
   coveredTopicIds: string[];
   topicQuestionCounts: Record<string, number>;
+  topicQuestionProposals?: TopicQuestionProposalsMap;
+  topicQuestionMeta?: TopicQuestionMetaMap;
   videos: CatalogVideoItem[];
   digitalFileUrl: string | null;
   coverImageUrl: string | null;

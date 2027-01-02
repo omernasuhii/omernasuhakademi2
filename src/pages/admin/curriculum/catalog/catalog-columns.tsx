@@ -8,6 +8,7 @@ import type {
   CurriculumSubjectDoc,
 } from '@/lib/types/domains/academic';
 import type { ResourceCatalogDoc } from '@/lib/types/domains/library';
+import { countPendingTopicProposals } from '@/lib/utils/book-question-consensus';
 import {
   getResourceTypeLabel,
   getResourceTypeTone,
@@ -80,8 +81,13 @@ export function buildCatalogColumns({
             <div className="font-semibold text-[var(--text-primary)] truncate">
               {row.title}
             </div>
-            <div className="text-[length:var(--text-xs)] text-[var(--text-muted)] font-mono">
-              {row.isbn ?? t('adminCatalog.noIsbnLabel')}
+            <div className="text-[length:var(--text-xs)] text-[var(--text-muted)] font-mono tabular-nums">
+              <span>{row.isbn ?? t('adminCatalog.noIsbnLabel')}</span>
+              {row.submittedByUid ? (
+                <span className="font-sans text-[var(--accent-primary)]">
+                  {' '}· Topluluk Önerisi
+                </span>
+              ) : null}
             </div>
           </div>
         </div>
@@ -118,15 +124,26 @@ export function buildCatalogColumns({
       label: t('adminCatalog.colContentMetrics'),
       render: (row) => {
         const totalQ = calculateTotalQuestions(row.topicQuestionCounts);
+        const pendingProposals = countPendingTopicProposals(
+          row.topicQuestionProposals,
+          row.topicQuestionMeta
+        );
         return (
-          <div className="text-[length:var(--text-xs)] tabular-nums text-[var(--text-secondary)]">
-            {t('adminCatalog.questionsCountLabel', {
-              count: formatNumber(totalQ),
-            })}{' '}
-            ·{' '}
-            {t('adminCatalog.videosCountLabel', {
-              count: formatNumber(row.videos.length),
-            })}
+          <div className="space-y-0.5">
+            <div className="text-[length:var(--text-xs)] tabular-nums text-[var(--text-secondary)]">
+              {t('adminCatalog.questionsCountLabel', {
+                count: formatNumber(totalQ),
+              })}{' '}
+              ·{' '}
+              {t('adminCatalog.videosCountLabel', {
+                count: formatNumber(row.videos.length),
+              })}
+            </div>
+            {pendingProposals > 0 && (
+              <div className="text-[11px] font-medium text-[var(--status-warning)] tabular-nums">
+                {pendingProposals} konu soru önerisi bekliyor
+              </div>
+            )}
           </div>
         );
       },

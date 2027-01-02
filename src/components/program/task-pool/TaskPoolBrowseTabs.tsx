@@ -14,9 +14,15 @@ import {
   Search,
   Sparkles,
 } from 'lucide-react';
+import { getDynamicCurriculumTopics } from '@/lib/services/dynamic-catalog.service';
 import type { PersistentTaskPoolItem } from '@/lib/services/program-studio-extras.service';
 import type { StudentActiveBookOption } from '@/lib/services/weekly-program.service';
 import { useI18nStore } from '@/lib/stores/i18n.store';
+import {
+  BOOK_RESOURCE_TYPE_LABELS,
+  resolveBookTopicQuestionState,
+} from '@/lib/utils/book-question-consensus';
+import type { NormalizedCurriculumTopic } from '@/lib/utils/legacy-curriculum-normalizer';
 import type { DynamicSubjectMultiplierSummary } from '@/lib/utils/program-calculations';
 import {
   buildVirtualBookOption,
@@ -124,6 +130,29 @@ export const TaskPoolBrowseTabs: React.FC<TaskPoolBrowseTabsProps> = ({
 }) => {
   const { t } = useI18nStore();
   const [hideCompletedTopics, setHideCompletedTopics] = useState(false);
+  const [expandedBookIds, setExpandedBookIds] = useState<Record<string, boolean>>({});
+  const [bookTopicsCache, setBookTopicsCache] = useState<
+    Record<string, NormalizedCurriculumTopic[]>
+  >({});
+  const [loadingBookTopicsId, setLoadingBookTopicsId] = useState<string | null>(null);
+
+  const toggleExpandBook = (bk: StudentActiveBookOption) => {
+    const nextOpen = !expandedBookIds[bk.id];
+    setExpandedBookIds((prev) => ({ ...prev, [bk.id]: nextOpen }));
+    if (nextOpen && bk.subjectId && !bookTopicsCache[bk.id]) {
+      setLoadingBookTopicsId(bk.id);
+      getDynamicCurriculumTopics(bk.subjectId, { levelId: bk.levelId || null })
+        .then((list) => {
+          setBookTopicsCache((prev) => ({ ...prev, [bk.id]: list }));
+        })
+        .catch(() => {
+          setBookTopicsCache((prev) => ({ ...prev, [bk.id]: [] }));
+        })
+        .finally(() => {
+          setLoadingBookTopicsId((cur) => (cur === bk.id ? null : cur));
+        });
+    }
+  };
 
   const studentBookCountBySubject = useMemo(() => {
     const map = new Map<string, number>();
@@ -384,32 +413,131 @@ export const TaskPoolBrowseTabs: React.FC<TaskPoolBrowseTabsProps> = ({
           ) : (
             <div className="flex flex-col gap-1.5">
               {studentActiveBooks.map((bk) => {
+                const isExpanded = Boolean(expandedBookIds[bk.id]);
                 const payload = createStagedTaskItem({
                   key: `book:${bk.id}`,
                   title: bk.subjectTitle ? `${bk.subjectTitle} • ${bk.title}` : bk.title,
                   blockType: 'question_practice',
                   taskTypeId: 'question_practice',
+                  levelId: bk.levelId ?? null,
                   subjectId: bk.subjectId,
                   subjectTitle: bk.subjectTitle,
                   bookId: bk.id,
                   bookTitle: bk.title,
                 });
+                const bookTopics =
+                  bookTopicsCache[bk.id] ??
+                  (bk.subjectId && bk.subjectId === controller.selectedSubject?.id
+                    ? controller.topics
+                    : []);
+                const typeLabel = bk.resourceType
+                  ? BOOK_RESOURCE_TYPE_LABELS[bk.resourceType] ?? null
+                  : null;
+                const canExpandBook =
+                  Boolean(bk.subjectId) ||
+                  Object.keys(bk.topicQuestionCounts ?? {}).length > 0;
+
                 return (
-                  <SidebarTaskRow
-                    key={bk.id}
-                    title={bk.title}
-                    subtitle={[
-                      bk.subjectTitle,
-                      bk.publisher,
-                      typeof bk.progressPercent === 'number' ? `%${Math.round(bk.progressPercent)}` : null,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                    checked={controller.stagedKeys.has(`book:${bk.id}`)}
-                    quickAddLabel={`${bk.title} — ${quickTargetDayLabel} gününe doğrudan ekle`}
-                    onToggleStage={() => controller.toggleUnique(payload)}
-                    onQuickAdd={() => controller.handleQuickInsertItem(payload)}
-                  />
+                  <div key={bk.id} className="flex flex-col gap-1 min-w-0">
+                    <div className="flex items-stretch gap-1">
+                      <div className="min-w-0 flex-1">
+                        <SidebarTaskRow
+                          title={bk.title}
+                          subtitle={[
+                            bk.subjectTitle,
+                            typeLabel,
+                            bk.isbn ? `ISBN ${bk.isbn}` : bk.publisher,
+                            typeof bk.progressPercent === 'number'
+                              ? `%${Math.round(bk.progressPercent)}`
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                          checked={controller.stagedKeys.has(`book:${bk.id}`)}
+                          quickAddLabel={`${bk.title} — ${quickTargetDayLabel} gününe doğrudan ekle`}
+                          onToggleStage={() => controller.toggleUnique(payload)}
+                          onQuickAdd={() => controller.handleQuickInsertItem(payload)}
+                        />
+                      </div>
+                      {canExpandBook && (
+                        <button
+                          type="button"
+                          onClick={() => toggleExpandBook(bk)}
+                          aria-label={`${bk.title} konularını aç/kapat`}
+                          aria-expanded={isExpanded}
+                          className="inline-flex w-7 shrink-0 items-center justify-center rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                        >
+                          {isExpanded ? (
+                            <ChevronDown className="h-3.5 w-3.5" />
+                          ) : (
+                            <ChevronRight className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      )}
+                    </div>
+
+                    {isExpanded && (
+                      <div className="ml-3 flex flex-col gap-1 border-l border-[var(--border-subtle)] pl-2">
+                        {loadingBookTopicsId === bk.id ? (
+                          <div className="flex items-center gap-1.5 py-2 text-[11px] text-[var(--text-muted)]">
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                            <span>Konular yükleniyor...</span>
+                          </div>
+                        ) : bookTopics.length === 0 ? (
+                          <p className="py-1.5 text-[11px] text-[var(--text-muted)]">
+                            Bu kitap için ders konusu eşleşmesi bulunamadı.
+                          </p>
+                        ) : (
+                          bookTopics.map((tp) => {
+                            const st = resolveBookTopicQuestionState({
+                              topicId: tp.id,
+                              topicQuestionCounts: bk.topicQuestionCounts,
+                              topicQuestionProposals: bk.topicQuestionProposals,
+                              topicQuestionMeta: bk.topicQuestionMeta,
+                              solvedCountsByTopic: bk.solvedCountsByTopic,
+                              bookVerificationStatus: bk.verificationStatus,
+                              actorUid: coachUid,
+                            });
+                            const suggestedQ =
+                              st.remainingQuestions > 0
+                                ? Math.min(controller.defaultQuestions || 30, st.remainingQuestions)
+                                : (controller.defaultQuestions || 30);
+                            const btKey = `booktopic:${bk.id}:${tp.id}`;
+                            const btPayload = createStagedTaskItem({
+                              key: btKey,
+                              title: `${bk.subjectTitle ? `${bk.subjectTitle} • ` : ''}${tp.title} (${bk.title})`,
+                              blockType: 'question_practice',
+                              taskTypeId: 'question_practice',
+                              levelId: bk.levelId ?? controller.selectedLevelId ?? null,
+                              subjectId: bk.subjectId ?? null,
+                              subjectTitle: bk.subjectTitle ?? null,
+                              topicId: tp.id,
+                              topicTitle: tp.title,
+                              bookId: bk.id,
+                              bookTitle: bk.title,
+                              suggestedMinutes: controller.defaultMinutes || 45,
+                              suggestedQuestions: suggestedQ,
+                            });
+                            const countText =
+                              st.totalQuestions > 0
+                                ? `Kalan ${st.remainingQuestions}/${st.totalQuestions} soru · Öneri ${suggestedQ}`
+                                : `Soru sayısı girilmemiş · Hedef ${suggestedQ}`;
+                            return (
+                              <SidebarTaskRow
+                                key={btKey}
+                                title={st.totalQuestions > 0 && st.remainingQuestions === 0 ? `✓ ${tp.title}` : tp.title}
+                                subtitle={countText}
+                                checked={controller.stagedKeys.has(btKey)}
+                                quickAddLabel={`${tp.title} (${suggestedQ} soru) — ${quickTargetDayLabel} gününe doğrudan ekle`}
+                                onToggleStage={() => controller.toggleUnique(btPayload)}
+                                onQuickAdd={() => controller.handleQuickInsertItem(btPayload)}
+                              />
+                            );
+                          })
+                        )}
+                      </div>
+                    )}
+                  </div>
                 );
               })}
             </div>

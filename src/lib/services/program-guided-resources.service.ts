@@ -29,6 +29,7 @@ import {
   assignCustomBookToStudent,
   listActiveCatalogResources,
 } from './student-books.service';
+import { toStudentActiveBookOption } from './book-barcode-consensus.service';
 import type { StudentActiveBookOption } from './weekly-program.service';
 
 export interface GuidedYoutubeVideoItem {
@@ -582,14 +583,11 @@ export async function quickAddStudentBookForProgram(
       actorId: input.actorUid,
       resource: input.catalogBook,
     });
-    return {
-      id: saved.id,
-      title: input.catalogBook.title,
-      subjectId: input.catalogBook.subjectId ?? input.subjectId ?? null,
-      subjectTitle: input.catalogBook.subjectTitle ?? input.subjectTitle ?? null,
-      publisher: null,
-      progressPercent: Math.round(saved.completionPercentage ?? 0),
-    };
+    return toStudentActiveBookOption(saved, input.catalogBook, {
+      subjectId: input.subjectId ?? null,
+      subjectTitle: input.subjectTitle ?? null,
+      publisher: input.publisher ?? null,
+    });
   }
 
   const cleanTitle = input.customTitle?.trim() ?? '';

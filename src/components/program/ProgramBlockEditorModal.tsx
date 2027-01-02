@@ -51,6 +51,14 @@ import type {
   WeeklyProgramBlock,
   WeeklyProgramPermissionSet,
 } from '@/lib/utils/weekly-program-engine';
+import type { ResourceType } from '@/lib/types/constants';
+import {
+  BOOK_RESOURCE_TYPE_LABELS,
+  mapTaskTypeToPreferredResourceType,
+  resolveBookTopicQuestionState,
+  SELECTABLE_BOOK_RESOURCE_TYPES,
+} from '@/lib/utils/book-question-consensus';
+import { BookTopicQuestionPanel } from './guided/BookTopicQuestionPanel';
 import { InlineQuickBookAdd } from './guided/InlineQuickBookAdd';
 import {
   YoutubeChannelPlaylistPicker,
@@ -292,6 +300,7 @@ export const ProgramBlockEditorModal: React.FC<ProgramBlockEditorModalProps> = (
 
   const [localBooks, setLocalBooks] = useState<StudentActiveBookOption[]>([]);
   const [isQuickBookOpen, setIsQuickBookOpen] = useState(false);
+  const [resourceTypeFilter, setResourceTypeFilter] = useState<ResourceType | 'all'>('all');
   const [selectedYoutubeVideos, setSelectedYoutubeVideos] = useState<SelectedYoutubeVideoPayload[]>([]);
 
   const patchForm = (partial: Partial<EditorFormState>) =>
@@ -299,9 +308,18 @@ export const ProgramBlockEditorModal: React.FC<ProgramBlockEditorModalProps> = (
 
   useEffect(() => {
     if (!isOpen) return;
-    setForm(buildInitialForm(mode, editingBlock, initialDayOfWeek, isTutorLocked, permissions, taskTypeList));
+    const init = buildInitialForm(
+      mode,
+      editingBlock,
+      initialDayOfWeek,
+      isTutorLocked,
+      permissions,
+      taskTypeList
+    );
+    setForm(init);
     setCatalogError(false);
     setIsQuickBookOpen(false);
+    setResourceTypeFilter('all');
     setSelectedYoutubeVideos([]);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -400,16 +418,29 @@ export const ProgramBlockEditorModal: React.FC<ProgramBlockEditorModalProps> = (
     );
   }, [studentActiveBooks, localBooks, form.subjectId]);
 
+  const filteredStudentBooks = useMemo(() => {
+    if (resourceTypeFilter === 'all') return mergedStudentBooks;
+    const typed = mergedStudentBooks.filter(
+      (b) => (b.resourceType ?? 'question_bank') === resourceTypeFilter
+    );
+    return typed;
+  }, [mergedStudentBooks, resourceTypeFilter]);
+
+  const selectedBook = useMemo(
+    () => mergedStudentBooks.find((b) => b.id === form.bookId) ?? null,
+    [mergedStudentBooks, form.bookId]
+  );
+
   const subjectMatchedBookCount = useMemo(() => {
-    if (!form.subjectId) return mergedStudentBooks.length;
-    return mergedStudentBooks.filter(
+    if (!form.subjectId) return filteredStudentBooks.length;
+    return filteredStudentBooks.filter(
       (b) =>
         b.subjectId === form.subjectId ||
         (form.subjectTitle &&
           b.subjectTitle &&
           slugifyTurkishKey(b.subjectTitle) === slugifyTurkishKey(form.subjectTitle))
     ).length;
-  }, [mergedStudentBooks, form.subjectId, form.subjectTitle]);
+  }, [filteredStudentBooks, form.subjectId, form.subjectTitle]);
 
   const virtualBookOptions = useMemo(
     () => [
@@ -517,7 +548,21 @@ export const ProgramBlockEditorModal: React.FC<ProgramBlockEditorModalProps> = (
     form.blockType === 'question_practice' ||
     form.blockType === 'study' ||
     form.blockType === 'revision' ||
-    form.blockType === 'book_reading';
+    form.blockType === 'book_reading' ||
+    form.blockType === 'mock_exam';
+  const requiresCascadingLevelSubject =
+    mode === 'create' &&
+    !isBreak &&
+    form.blockType !== 'private_lesson' &&
+    form.blockType !== 'book_reading';
+  const missingLevelSelection =
+    requiresCascadingLevelSubject && levels.length > 0 && !form.levelId;
+  const missingSubjectSelection =
+    requiresCascadingLevelSubject && !form.subjectId && !form.subjectTitle.trim();
+  const preferredBookResourceType = mapTaskTypeToPreferredResourceType(
+    form.taskTypeId,
+    form.blockType
+  );
   const activeTaskTypeCfg =
     taskTypeList.find((c) => c.id === form.taskTypeId) ?? DEFAULT_PROGRAM_TASK_TYPES[form.blockType];
   const hasMultiYoutubeSelected =
@@ -529,6 +574,8 @@ export const ProgramBlockEditorModal: React.FC<ProgramBlockEditorModalProps> = (
 
   const canSubmit =
     !hasInvalidTimeRange &&
+    !missingLevelSelection &&
+    !missingSubjectSelection &&
     (hasMultiYoutubeSelected ||
       (form.title.trim().length > 0 && form.plannedMinutes >= 5 && form.plannedMinutes <= 720));
 
@@ -537,6 +584,11 @@ export const ProgramBlockEditorModal: React.FC<ProgramBlockEditorModalProps> = (
     const cfg = taskTypeList.find((c) => c.id === nextId) ?? DEFAULT_PROGRAM_TASK_TYPES.study;
     const nextBlockType = mapTaskTypeToBlockType(cfg.id);
     const def = defaultTargetsForBlockType(cfg);
+    const nextPreferred = mapTaskTypeToPreferredResourceType(cfg.id, nextBlockType);
+    const hasBooksForPreferred =
+      nextPreferred !== 'all' &&
+      mergedStudentBooks.some((b) => (b.resourceType ?? 'question_bank') === nextPreferred);
+    setResourceTypeFilter(hasBooksForPreferred ? nextPreferred : 'all');
     setSelectedYoutubeVideos([]);
     setIsQuickBookOpen(false);
     patchForm({
@@ -687,7 +739,7 @@ export const ProgramBlockEditorModal: React.FC<ProgramBlockEditorModalProps> = (
                 : t('weeklyProgram.editor.createTitle')}
             </h2>
             <p className="text-[11px] text-[var(--text-muted)]">
-              Görev Türü → Seviye → Ders → Kaynak / Video adımlarını sırayla seçin
+              Çalışma Türü → Dinamik Seviye → Ders → Barkodlu Kaynak / Video → Konu ve Kalan Soru
             </p>
           </div>
           <button
@@ -894,18 +946,54 @@ export const ProgramBlockEditorModal: React.FC<ProgramBlockEditorModalProps> = (
                       <div className="flex items-center justify-between gap-2">
                         <label className="inline-flex items-center gap-1 text-xs font-medium text-[var(--text-secondary)]">
                           <BookMarked className="h-3.5 w-3.5 text-[var(--accent-warm)]" aria-hidden="true" />
-                          <span>3. Mevcut Kitabın (Opsiyonel)</span>
+                          <span>3. Kaynak Türü ve Barkodlu Kitap</span>
                         </label>
                         {studentUid && actorUid && (
                           <button
                             type="button"
                             onClick={() => setIsQuickBookOpen((prev) => !prev)}
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--accent-primary)] hover:underline"
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--accent-primary)] hover:underline whitespace-nowrap shrink-0"
                           >
                             <BookPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>{isQuickBookOpen ? 'Kapat' : 'Hızlı Kitap Ekle'}</span>
+                            <span>{isQuickBookOpen ? 'Kapat' : 'Barkodla Kitap Ekle'}</span>
                           </button>
                         )}
+                      </div>
+
+                      {/* Kaynak Türü Filtresi */}
+                      <div className="flex flex-wrap gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setResourceTypeFilter('all')}
+                          className={`h-6 rounded-[var(--radius-sm)] border px-2 text-[11px] font-medium whitespace-nowrap transition-colors ${
+                            resourceTypeFilter === 'all'
+                              ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          Tümü ({mergedStudentBooks.length})
+                        </button>
+                        {SELECTABLE_BOOK_RESOURCE_TYPES.map((rt) => {
+                          const count = mergedStudentBooks.filter(
+                            (b) => (b.resourceType ?? 'question_bank') === rt.value
+                          ).length;
+                          if (count === 0 && resourceTypeFilter !== rt.value) return null;
+                          const active = resourceTypeFilter === rt.value;
+                          return (
+                            <button
+                              key={rt.value}
+                              type="button"
+                              onClick={() => setResourceTypeFilter(rt.value)}
+                              className={`h-6 rounded-[var(--radius-sm)] border px-2 text-[11px] font-medium whitespace-nowrap transition-colors ${
+                                active
+                                  ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+                                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                              }`}
+                            >
+                              {rt.label} ({count})
+                            </button>
+                          );
+                        })}
                       </div>
 
                       <select
@@ -914,9 +1002,28 @@ export const ProgramBlockEditorModal: React.FC<ProgramBlockEditorModalProps> = (
                           const val = e.target.value;
                           const chosenReal = mergedStudentBooks.find((b) => b.id === val);
                           if (chosenReal) {
+                            const nextTopicState = form.topicId
+                              ? resolveBookTopicQuestionState({
+                                  topicId: form.topicId,
+                                  topicQuestionCounts: chosenReal.topicQuestionCounts,
+                                  topicQuestionProposals: chosenReal.topicQuestionProposals,
+                                  topicQuestionMeta: chosenReal.topicQuestionMeta,
+                                  solvedCountsByTopic: chosenReal.solvedCountsByTopic,
+                                  bookVerificationStatus: chosenReal.verificationStatus,
+                                  actorUid,
+                                })
+                              : null;
+                            const nextTargetQuestions =
+                              mode === 'create' &&
+                              nextTopicState &&
+                              nextTopicState.remainingQuestions > 0 &&
+                              form.blockType === 'question_practice'
+                                ? Math.min(form.targetQuestions || 30, nextTopicState.remainingQuestions)
+                                : form.targetQuestions;
                             patchForm({
                               bookId: chosenReal.id,
                               bookTitle: chosenReal.title,
+                              targetQuestions: nextTargetQuestions,
                               title: computeSuggestedTitle(
                                 form.subjectTitle,
                                 form.topicTitle,
@@ -938,13 +1045,26 @@ export const ProgramBlockEditorModal: React.FC<ProgramBlockEditorModalProps> = (
                         className={INPUT_CLS}
                       >
                         <option value="">Kitapsız devam et</option>
-                        {mergedStudentBooks.length > 0 && (
-                          <optgroup label="Kayıtlı Kitaplar">
-                            {mergedStudentBooks.map((b) => (
-                              <option key={b.id} value={b.id}>
-                                {b.subjectTitle ? `${b.title} (${b.subjectTitle})` : b.title}
-                              </option>
-                            ))}
+                        {filteredStudentBooks.length > 0 && (
+                          <optgroup label="Kayıtlı Barkodlu Kitaplar">
+                            {filteredStudentBooks.map((b) => {
+                              const typeLbl = b.resourceType
+                                ? BOOK_RESOURCE_TYPE_LABELS[b.resourceType]
+                                : null;
+                              const metaParts = [
+                                b.subjectTitle,
+                                typeLbl,
+                                b.isbn ? `ISBN ${b.isbn}` : null,
+                                typeof b.progressPercent === 'number' ? `%${b.progressPercent}` : null,
+                              ].filter(Boolean);
+                              return (
+                                <option key={b.id} value={b.id}>
+                                  {metaParts.length > 0
+                                    ? `${b.title} (${metaParts.join(' · ')})`
+                                    : b.title}
+                                </option>
+                              );
+                            })}
                           </optgroup>
                         )}
                         {permissions.canLockBlocks && (
@@ -961,15 +1081,15 @@ export const ProgramBlockEditorModal: React.FC<ProgramBlockEditorModalProps> = (
                       {form.subjectId && subjectMatchedBookCount === 0 && !isQuickBookOpen && (
                         <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-dashed border-[var(--border-subtle)] px-2.5 py-2 text-[11px] text-[var(--text-muted)]">
                           <span>
-                            {form.subjectTitle || 'Bu ders'} için henüz kayıtlı kitap yok — kitapsız devam edebilir veya hemen ekleyebilirsiniz.
+                            {form.subjectTitle || 'Bu ders'} için kayıtlı barkodlu kitap yok — kitapsız devam edebilir veya barkodla hemen ekleyebilirsiniz.
                           </span>
                           {studentUid && actorUid && (
                             <button
                               type="button"
                               onClick={() => setIsQuickBookOpen(true)}
-                              className="font-semibold text-[var(--accent-primary)] hover:underline shrink-0"
+                              className="font-semibold text-[var(--accent-primary)] hover:underline whitespace-nowrap shrink-0"
                             >
-                              + Hızlı Kitap Ekle
+                              + Barkodla Kitap Ekle
                             </button>
                           )}
                         </div>
@@ -981,14 +1101,21 @@ export const ProgramBlockEditorModal: React.FC<ProgramBlockEditorModalProps> = (
                           actorUid={actorUid}
                           orgId={orgId ?? null}
                           assignedByProviderId={permissions.canLockBlocks ? actorUid : null}
+                          levelId={form.levelId || null}
                           subjectId={form.subjectId || null}
                           subjectTitle={form.subjectTitle || null}
+                          defaultResourceType={
+                            preferredBookResourceType === 'all'
+                              ? 'question_bank'
+                              : preferredBookResourceType
+                          }
                           onCancel={() => setIsQuickBookOpen(false)}
                           onBookCreated={(created) => {
                             setLocalBooks((prev) => [
                               created,
                               ...prev.filter((b) => b.id !== created.id),
                             ]);
+                            setResourceTypeFilter('all');
                             patchForm({
                               bookId: created.id,
                               bookTitle: created.title,
@@ -1009,18 +1136,42 @@ export const ProgramBlockEditorModal: React.FC<ProgramBlockEditorModalProps> = (
                     </div>
                   )}
 
-                  {/* Konu & Alt Konu */}
+                  {/* Konu & Kalan Soru Durumu */}
                   <div className="min-w-0">
-                    <label className={LABEL_CLS}>{t('weeklyProgram.editor.topicLabel')}</label>
+                    <label className={LABEL_CLS}>
+                      {isBookCapableTask
+                        ? '4. Konu ve Kalan Soru Seçimi'
+                        : t('weeklyProgram.editor.topicLabel')}
+                    </label>
                     {topics.length > 0 ? (
                       <select
                         value={form.topicId}
                         onChange={(e) => {
                           const chosen = topics.find((tp) => tp.id === e.target.value);
+                          const topicState =
+                            chosen && selectedBook
+                              ? resolveBookTopicQuestionState({
+                                  topicId: chosen.id,
+                                  topicQuestionCounts: selectedBook.topicQuestionCounts,
+                                  topicQuestionProposals: selectedBook.topicQuestionProposals,
+                                  topicQuestionMeta: selectedBook.topicQuestionMeta,
+                                  solvedCountsByTopic: selectedBook.solvedCountsByTopic,
+                                  bookVerificationStatus: selectedBook.verificationStatus,
+                                  actorUid,
+                                })
+                              : null;
+                          const nextTargetQuestions =
+                            mode === 'create' &&
+                            topicState &&
+                            topicState.remainingQuestions > 0 &&
+                            form.blockType === 'question_practice'
+                              ? Math.min(form.targetQuestions || 30, topicState.remainingQuestions)
+                              : form.targetQuestions;
                           patchForm({
                             topicId: chosen?.id ?? '',
                             topicTitle: chosen?.title ?? '',
                             subtopicIds: [],
+                            targetQuestions: nextTargetQuestions,
                             title: chosen
                               ? computeSuggestedTitle(
                                   form.subjectTitle,
@@ -1036,11 +1187,34 @@ export const ProgramBlockEditorModal: React.FC<ProgramBlockEditorModalProps> = (
                         className={INPUT_CLS}
                       >
                         <option value="">{t('weeklyProgram.editor.topicPlaceholder')}</option>
-                        {topics.map((tp) => (
-                          <option key={tp.id} value={tp.id}>
-                            {tp.title}
-                          </option>
-                        ))}
+                        {topics.map((tp) => {
+                          if (!selectedBook) {
+                            return (
+                              <option key={tp.id} value={tp.id}>
+                                {tp.title}
+                              </option>
+                            );
+                          }
+                          const st = resolveBookTopicQuestionState({
+                            topicId: tp.id,
+                            topicQuestionCounts: selectedBook.topicQuestionCounts,
+                            topicQuestionProposals: selectedBook.topicQuestionProposals,
+                            topicQuestionMeta: selectedBook.topicQuestionMeta,
+                            solvedCountsByTopic: selectedBook.solvedCountsByTopic,
+                            bookVerificationStatus: selectedBook.verificationStatus,
+                            actorUid,
+                          });
+                          const suffix =
+                            st.totalQuestions > 0
+                              ? ` — ${st.remainingQuestions}/${st.totalQuestions} kalan soru`
+                              : ' — soru sayısı girilmemiş';
+                          return (
+                            <option key={tp.id} value={tp.id}>
+                              {tp.title}
+                              {suffix}
+                            </option>
+                          );
+                        })}
                       </select>
                     ) : (
                       <input
@@ -1066,6 +1240,27 @@ export const ProgramBlockEditorModal: React.FC<ProgramBlockEditorModalProps> = (
                       />
                     )}
                   </div>
+
+                  {/* Seçili Kitap + Konu Kalan Soru & 3 Kullanıcı Uzlaşı Paneli */}
+                  {isBookCapableTask && selectedBook && form.topicId && (
+                    <BookTopicQuestionPanel
+                      book={selectedBook}
+                      topicId={form.topicId}
+                      topicTitle={form.topicTitle || selectedTopic?.title || form.topicId}
+                      actorUid={actorUid ?? null}
+                      currentTargetQuestions={form.targetQuestions}
+                      onSelectTargetQuestions={(count) =>
+                        patchForm({ targetQuestions: count })
+                      }
+                      onBookUpdated={(updatedBook) => {
+                        setLocalBooks((prev) => [
+                          updatedBook,
+                          ...prev.filter((b) => b.id !== updatedBook.id),
+                        ]);
+                        onBookAdded?.(updatedBook);
+                      }}
+                    />
+                  )}
 
                   {selectedTopic && selectedTopic.subtopics.length > 0 && (
                     <div className="min-w-0">
@@ -1136,7 +1331,7 @@ export const ProgramBlockEditorModal: React.FC<ProgramBlockEditorModalProps> = (
           <div className="flex flex-col gap-3 border-t border-[var(--border-subtle)] pt-3 min-w-0">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
               <Clock className="h-3.5 w-3.5 text-[var(--accent-secondary)]" aria-hidden="true" />
-              <span>{isBreak ? 'Süre ve Başlık' : '4. Başlık, Süre ve Hedef'}</span>
+              <span>{isBreak ? 'Süre ve Başlık' : '5. Başlık, Süre ve Hedef'}</span>
             </div>
 
             {hasMultiYoutubeSelected ? (
@@ -1303,6 +1498,13 @@ export const ProgramBlockEditorModal: React.FC<ProgramBlockEditorModalProps> = (
                 </div>
               )}
             </div>
+          )}
+
+          {(missingLevelSelection || missingSubjectSelection) && (
+            <p role="status" className="text-[11px] font-medium text-[var(--status-warning)]">
+              Görev eklemeden önce lütfen{' '}
+              {missingLevelSelection ? 'seviye ve ders' : 'ders'} seçiminizi tamamlayın.
+            </p>
           )}
 
           <footer className="mt-1 flex items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-3">

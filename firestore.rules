@@ -1647,15 +1647,22 @@ service cloud.firestore {
           data.isDeleted is bool;
       }
 
+  function isBookType(t) {
+        return t in ['question_bank', 'topic_book', 'mock_exam', 'ebook_pdf', 'past_exam'];
+      }
+
       allow get, list: if (
         isHqAdmin() ||
         (
           (request.auth != null) &&
           resource.data.isDeleted == false && (
             resource.data.verificationStatus == 'verified' ||
-            (resource.data.verificationStatus == 'pending' && resource.data.get('submittedByUid', '') == request.auth.uid) ||
-            (resource.data.publisherOrgId is string && hasOrgRole(resource.data.publisherOrgId, ['publisher'])) ||
-            (resource.data.verificationStatus == 'pending' && isActiveStoreOrPublisherUser())
+            (resource.data.verificationStatus == 'pending' && (
+              resource.data.get('submittedByUid', '') == request.auth.uid ||
+              (resource.data.isbn is string && resource.data.isbn.size() >= 10) ||
+              isActiveStoreOrPublisherUser()
+            )) ||
+            (resource.data.publisherOrgId is string && hasOrgRole(resource.data.publisherOrgId, ['publisher']))
           )
         )
       );
@@ -1663,51 +1670,21 @@ service cloud.firestore {
           isHqAdmin() ||
           (
             (request.auth != null) &&
-            request.resource.data.resourceType in ['youtube_channel', 'youtube_playlist'] &&
             request.resource.data.publisherOrgId == null &&
             request.resource.data.verificationStatus == 'pending' &&
             request.resource.data.isDefault == false &&
             request.resource.data.isDeleted == false &&
-            request.resource.data.get('submittedByUid', '') == request.auth.uid
+            request.resource.data.get('submittedByUid', '') == request.auth.uid && (
+              request.resource.data.resourceType in ['youtube_channel', 'youtube_playlist'] ||
+              (isBookType(request.resource.data.resourceType) && request.resource.data.isbn is string && request.resource.data.isbn.size() >= 10 && request.resource.data.isbn.size() <= 32)
+            )
           ) ||
           (
-            request.resource.data.keys().hasAll([
-              'id',
-              'publisherOrgId',
-              'isbn',
-              'title',
-              'resourceType',
-              'levelId',
-              'subjectId',
-              'difficulty',
-              'coveredTopicIds',
-              'topicQuestionCounts',
-              'videos',
-              'digitalFileUrl',
-              'coverImageUrl',
-              'verificationStatus',
-              'isDefault',
-              'updatedAt',
-              'isDeleted'
-            ]) &&
+            'updatedAt' in request.resource.data &&
             request.resource.data.keys().hasOnly([
-              'id',
-              'publisherOrgId',
-              'isbn',
-              'title',
-              'resourceType',
-              'levelId',
-              'subjectId',
-              'difficulty',
-              'coveredTopicIds',
-              'topicQuestionCounts',
-              'videos',
-              'digitalFileUrl',
-              'coverImageUrl',
-              'verificationStatus',
-              'isDefault',
-              'updatedAt',
-              'isDeleted'
+              'id', 'publisherOrgId', 'isbn', 'title', 'resourceType', 'levelId', 'subjectId',
+              'difficulty', 'coveredTopicIds', 'topicQuestionCounts', 'videos', 'digitalFileUrl',
+              'coverImageUrl', 'verificationStatus', 'isDefault', 'updatedAt', 'isDeleted'
             ]) &&
             request.resource.data.verificationStatus == 'pending' &&
             request.resource.data.isDefault == false &&
@@ -1719,6 +1696,17 @@ service cloud.firestore {
         );
       allow update: if isValidResourceCatalog(request.resource.data) && (
           isHqAdmin() ||
+          (
+            (request.auth != null) &&
+            resource.data.isDeleted == false &&
+            resource.data.verificationStatus in ['pending', 'verified'] &&
+            isBookType(resource.data.resourceType) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'topicQuestionCounts', 'coveredTopicIds', 'topicQuestionProposals', 'topicQuestionMeta', 'updatedAt'
+            ]) &&
+            request.resource.data.topicQuestionProposals is map &&
+            request.resource.data.topicQuestionMeta is map
+          ) ||
           (
             resource.data.publisherOrgId is string &&
             request.resource.data.publisherOrgId == resource.data.publisherOrgId &&

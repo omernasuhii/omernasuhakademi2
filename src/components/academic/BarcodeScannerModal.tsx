@@ -12,10 +12,20 @@ import {
   X,
 } from 'lucide-react';
 import { Button } from '@/components/ui';
-import { normalizeIsbn } from '@/lib/services/resources-catalog.service';
-import { findCatalogResourceByIsbn } from '@/lib/services/student-books.service';
+import {
+  lookupBookByBarcode,
+  submitCommunityBarcodeBook,
+} from '@/lib/services/book-barcode-consensus.service';
+import { useAuthStore } from '@/lib/stores/auth.store';
 import { useI18nStore } from '@/lib/stores/i18n.store';
+import type { ResourceType } from '@/lib/types/constants';
 import type { ResourceCatalogDoc } from '@/lib/types/domains/library';
+import {
+  BOOK_RESOURCE_TYPE_LABELS,
+  isValidBookBarcode,
+  normalizeBookBarcode,
+  SELECTABLE_BOOK_RESOURCE_TYPES,
+} from '@/lib/utils/book-question-consensus';
 
 interface DetectedBarcodeItem {
   rawValue?: string;
@@ -35,35 +45,68 @@ function getNativeBarcodeDetectorCtor(): BarcodeDetectorCtor | null {
   return typeof candidate === 'function' ? (candidate as BarcodeDetectorCtor) : null;
 }
 
+export interface BarcodeScannerOptionItem {
+  id: string;
+  title: string;
+}
+
 export interface BarcodeScannerModalProps {
   isOpen: boolean;
   isSubmitting?: boolean;
+  actorUid?: string | null;
+  defaultLevelId?: string | null;
+  defaultSubjectId?: string | null;
+  defaultSubjectTitle?: string | null;
+  defaultResourceType?: ResourceType;
+  levels?: readonly BarcodeScannerOptionItem[];
+  subjects?: readonly BarcodeScannerOptionItem[];
   onClose: () => void;
   onSelectCatalogBook: (resource: ResourceCatalogDoc) => Promise<void> | void;
+  onCreatedCommunityBook?: (resource: ResourceCatalogDoc) => Promise<void> | void;
   onFallbackCustomBook?: (isbn: string, customTitle: string) => Promise<void> | void;
 }
 
 export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   isOpen,
   isSubmitting = false,
+  actorUid,
+  defaultLevelId = null,
+  defaultSubjectId = null,
+  defaultSubjectTitle = null,
+  defaultResourceType = 'question_bank',
+  levels = [],
+  subjects = [],
   onClose,
   onSelectCatalogBook,
+  onCreatedCommunityBook,
   onFallbackCustomBook,
 }) => {
   const { t } = useI18nStore();
+  const { firebaseUser } = useAuthStore();
+  const authUid = firebaseUser?.uid ?? null;
+  const resolvedActorUid = actorUid ?? authUid;
+
   const headingId = useId();
   const isbnInputId = useId();
-  const customTitleId = useId();
+  const bookTitleId = useId();
+  const publisherId = useId();
+  const resourceTypeId = useId();
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const timerRef = useRef<number | null>(null);
 
   const [isbnInput, setIsbnInput] = useState('');
-  const [customTitle, setCustomTitle] = useState('');
+  const [bookTitle, setBookTitle] = useState('');
+  const [publisher, setPublisher] = useState('');
+  const [resourceType, setResourceType] = useState<ResourceType>(defaultResourceType);
+  const [levelId, setLevelId] = useState<string>(defaultLevelId ?? '');
+  const [subjectId, setSubjectId] = useState<string>(defaultSubjectId ?? '');
+
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [isSearching, setIsSearching] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
   const [matchedResource, setMatchedResource] = useState<ResourceCatalogDoc | null>(null);
   const [lookupError, setLookupError] = useState<string | null>(null);
@@ -87,22 +130,22 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
 
   const runIsbnLookup = useCallback(
     async (rawCode: string) => {
-      const normalized = normalizeIsbn(rawCode);
+      const normalized = normalizeBookBarcode(rawCode);
       setIsbnInput(normalized);
       setLookupError(null);
       setMatchedResource(null);
-      if (normalized.length !== 10 && normalized.length !== 13) {
+      if (!isValidBookBarcode(normalized)) {
         setHasSearched(false);
-        setLookupError(t('barcodeScanner.invalidIsbn'));
+        setLookupError('Geçerli bir 10 veya 13 haneli barkod (ISBN) numarası girin.');
         return;
       }
       setIsSearching(true);
       setHasSearched(false);
       try {
-        const found = await findCatalogResourceByIsbn(normalized);
-        setMatchedResource(found);
+        const res = await lookupBookByBarcode(normalized);
+        setMatchedResource(res.resource);
         setHasSearched(true);
-        if (found) stopCamera();
+        if (res.resource) stopCamera();
       } catch {
         setLookupError(t('barcodeScanner.lookupFailed'));
       } finally {
@@ -115,12 +158,10 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   const startCamera = useCallback(async () => {
     setCameraError(null);
     const DetectorCtor = getNativeBarcodeDetectorCtor();
-    if (!DetectorCtor) {
-      setCameraError(t('barcodeScanner.cameraUnsupported'));
-      return;
-    }
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setCameraError(t('barcodeScanner.cameraUnsupported'));
+    if (!DetectorCtor || !navigator.mediaDevices?.getUserMedia) {
+      setCameraError(
+        'Tarayıcı kamera barkod taramayı desteklemiyor; barkod numarasını aşağıya manuel girebilirsiniz.'
+      );
       return;
     }
     try {
@@ -141,7 +182,9 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
         void detector
           .detect(videoEl)
           .then((codes) => {
-            const firstValue = codes.find((c) => typeof c.rawValue === 'string' && c.rawValue.trim())?.rawValue;
+            const firstValue = codes.find(
+              (c) => typeof c.rawValue === 'string' && c.rawValue.trim()
+            )?.rawValue;
             if (firstValue) {
               stopCamera();
               void runIsbnLookup(firstValue);
@@ -153,9 +196,11 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       }, 450);
     } catch {
       stopCamera();
-      setCameraError(t('barcodeScanner.cameraPermissionDenied'));
+      setCameraError(
+        'Kamera izni alınamadı. Tarayıcı iznini kontrol edin veya barkodu manuel girin.'
+      );
     }
-  }, [runIsbnLookup, stopCamera, t]);
+  }, [runIsbnLookup, stopCamera]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -163,14 +208,18 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       return;
     }
     setIsbnInput('');
-    setCustomTitle('');
+    setBookTitle('');
+    setPublisher('');
+    setResourceType(defaultResourceType);
+    setLevelId(defaultLevelId ?? '');
+    setSubjectId(defaultSubjectId ?? '');
     setCameraError(null);
     setLookupError(null);
     setMatchedResource(null);
     setHasSearched(false);
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isSubmitting) {
+      if (e.key === 'Escape' && !isSubmitting && !isCreating) {
         stopCamera();
         onClose();
       }
@@ -180,29 +229,78 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       window.removeEventListener('keydown', onKeyDown);
       stopCamera();
     };
-  }, [isOpen, isSubmitting, onClose, stopCamera]);
+  }, [
+    isOpen,
+    isSubmitting,
+    isCreating,
+    onClose,
+    stopCamera,
+    defaultLevelId,
+    defaultSubjectId,
+    defaultResourceType,
+  ]);
 
   if (!isOpen) return null;
 
+  const busy = isSubmitting || isCreating;
+
   const handleManualSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSearching || isSubmitting) return;
+    if (isSearching || busy) return;
     void runIsbnLookup(isbnInput);
   };
 
   const handleAssignMatched = async () => {
-    if (!matchedResource || isSubmitting) return;
+    if (!matchedResource || busy) return;
     await onSelectCatalogBook(matchedResource);
     stopCamera();
     onClose();
   };
 
-  const handleAssignCustom = async (e: React.FormEvent) => {
+  const handleCreateBarcodeBook = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!onFallbackCustomBook || isSubmitting || !customTitle.trim()) return;
-    await onFallbackCustomBook(normalizeIsbn(isbnInput), customTitle.trim());
-    stopCamera();
-    onClose();
+    if (busy || !bookTitle.trim()) return;
+    const normalized = normalizeBookBarcode(isbnInput);
+    if (!isValidBookBarcode(normalized)) {
+      setLookupError('Geçerli bir 10 veya 13 haneli barkod numarası gereklidir.');
+      return;
+    }
+
+    setLookupError(null);
+    setIsCreating(true);
+    try {
+      if (resolvedActorUid) {
+        const chosenSubjectTitle =
+          subjects.find((s) => s.id === subjectId)?.title ?? defaultSubjectTitle ?? null;
+        const result = await submitCommunityBarcodeBook({
+          actorUid: resolvedActorUid,
+          isbn: normalized,
+          title: bookTitle.trim(),
+          publisher: publisher.trim() || null,
+          resourceType,
+          levelId: levelId || null,
+          subjectId: subjectId || null,
+          subjectTitle: chosenSubjectTitle,
+        });
+        if (onCreatedCommunityBook) {
+          await onCreatedCommunityBook(result.resource);
+        } else {
+          await onSelectCatalogBook(result.resource);
+        }
+        stopCamera();
+        onClose();
+      } else if (onFallbackCustomBook) {
+        await onFallbackCustomBook(normalized, bookTitle.trim());
+        stopCamera();
+        onClose();
+      } else {
+        setLookupError('Kitap eklemek için oturum bilgisi gereklidir.');
+      }
+    } catch (err) {
+      setLookupError(err instanceof Error ? err.message : 'Barkodlu kitap kaydedilemedi.');
+    } finally {
+      setIsCreating(false);
+    }
   };
 
   return (
@@ -215,14 +313,20 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       >
         <header className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3.5">
           <div className="flex items-center gap-2 min-w-0">
-            <ScanBarcode className="h-5 w-5 shrink-0 text-[var(--accent-primary)]" aria-hidden="true" />
-            <h2 id={headingId} className="truncate text-base font-semibold text-[var(--text-primary)]">
-              {t('barcodeScanner.title')}
+            <ScanBarcode
+              className="h-5 w-5 shrink-0 text-[var(--accent-primary)]"
+              aria-hidden="true"
+            />
+            <h2
+              id={headingId}
+              className="truncate text-base font-semibold text-[var(--text-primary)]"
+            >
+              Barkodlu Kitap Ekle
             </h2>
           </div>
           <button
             type="button"
-            disabled={isSubmitting}
+            disabled={busy}
             onClick={() => {
               stopCamera();
               onClose();
@@ -236,24 +340,31 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
 
         <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-5 py-4 min-w-0">
           <p className="text-xs text-[var(--text-muted)]">
-            {t('barcodeScanner.subtitle')}
+            Kitabın arkasındaki 10 veya 13 haneli barkodu kamerayla okutun ya da manuel girin.
+            Aynı barkodlu kitaplar tüm öğrenciler için ortak katalogda eşleşir.
           </p>
 
           {/* Kamera Tarama Alanı */}
           <div className="rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-3 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-[var(--text-primary)]">
-                {t('barcodeScanner.cameraSectionTitle')}
+                Kamera ile Barkod Tara
               </span>
               {cameraActive ? (
                 <Button type="button" variant="secondary" size="sm" onClick={stopCamera}>
                   <CameraOff className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
-                  {t('barcodeScanner.stopCameraBtn')}
+                  Kamerayı Kapat
                 </Button>
               ) : (
-                <Button type="button" variant="secondary" size="sm" onClick={() => void startCamera()}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void startCamera()}
+                >
                   <Camera className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
-                  {t('barcodeScanner.startCameraBtn')}
+                  Kamerayı Aç
                 </Button>
               )}
             </div>
@@ -274,7 +385,10 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
             )}
 
             {cameraError && (
-              <p role="status" className="flex items-start gap-1.5 text-xs text-[var(--status-warning)]">
+              <p
+                role="status"
+                className="flex items-start gap-1.5 text-xs text-[var(--status-warning)]"
+              >
                 <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" aria-hidden="true" />
                 <span>{cameraError}</span>
               </p>
@@ -283,8 +397,11 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
 
           {/* Manuel ISBN Girişi */}
           <form onSubmit={handleManualSearch} className="space-y-2">
-            <label htmlFor={isbnInputId} className="block text-xs font-semibold text-[var(--text-primary)]">
-              {t('barcodeScanner.manualLabel')}
+            <label
+              htmlFor={isbnInputId}
+              className="block text-xs font-semibold text-[var(--text-primary)]"
+            >
+              Barkod / ISBN Numarası (Zorunlu)
             </label>
             <div className="flex items-center gap-2">
               <input
@@ -292,17 +409,27 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                 type="text"
                 inputMode="numeric"
                 value={isbnInput}
-                onChange={(e) => setIsbnInput(e.target.value)}
-                placeholder={t('barcodeScanner.manualPlaceholder')}
-                className="flex-1 min-w-0 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-3 py-2 text-xs text-[var(--text-primary)] tabular-nums focus:border-[var(--border-focus)] focus:outline-none"
+                onChange={(e) => {
+                  setIsbnInput(e.target.value);
+                  setHasSearched(false);
+                  setMatchedResource(null);
+                  setLookupError(null);
+                }}
+                placeholder="Örn: 9786051234567"
+                className="flex-1 min-w-0 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-3 py-2 font-mono text-xs text-[var(--text-primary)] tabular-nums focus:border-[var(--border-focus)] focus:outline-none"
               />
-              <Button type="submit" variant="primary" size="sm" disabled={isSearching || isSubmitting}>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                disabled={isSearching || busy}
+              >
                 {isSearching ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" aria-hidden="true" />
                 ) : (
                   <Search className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
                 )}
-                {t('barcodeScanner.searchBtn')}
+                Sorgula
               </Button>
             </div>
             {lookupError && (
@@ -312,20 +439,27 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
             )}
           </form>
 
-          {/* Eşleşen Katalog Kitabı */}
+          {/* Eşleşen Ortak Katalog Kitabı */}
           {matchedResource && (
-            <div className="rounded-[var(--radius-lg)] border border-[var(--status-success)]/40 bg-[var(--status-success-soft)]/30 p-3.5 space-y-3">
+            <div className="rounded-[var(--radius-lg)] border border-[var(--status-success)]/40 bg-[var(--status-success-soft)]/25 p-3.5 space-y-3">
               <div className="flex items-start gap-2.5">
-                <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0 text-[var(--status-success)]" aria-hidden="true" />
+                <CheckCircle2
+                  className="h-4 w-4 mt-0.5 shrink-0 text-[var(--status-success)]"
+                  aria-hidden="true"
+                />
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-semibold text-[var(--text-primary)]">
-                    {t('barcodeScanner.catalogMatchFound')}
+                  <p className="text-xs font-semibold text-[var(--status-success)]">
+                    Ortak Katalogda Eşleşti
                   </p>
                   <p className="mt-0.5 text-sm font-bold text-[var(--text-primary)]">
                     {matchedResource.title}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-[var(--text-muted)] tabular-nums">
-                    ISBN: {matchedResource.isbn ?? normalizeIsbn(isbnInput)}
+                  <p className="mt-0.5 text-[11px] text-[var(--text-muted)] font-mono tabular-nums">
+                    ISBN {matchedResource.isbn ?? normalizeBookBarcode(isbnInput)} ·{' '}
+                    {BOOK_RESOURCE_TYPE_LABELS[matchedResource.resourceType] ?? 'Kitap'} ·{' '}
+                    {matchedResource.verificationStatus === 'verified'
+                      ? 'Yönetici Onaylı'
+                      : 'Topluluk Önerisi (Onay Bekliyor)'}
                   </p>
                 </div>
               </div>
@@ -334,44 +468,149 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                 variant="primary"
                 size="sm"
                 className="w-full"
-                disabled={isSubmitting}
+                disabled={busy}
                 onClick={() => void handleAssignMatched()}
               >
-                {isSubmitting ? (
+                {busy ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" aria-hidden="true" />
                 ) : (
                   <BookOpen className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
                 )}
-                {t('barcodeScanner.assignMatchedBtn')}
+                Kitaplığa Ekle
               </Button>
             </div>
           )}
 
-          {/* Katalogda Bulunamadı -> Özel Kitap Olarak Ekle */}
-          {hasSearched && !matchedResource && onFallbackCustomBook && (
+          {/* Barkod Katalogda Yok -> Yeni Ortak Barkodlu Kitap Kaydı (Anında Kullan, Yönetici Onayına Düşer) */}
+          {hasSearched && !matchedResource && (
             <form
-              onSubmit={handleAssignCustom}
-              className="rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-3.5 space-y-2.5"
+              onSubmit={(e) => void handleCreateBarcodeBook(e)}
+              className="rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] p-3.5 space-y-3"
             >
-              <p className="text-xs font-medium text-[var(--text-secondary)]">
-                {t('barcodeScanner.notFoundHint')}
-              </p>
-              <label htmlFor={customTitleId} className="block text-xs font-semibold text-[var(--text-primary)]">
-                {t('barcodeScanner.customTitleLabel')}
-              </label>
-              <input
-                id={customTitleId}
-                type="text"
-                required
-                maxLength={140}
-                value={customTitle}
-                onChange={(e) => setCustomTitle(e.target.value)}
-                placeholder={t('barcodeScanner.customTitlePlaceholder')}
-                className="w-full rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--border-focus)] focus:outline-none"
-              />
-              <Button type="submit" variant="primary" size="sm" className="w-full" disabled={isSubmitting || !customTitle.trim()}>
-                {isSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" aria-hidden="true" />}
-                {t('barcodeScanner.assignCustomBtn')}
+              <div className="space-y-0.5">
+                <p className="text-xs font-semibold text-[var(--text-primary)]">
+                  Yeni Barkodlu Kitap Öner
+                </p>
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  Bu barkod katalogda henüz kayıtlı değil. Kaydettiğinizde hemen kullanabilir,
+                  yönetici onayıyla tüm öğrencilerle paylaşabilirsiniz.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <div>
+                  <label
+                    htmlFor={bookTitleId}
+                    className="mb-1 block text-[11px] font-semibold text-[var(--text-primary)]"
+                  >
+                    Kitap Adı *
+                  </label>
+                  <input
+                    id={bookTitleId}
+                    type="text"
+                    required
+                    maxLength={180}
+                    value={bookTitle}
+                    onChange={(e) => setBookTitle(e.target.value)}
+                    placeholder="Örn: 345 TYT Matematik Soru Bankası"
+                    className="w-full rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--border-focus)] focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor={resourceTypeId}
+                      className="mb-1 block text-[11px] font-semibold text-[var(--text-primary)]"
+                    >
+                      Kaynak Türü
+                    </label>
+                    <select
+                      id={resourceTypeId}
+                      value={resourceType}
+                      onChange={(e) => setResourceType(e.target.value as ResourceType)}
+                      className="w-full rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--border-focus)] focus:outline-none"
+                    >
+                      {SELECTABLE_BOOK_RESOURCE_TYPES.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor={publisherId}
+                      className="mb-1 block text-[11px] font-semibold text-[var(--text-primary)]"
+                    >
+                      Yayınevi (Opsiyonel)
+                    </label>
+                    <input
+                      id={publisherId}
+                      type="text"
+                      maxLength={100}
+                      value={publisher}
+                      onChange={(e) => setPublisher(e.target.value)}
+                      placeholder="Örn: ÜçDörtBeş"
+                      className="w-full rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--border-focus)] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {(levels.length > 0 || subjects.length > 0) && (
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {levels.length > 0 && (
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-[var(--text-primary)]">
+                          Sınav / Sınıf Düzeyi
+                        </label>
+                        <select
+                          value={levelId}
+                          onChange={(e) => setLevelId(e.target.value)}
+                          className="w-full rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--border-focus)] focus:outline-none"
+                        >
+                          <option value="">Seçiniz</option>
+                          {levels.map((lvl) => (
+                            <option key={lvl.id} value={lvl.id}>
+                              {lvl.title}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                    {subjects.length > 0 && (
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-[var(--text-primary)]">
+                          Ders
+                        </label>
+                        <select
+                          value={subjectId}
+                          onChange={(e) => setSubjectId(e.target.value)}
+                          className="w-full rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--border-focus)] focus:outline-none"
+                        >
+                          <option value="">Seçiniz</option>
+                          {subjects.map((sub) => (
+                            <option key={sub.id} value={sub.id}>
+                              {sub.title}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                className="w-full"
+                disabled={busy || !bookTitle.trim()}
+              >
+                {busy && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" aria-hidden="true" />}
+                Kaydet, Kitaplığa Ekle ve Onaya Gönder
               </Button>
             </form>
           )}

@@ -1,20 +1,18 @@
 // FILE: src/pages/student/coaching/StudentBooksTab.tsx
-import React, { useState } from 'react';
-import { BookOpen, CheckCircle2, Layers, Plus } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { BookOpen, CheckCircle2, Layers, ScanBarcode } from 'lucide-react';
 import {
-  Badge,
   Button,
   Card,
-  Input,
   Modal,
   Select,
   toast,
 } from '@/components/ui';
 import { BookTopicProgressDrawer } from '@/components/academic';
+import { BarcodeScannerModal } from '@/components/academic/BarcodeScannerModal';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import {
   assignCatalogBookToStudent,
-  assignCustomBookToStudent,
   enrichStudentBook,
   updateStudentBookTopicProgress,
   type EnrichedStudentBook,
@@ -24,6 +22,7 @@ import type {
   CurriculumTopicDoc,
 } from '@/lib/types/domains/academic';
 import type { ResourceCatalogDoc } from '@/lib/types/domains/library';
+import { BOOK_RESOURCE_TYPE_LABELS } from '@/lib/utils/book-question-consensus';
 
 export interface StudentBooksTabProps {
   studentId: string;
@@ -55,17 +54,26 @@ export const StudentBooksTab: React.FC<StudentBooksTabProps> = ({
   const [drawerTopics, setDrawerTopics] = useState<
     readonly CurriculumTopicDoc[]
   >([]);
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-
+  const [isScannerOpen, setIsScannerOpen] = useState(false);
+  const [isCatalogModalOpen, setIsCatalogModalOpen] = useState(false);
   const [selectedCatalogId, setSelectedCatalogId] = useState('');
-  const [customTitle, setCustomTitle] = useState('');
   const [isCreatingBook, setIsCreatingBook] = useState(false);
+  const [extraCatalogMap, setExtraCatalogMap] = useState<Record<string, ResourceCatalogDoc>>({});
 
-  const catalogById = React.useMemo(() => {
+  const catalogById = useMemo(() => {
     const map = new Map<string, ResourceCatalogDoc>();
     for (const r of catalogResources) map.set(r.id, r);
+    for (const b of books) {
+      if (b.resource) map.set(b.resource.id, b.resource);
+    }
+    for (const r of Object.values(extraCatalogMap)) map.set(r.id, r);
     return map;
-  }, [catalogResources]);
+  }, [catalogResources, books, extraCatalogMap]);
+
+  const subjectOptions = useMemo(
+    () => subjects.map((s) => ({ id: s.id, title: s.name })),
+    [subjects]
+  );
 
   const handleOpenBookDrawer = async (item: EnrichedStudentBook) => {
     setSelectedBook(item);
@@ -115,47 +123,32 @@ export const StudentBooksTab: React.FC<StudentBooksTabProps> = ({
     }
   };
 
-  const handleAddBook = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const assignResourceToStudent = async (resource: ResourceCatalogDoc) => {
     setIsCreatingBook(true);
     try {
-      const selectedResource = catalogResources.find(
-        (r) => r.id === selectedCatalogId
-      );
-      if (selectedResource) {
-        const saved = await assignCatalogBookToStudent({
-          studentId,
-          assignedByProviderId: null,
-          orgId,
-          resource: selectedResource,
-          actorId: studentId,
-        });
-        const enriched = enrichStudentBook(saved, catalogById);
-        onBooksChange([
-          enriched,
-          ...books.filter((b) => b.book.id !== enriched.book.id),
-        ]);
-      } else if (customTitle.trim()) {
-        const saved = await assignCustomBookToStudent({
-          studentId,
-          assignedByProviderId: null,
-          orgId,
-          customTitle: customTitle.trim(),
-          actorId: studentId,
-        });
-        const enriched = enrichStudentBook(saved, catalogById);
-        onBooksChange([
-          enriched,
-          ...books.filter((b) => b.book.id !== enriched.book.id),
-        ]);
-      } else {
-        return;
-      }
+      const saved = await assignCatalogBookToStudent({
+        studentId,
+        assignedByProviderId: null,
+        orgId,
+        resource,
+        actorId: studentId,
+      });
+      const nextMap = new Map(catalogById);
+      nextMap.set(resource.id, resource);
+      setExtraCatalogMap((prev) => ({ ...prev, [resource.id]: resource }));
 
-      setIsAddModalOpen(false);
-      setCustomTitle('');
+      const enriched = enrichStudentBook(saved, nextMap);
+      onBooksChange([
+        enriched,
+        ...books.filter((b) => b.book.id !== enriched.book.id),
+      ]);
+      setIsCatalogModalOpen(false);
       setSelectedCatalogId('');
-      toast.success(t('studentCoaching.personalBookAddedSuccess'));
+      toast.success(
+        resource.verificationStatus === 'pending'
+          ? 'Barkodlu kitap eklendi (yönetici onayı bekleniyor, hemen kullanabilirsiniz).'
+          : t('studentCoaching.personalBookAddedSuccess')
+      );
     } catch (err) {
       toast.error(
         err instanceof Error
@@ -167,6 +160,15 @@ export const StudentBooksTab: React.FC<StudentBooksTabProps> = ({
     }
   };
 
+  const handleAssignSelectedCatalog = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const selectedResource = catalogResources.find(
+      (r) => r.id === selectedCatalogId
+    );
+    if (!selectedResource) return;
+    await assignResourceToStudent(selectedResource);
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -175,18 +177,30 @@ export const StudentBooksTab: React.FC<StudentBooksTabProps> = ({
             {t('studentCoaching.myBooksSectionTitle')}
           </h2>
           <p className="text-xs text-[var(--text-muted)]">
-            {t('studentCoaching.myBooksSectionSubtitle')}
+            Barkod numarasıyla eklenen kitaplar ortak soru havuzuna bağlanır ve konu bazlı kalan
+            soru takibini otomatik günceller.
           </p>
         </div>
-        <Button
-          type="button"
-          variant="primary"
-          size="sm"
-          onClick={() => setIsAddModalOpen(true)}
-        >
-          <Plus className="h-4 w-4 mr-1" />
-          {t('studentCoaching.addPersonalBookBtn')}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => setIsCatalogModalOpen(true)}
+          >
+            <BookOpen className="h-4 w-4 mr-1.5" />
+            Katalogdan Seç
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            onClick={() => setIsScannerOpen(true)}
+          >
+            <ScanBarcode className="h-4 w-4 mr-1.5" />
+            Barkodla Kitap Ekle
+          </Button>
+        </div>
       </div>
 
       {books.length === 0 ? (
@@ -196,15 +210,17 @@ export const StudentBooksTab: React.FC<StudentBooksTabProps> = ({
             {t('studentCoaching.emptyBooksTitle')}
           </p>
           <p className="text-xs text-[var(--text-muted)] max-w-md mx-auto">
-            {t('studentCoaching.emptyBooksSubtitle')}
+            Kitabınızın arkasındaki barkodu tarayarak veya ISBN numarasını girerek ilk kaynağınızı
+            ekleyin.
           </p>
           <Button
             type="button"
-            variant="secondary"
+            variant="primary"
             size="sm"
-            onClick={() => setIsAddModalOpen(true)}
+            onClick={() => setIsScannerOpen(true)}
           >
-            {t('studentCoaching.addFirstBookCta')}
+            <ScanBarcode className="h-4 w-4 mr-1.5" />
+            Barkodla İlk Kitabını Ekle
           </Button>
         </Card>
       ) : (
@@ -212,22 +228,27 @@ export const StudentBooksTab: React.FC<StudentBooksTabProps> = ({
           {books.map((item) => {
             const subName = subjects.find((s) => s.id === item.subjectId)?.name;
             const isAssignedByCoach = Boolean(item.book.assignedByProviderId);
+            const isbn = item.resource?.isbn ?? null;
+            const resourceTypeLabel = item.resource?.resourceType
+              ? BOOK_RESOURCE_TYPE_LABELS[item.resource.resourceType] ?? null
+              : null;
 
             return (
               <Card
                 key={item.book.id}
                 className="p-4 flex flex-col justify-between gap-4"
               >
-                <div className="space-y-2">
+                <div className="space-y-1.5">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Badge tone={isAssignedByCoach ? 'accent' : 'neutral'}>
+                    <p className="text-[11px] font-medium text-[var(--text-muted)]">
+                      <span>
                         {isAssignedByCoach
                           ? t('studentCoaching.coachAssignedBookBadge')
                           : t('studentCoaching.personalBookBadge')}
-                      </Badge>
-                      {subName && <Badge tone="neutral">{subName}</Badge>}
-                    </div>
+                      </span>
+                      {subName ? <span> · {subName}</span> : null}
+                      {resourceTypeLabel ? <span> · {resourceTypeLabel}</span> : null}
+                    </p>
                     {item.isCompleted && (
                       <CheckCircle2 className="h-4 w-4 text-[var(--status-success)] shrink-0" />
                     )}
@@ -236,6 +257,18 @@ export const StudentBooksTab: React.FC<StudentBooksTabProps> = ({
                   <h3 className="text-sm font-bold text-[var(--text-primary)]">
                     {item.title}
                   </h3>
+
+                  {(isbn || item.resource?.verificationStatus === 'pending') && (
+                    <p className="text-[11px] font-mono tabular-nums text-[var(--text-muted)]">
+                      {isbn ? `ISBN ${isbn}` : ''}
+                      {isbn && item.resource?.verificationStatus === 'pending' ? ' · ' : ''}
+                      {item.resource?.verificationStatus === 'pending' ? (
+                        <span className="font-sans text-[var(--status-warning)]">
+                          Barkod onay bekliyor
+                        </span>
+                      ) : null}
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-3">
@@ -285,36 +318,53 @@ export const StudentBooksTab: React.FC<StudentBooksTabProps> = ({
         onSaveProgress={handleSaveTopicProgress}
       />
 
+      <BarcodeScannerModal
+        isOpen={isScannerOpen}
+        isSubmitting={isCreatingBook}
+        actorUid={studentId}
+        subjects={subjectOptions}
+        onClose={() => setIsScannerOpen(false)}
+        onSelectCatalogBook={assignResourceToStudent}
+        onCreatedCommunityBook={assignResourceToStudent}
+      />
+
       <Modal
-        open={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        title={t('studentCoaching.addPersonalBookModalTitle')}
+        open={isCatalogModalOpen}
+        onClose={() => setIsCatalogModalOpen(false)}
+        title="Onaylı Katalogdan Kitap Seç"
       >
-        <form onSubmit={handleAddBook} className="space-y-4">
+        <form onSubmit={(e) => void handleAssignSelectedCatalog(e)} className="space-y-4">
           <Select
             label={t('coachStudentBooks.selectCatalogResourceLabel')}
             value={selectedCatalogId}
             onChange={(e) => setSelectedCatalogId(e.target.value)}
             options={[
-              { value: '', label: t('academic.optionalNone') },
+              { value: '', label: 'Katalogdan kitap seçin...' },
               ...catalogResources.map((r) => ({
                 value: r.id,
-                label: r.title,
+                label: r.isbn ? `${r.title} (ISBN: ${r.isbn})` : r.title,
               })),
             ]}
           />
-          <Input
-            label={t('studentCoaching.bookTitleLabel')}
-            value={customTitle}
-            onChange={(e) => setCustomTitle(e.target.value)}
-            placeholder="Ör: 3D TYT Matematik Soru Bankası"
-            disabled={Boolean(selectedCatalogId)}
-          />
+          <p className="text-[11px] text-[var(--text-muted)]">
+            Aradığınız kitap listede yoksa{' '}
+            <button
+              type="button"
+              onClick={() => {
+                setIsCatalogModalOpen(false);
+                setIsScannerOpen(true);
+              }}
+              className="font-semibold text-[var(--accent-primary)] hover:underline"
+            >
+              Barkodla Kitap Ekle
+            </button>{' '}
+            ekranından ekleyebilirsiniz.
+          </p>
           <div className="flex justify-end gap-2 pt-2">
             <Button
               type="button"
               variant="ghost"
-              onClick={() => setIsAddModalOpen(false)}
+              onClick={() => setIsCatalogModalOpen(false)}
             >
               {t('common.cancel')}
             </Button>
@@ -322,7 +372,7 @@ export const StudentBooksTab: React.FC<StudentBooksTabProps> = ({
               type="submit"
               variant="primary"
               isSubmitting={isCreatingBook}
-              disabled={!selectedCatalogId && !customTitle.trim()}
+              disabled={!selectedCatalogId}
             >
               {t('common.save')}
             </Button>

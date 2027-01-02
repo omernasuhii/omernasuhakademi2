@@ -25,6 +25,10 @@ import {
   computeWeeklyProgramContentHash, computeWeeklyProgramSummary, normalizeProgramBlock, sortDayProgramBlocks,
   type ProgramBlockStatus, type WeeklyProgramBlock, type WeeklyProgramSummary, type WeeklyProgramTemplateBlock,
 } from '@/lib/utils/weekly-program-engine';
+import type {
+  TopicQuestionMetaMap,
+  TopicQuestionProposalsMap,
+} from '@/lib/utils/book-question-consensus';
 
 export const WEEKLY_PROGRAM_COLLECTIONS = {
   programs: 'daily_programs',
@@ -68,8 +72,15 @@ export interface StudentActiveBookOption {
   publisher: string | null; progressPercent: number | null;
   resourceId?: string | null;
   resourceType?: string | null;
+  isbn?: string | null;
+  levelId?: string | null;
+  verificationStatus?: string | null;
   playlistUrlOrId?: string | null;
   completedTopicIds?: string[];
+  topicQuestionCounts?: Record<string, number>;
+  topicQuestionProposals?: TopicQuestionProposalsMap;
+  topicQuestionMeta?: TopicQuestionMetaMap;
+  solvedCountsByTopic?: Record<string, number>;
 }
 
 export interface StudentStreakSnapshot {
@@ -629,33 +640,116 @@ export async function listStudentActiveBooks(studentUid: string): Promise<Studen
         title: string;
         subjectId: string | null;
         subjectTitle: string | null;
+        levelId: string | null;
+        isbn: string | null;
         publisher: string | null;
         resourceType: string | null;
+        verificationStatus: string | null;
         playlistUrlOrId: string | null;
+        topicQuestionCounts: Record<string, number>;
+        topicQuestionProposals: TopicQuestionProposalsMap;
+        topicQuestionMeta: TopicQuestionMetaMap;
       }
     >();
-    const needsCatalogLookup = snap.docs.some((d) => {
-      const data = d.data();
-      return trimOrNull(data.resourceId) !== null;
-    });
-    if (needsCatalogLookup) {
-      try {
-        const resSnap = await getDocs(query(collection(db, WEEKLY_PROGRAM_COLLECTIONS.resourcesCatalog), firestoreLimit(120)));
-        for (const rDoc of resSnap.docs) {
-          const rd = rDoc.data();
-          if (rd.isDeleted === true) continue;
-          const rTitle = trimOrNull(rd.title);
-          if (!rTitle) continue;
-          catalogById.set(rDoc.id, {
-            title: rTitle,
-            subjectId: trimOrNull(rd.subjectId),
-            subjectTitle: trimOrNull(rd.subjectTitle),
-            publisher: trimOrNull(rd.publisher) ?? trimOrNull(rd.channelName),
-            resourceType: trimOrNull(rd.resourceType) ?? trimOrNull(rd.type),
-            playlistUrlOrId: trimOrNull(rd.playlistId) ?? trimOrNull(rd.url) ?? trimOrNull(rd.playlistUrl),
-          });
+
+    const parseNumMap = (raw: unknown): Record<string, number> => {
+      if (!raw || typeof raw !== 'object') return {};
+      const out: Record<string, number> = {};
+      for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+        if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+          out[k] = Math.round(v);
         }
-      } catch { /* katalog zenginleştirmesi başarısız olursa student_books alanları kullanılır */ }
+      }
+      return out;
+    };
+
+    const parseProposals = (raw: unknown): TopicQuestionProposalsMap => {
+      if (!raw || typeof raw !== 'object') return {};
+      const out: TopicQuestionProposalsMap = {};
+      for (const [tid, votes] of Object.entries(raw as Record<string, unknown>)) {
+        if (!votes || typeof votes !== 'object') continue;
+        const cleanVotes = parseNumMap(votes);
+        if (Object.keys(cleanVotes).length > 0) out[tid] = cleanVotes;
+      }
+      return out;
+    };
+
+    const parseMeta = (raw: unknown): TopicQuestionMetaMap => {
+      if (!raw || typeof raw !== 'object') return {};
+      const out: TopicQuestionMetaMap = {};
+      for (const [tid, entry] of Object.entries(raw as Record<string, unknown>)) {
+        if (!entry || typeof entry !== 'object') continue;
+        const e = entry as Record<string, unknown>;
+        const status =
+          e.status === 'admin_verified' || e.status === 'consensus_verified' || e.status === 'pending'
+            ? e.status
+            : 'pending';
+        out[tid] = {
+          status,
+          confirmedCount: typeof e.confirmedCount === 'number' && Number.isFinite(e.confirmedCount) ? Math.round(e.confirmedCount) : 0,
+          agreementCount: typeof e.agreementCount === 'number' && Number.isFinite(e.agreementCount) ? Math.round(e.agreementCount) : 0,
+          updatedByUid: trimOrNull(e.updatedByUid),
+          updatedAtMs: typeof e.updatedAtMs === 'number' && Number.isFinite(e.updatedAtMs) ? e.updatedAtMs : undefined,
+        };
+      }
+      return out;
+    };
+
+    const registerCatalogDoc = (docId: string, rd: DocumentData) => {
+      if (rd.isDeleted === true) return;
+      const rTitle = trimOrNull(rd.title);
+      if (!rTitle) return;
+      catalogById.set(docId, {
+        title: rTitle,
+        subjectId: trimOrNull(rd.subjectId),
+        subjectTitle: trimOrNull(rd.subjectTitle),
+        levelId: trimOrNull(rd.levelId),
+        isbn: trimOrNull(rd.isbn),
+        publisher: trimOrNull(rd.publisher) ?? trimOrNull(rd.channelName),
+        resourceType: trimOrNull(rd.resourceType) ?? trimOrNull(rd.type),
+        verificationStatus: trimOrNull(rd.verificationStatus),
+        playlistUrlOrId: trimOrNull(rd.playlistId) ?? trimOrNull(rd.url) ?? trimOrNull(rd.playlistUrl),
+        topicQuestionCounts: parseNumMap(rd.topicQuestionCounts),
+        topicQuestionProposals: parseProposals(rd.topicQuestionProposals),
+        topicQuestionMeta: parseMeta(rd.topicQuestionMeta),
+      });
+    };
+
+    const referencedResourceIds = Array.from(
+      new Set(
+        snap.docs
+          .map((d) => trimOrNull(d.data().resourceId))
+          .filter((rid): rid is string => Boolean(rid && !rid.startsWith('custom_')))
+      )
+    );
+
+    if (referencedResourceIds.length > 0) {
+      try {
+        const resSnap = await getDocs(
+          query(
+            collection(db, WEEKLY_PROGRAM_COLLECTIONS.resourcesCatalog),
+            where('verificationStatus', '==', 'verified'),
+            firestoreLimit(120)
+          )
+        );
+        for (const rDoc of resSnap.docs) {
+          registerCatalogDoc(rDoc.id, rDoc.data());
+        }
+      } catch { /* katalog toplu okuma başarısız olursa tekil getDoc fallback çalışır */ }
+
+      const missingIds = referencedResourceIds.filter((rid) => !catalogById.has(rid)).slice(0, 30);
+      if (missingIds.length > 0) {
+        await Promise.all(
+          missingIds.map(async (rid) => {
+            try {
+              const singleSnap = await getDoc(doc(db, WEEKLY_PROGRAM_COLLECTIONS.resourcesCatalog, rid));
+              if (singleSnap.exists()) {
+                registerCatalogDoc(singleSnap.id, singleSnap.data());
+              }
+            } catch { /* yetkisiz veya silinmiş kaynak sessizce atlanır */ }
+          })
+        );
+      }
     }
 
     const options: StudentActiveBookOption[] = [];
@@ -675,6 +769,7 @@ export async function listStudentActiveBooks(studentUid: string): Promise<Studen
         : Array.isArray(data.completedTopics)
           ? data.completedTopics.map(String).filter(Boolean)
           : [];
+      const solvedCountsByTopic = parseNumMap(data.solvedCountsByTopic);
       options.push({
         id: d.id,
         title,
@@ -684,8 +779,15 @@ export async function listStudentActiveBooks(studentUid: string): Promise<Studen
         progressPercent: rawPct !== null && Number.isFinite(rawPct) ? Math.min(100, Math.max(0, Math.round(rawPct))) : null,
         resourceId,
         resourceType: trimOrNull(data.resourceType) ?? cat?.resourceType ?? null,
+        isbn: trimOrNull(data.isbn) ?? cat?.isbn ?? null,
+        levelId: trimOrNull(data.levelId) ?? cat?.levelId ?? null,
+        verificationStatus: cat?.verificationStatus ?? null,
         playlistUrlOrId: trimOrNull(data.playlistUrl) ?? trimOrNull(data.playlistId) ?? trimOrNull(data.url) ?? cat?.playlistUrlOrId ?? null,
         completedTopicIds,
+        topicQuestionCounts: cat?.topicQuestionCounts ?? {},
+        topicQuestionProposals: cat?.topicQuestionProposals ?? {},
+        topicQuestionMeta: cat?.topicQuestionMeta ?? {},
+        solvedCountsByTopic,
       });
     }
     return options.sort((a, b) => a.title.localeCompare(b.title, 'tr'));

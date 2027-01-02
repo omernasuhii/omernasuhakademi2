@@ -236,6 +236,27 @@ export async function listEnrichedStudentBooks(
     catalogMap.set(res.id, res);
   }
 
+  const missingResourceIds = Array.from(
+    new Set(
+      books
+        .map((b) => b.resourceId)
+        .filter((rid) => Boolean(rid && !rid.startsWith('custom_') && !catalogMap.has(rid)))
+    )
+  ).slice(0, 30);
+
+  if (missingResourceIds.length > 0) {
+    await Promise.all(
+      missingResourceIds.map(async (rid) => {
+        const docItem = await firestoreService
+          .getById('resources_catalog', rid)
+          .catch(() => null);
+        if (docItem && !docItem.isDeleted) {
+          catalogMap.set(docItem.id, docItem);
+        }
+      })
+    );
+  }
+
   const enrichedBooks = books.map((b) => enrichStudentBook(b, catalogMap));
   return { enrichedBooks, catalogResources };
 }

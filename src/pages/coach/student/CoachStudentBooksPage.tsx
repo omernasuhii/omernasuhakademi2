@@ -1,6 +1,6 @@
 // FILE: src/pages/coach/student/CoachStudentBooksPage.tsx
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { BookOpen, Lock, Plus, ScanBarcode } from 'lucide-react';
+import { BookOpen, Lock, ScanBarcode } from 'lucide-react';
 import {
   Button,
   Card,
@@ -154,13 +154,22 @@ export const CoachStudentBooksPage: React.FC<PageComponentProps> = ({
         resource: res,
         actorId: coachId,
       });
-      const enriched = enrichStudentBook(created, catalogById);
+      const nextCatalogMap = new Map(catalogById);
+      nextCatalogMap.set(res.id, res);
+      setCatalogResources((prev) =>
+        prev.some((item) => item.id === res.id) ? prev : [res, ...prev]
+      );
+      const enriched = enrichStudentBook(created, nextCatalogMap);
       setBooks((prev) => [
         enriched,
         ...prev.filter((b) => b.book.id !== enriched.book.id),
       ]);
       setIsCatalogModalOpen(false);
-      toast.success(t('coachStudentBooks.catalogBookAssignedSuccess'));
+      toast.success(
+        res.verificationStatus === 'pending'
+          ? 'Barkodlu kitap öğrenciye atandı (barkod yönetici onayı bekliyor).'
+          : t('coachStudentBooks.catalogBookAssignedSuccess')
+      );
     } catch (err) {
       toast.error(
         err instanceof Error
@@ -288,30 +297,20 @@ export const CoachStudentBooksPage: React.FC<PageComponentProps> = ({
                 variant="secondary"
                 size="sm"
                 disabled={isFrozen}
-                onClick={() => setIsScannerOpen(true)}
+                onClick={() => setIsCatalogModalOpen(true)}
               >
-                <ScanBarcode className="h-4 w-4 mr-1.5" aria-hidden="true" />
-                {t('coachDataEntry.scanIsbnBtn')}
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={isFrozen}
-                onClick={() => setIsManualModalOpen(true)}
-              >
-                <Plus className="h-4 w-4 mr-1" />
-                {t('coachStudentBooks.assignManualBookBtn')}
+                <BookOpen className="h-4 w-4 mr-1.5" />
+                {t('coachStudentBooks.assignFromCatalogBtn')}
               </Button>
               <Button
                 type="button"
                 variant="primary"
                 size="sm"
                 disabled={isFrozen}
-                onClick={() => setIsCatalogModalOpen(true)}
+                onClick={() => setIsScannerOpen(true)}
               >
-                <BookOpen className="h-4 w-4 mr-1.5" />
-                {t('coachStudentBooks.assignFromCatalogBtn')}
+                <ScanBarcode className="h-4 w-4 mr-1.5" aria-hidden="true" />
+                Barkodla Kitap Ekle
               </Button>
             </div>
           </div>
@@ -367,14 +366,11 @@ export const CoachStudentBooksPage: React.FC<PageComponentProps> = ({
           <BarcodeScannerModal
             isOpen={isScannerOpen}
             isSubmitting={isAssigning}
+            actorUid={coachId}
+            subjects={subjects.map((s) => ({ id: s.id, title: s.name }))}
             onClose={() => setIsScannerOpen(false)}
             onSelectCatalogBook={handleAssignFromCatalog}
-            onFallbackCustomBook={async (isbn, customTitle) => {
-              await handleAssignCustom({
-                customTitle: `${customTitle} (ISBN: ${isbn})`,
-                subjectId: null,
-              });
-            }}
+            onCreatedCommunityBook={handleAssignFromCatalog}
           />
         </div>
       ) : null}
