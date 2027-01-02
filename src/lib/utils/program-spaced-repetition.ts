@@ -3,7 +3,7 @@ import { buildDeterministicCatalogId } from './catalog-key-utils';
 import { addDaysToIsoDate, stripUndefinedDeep } from './firestore-safe';
 import {
   formatMinutesToClockTime, getDayOfWeekFromIsoDate, isValidIsoDateString,
-  parseClockTimeToMinutes, resolveIstanbulWeekDescriptor, type ProgramDayOfWeek,
+  parseClockTimeToMinutes, resolveIstanbulWeekDescriptor, resolveRollingWindowDescriptor, type ProgramDayOfWeek,
 } from './weekly-program-calendar';
 import { sortDayProgramBlocks, type WeeklyProgramBlock } from './weekly-program-engine';
 import type { ExtendedProgramBlockStatus, ExtendedWeeklyProgramBlock } from './program-calculations';
@@ -287,7 +287,7 @@ export interface MilestoneRepetitionScheduleInput {
 export function buildMilestoneRepetitionSchedule(
   input: MilestoneRepetitionScheduleInput
 ): SpacedRepetitionScheduleResult {
-  const sourceWeek = resolveIstanbulWeekDescriptor(input.sourceWeekStartIso);
+  const sourceWeek = resolveRollingWindowDescriptor(input.sourceWeekStartIso);
   const sourceDateIso = addDaysToIsoDate(sourceWeek.weekStartIso, input.sourceBlock.dayOfWeek - 1);
 
   if (input.sourceBlock.blockType === 'break') {

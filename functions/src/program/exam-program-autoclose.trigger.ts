@@ -13,7 +13,7 @@ import {
   type ServerWeeklyProgramBlock,
 } from './weekly-program-server-helpers.js';
 
-const LOOKBACK_DAYS_FOR_AWAITING_RESULT = 3;
+const LOOKBACK_DAYS_FOR_AWAITING_RESULT = 5;
 const CLOSABLE_STATUSES = new Set<string>(['awaiting_result', 'planned', 'in_progress', 'partial']);
 const AUDIT_TTL_DAYS = 90;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;

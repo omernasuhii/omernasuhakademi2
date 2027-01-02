@@ -222,6 +222,16 @@ export const aiDistributeTaskPool = onCall(
     const idealTasksPerDay = clampInt(body.idealTasksPerDay, 1, 12, 4);
     const preserveVideoOrder = body.preserveVideoOrder !== false;
     const prioritizeMockExams = body.prioritizeMockExams !== false;
+    const prioritizeWeakSubjects = body.prioritizeWeakSubjects !== false;
+    const rawMultipliers = isPlainRecord(body.subjectMultipliers) ? body.subjectMultipliers : {};
+    const subjectMultipliers: Record<string, number> = {};
+    for (const [k, v] of Object.entries(rawMultipliers).slice(0, 40)) {
+      const cleanKey = cleanTextField(k, 80);
+      const num = typeof v === 'number' ? v : Number(v);
+      if (cleanKey && Number.isFinite(num) && num >= 1 && num <= 3) {
+        subjectMultipliers[cleanKey] = Math.round(num * 100) / 100;
+      }
+    }
     const rawCoachInstruction = cleanTextField(body.coachInstruction, 600) ?? '';
 
     if (rawCoachInstruction) {
@@ -242,10 +252,27 @@ export const aiDistributeTaskPool = onCall(
     );
     const dayNamesMap = isPlainRecord(body.dayLabels) ? body.dayLabels : {};
 
+    const resolveItemMultiplier = (subjectTitle: string): number => {
+      if (typeof subjectMultipliers[subjectTitle] === 'number') return subjectMultipliers[subjectTitle];
+      const lower = subjectTitle.toLocaleLowerCase('tr-TR');
+      for (const [k, val] of Object.entries(subjectMultipliers)) {
+        const kLower = k.toLocaleLowerCase('tr-TR');
+        if (kLower === lower || kLower.includes(lower) || lower.includes(kLower)) return val;
+      }
+      return 1.0;
+    };
+
+    const orderedItems = prioritizeWeakSubjects
+      ? [...items].sort((a, b) => {
+          if (preserveVideoOrder && a.isVideo && b.isVideo) return 0;
+          return resolveItemMultiplier(b.subjectTitle) - resolveItemMultiplier(a.subjectTitle);
+        })
+      : items;
+
     const apiKey = getServerSecret('GEMINI_API_KEY') ?? '';
     if (!apiKey) {
       if (isFunctionsEmulatorMode()) {
-        return buildDeterministicPoolAssignments(items, selectedDays, existingDayLoad);
+        return buildDeterministicPoolAssignments(orderedItems, selectedDays, existingDayLoad);
       }
       throw new HttpsError(
         'failed-precondition',
@@ -267,11 +294,21 @@ export const aiDistributeTaskPool = onCall(
       })
       .join('\n');
 
-    const itemLines = items
-      .map(
-        (it, idx) =>
-          `${idx + 1}. id="${it.id}" | başlık="${sanitizeForRagAndPrompt(it.title)}" | tür=${it.taskTypeId} | ders=${sanitizeForRagAndPrompt(it.subjectTitle)} | süre=${it.plannedMinutes}dk | soru=${it.targetQuestions} | bölme=${it.splitMode === 'manual' ? `${it.splitDays} güne böl` : 'otomatik'}${it.isVideo ? ' | video' : ''}${it.isExam ? ' | deneme' : ''}`
-      )
+    const multiplierSummaryText =
+      Object.keys(subjectMultipliers).length > 0
+        ? Object.entries(subjectMultipliers)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 15)
+            .map(([k, v]) => `${sanitizeForRagAndPrompt(k)}: x${v.toFixed(2)}`)
+            .join(', ')
+        : null;
+
+    const itemLines = orderedItems
+      .map((it, idx) => {
+        const mult = resolveItemMultiplier(it.subjectTitle);
+        const multTag = mult > 1.05 ? ` | çarpan=x${mult.toFixed(2)}(zayıf/öncelikli)` : '';
+        return `${idx + 1}. id="${it.id}" | başlık="${sanitizeForRagAndPrompt(it.title)}" | tür=${it.taskTypeId} | ders=${sanitizeForRagAndPrompt(it.subjectTitle)} | süre=${it.plannedMinutes}dk | soru=${it.targetQuestions} | bölme=${it.splitMode === 'manual' ? `${it.splitDays} güne böl` : 'otomatik'}${multTag}${it.isVideo ? ' | video' : ''}${it.isExam ? ' | deneme' : ''}`;
+      })
       .join('\n');
 
     const prompt = [
@@ -280,6 +317,8 @@ export const aiDistributeTaskPool = onCall(
       `Günlük ideal görev yoğunluğu: ~${idealTasksPerDay} görev`,
       `Video sırasını koru: ${preserveVideoOrder ? 'EVET (videoları kronolojik gün sırasıyla dağıt)' : 'HAYIR'}`,
       `Deneme dengesi: ${prioritizeMockExams ? 'EVET (denemeleri tek güne yığma, yüksek enerjili dengeli günlere yay)' : 'HAYIR'}`,
+      `Ders çarpan önceliği (zayıf dersleri dengeli ve verimli günlere yay): ${prioritizeWeakSubjects ? 'EVET' : 'HAYIR'}`,
+      multiplierSummaryText ? `Son Genel Deneme Ders Çarpanları: ${multiplierSummaryText}` : null,
       coachInstruction ? `Koçun Özel Talimatı (MUTLAKA UY): ${coachInstruction}` : null,
       `\nDağıtılacak Havuz Görevleri:\n${itemLines}`,
     ]

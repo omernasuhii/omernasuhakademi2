@@ -4883,6 +4883,8 @@ export interface AiDistributeTaskPoolInput {
   idealTasksPerDay: number;
   preserveVideoOrder: boolean;
   prioritizeMockExams: boolean;
+  prioritizeWeakSubjects?: boolean;
+  subjectMultipliers?: Record<string, number>;
   coachInstruction: string;
   items: Array<{
     id: string;

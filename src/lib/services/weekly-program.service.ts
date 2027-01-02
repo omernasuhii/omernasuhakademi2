@@ -5,15 +5,18 @@ import {
 } from 'firebase/firestore';
 import { db } from '@/lib/infra/firebase';
 import { errorService } from '@/lib/services/error.service';
-import { safeTimestampToMs } from '@/lib/utils/firestore-safe';
+import { addDaysToIsoDate, formatIstanbulDateIso, safeTimestampToMs } from '@/lib/utils/firestore-safe';
 import {
+  computeDynamicSubjectMultipliersFromExams,
   DEFAULT_PROGRAM_TASK_TYPES,
   type DynamicProgramTaskTypeConfig,
+  type DynamicSubjectMultiplierSummary,
   type ExtendedProgramBlockStatus,
   type ExtendedWeeklyProgramBlock,
   type TaskMeasurementMode,
   type TaskNumericUnit,
 } from '@/lib/utils/program-calculations';
+import type { CurriculumLevelDoc, CurriculumSubjectDoc, ExamResultDoc } from '@/lib/types/domains/academic';
 import {
   buildDailyProgramDocId, buildWeeklyProgramDocId, resolveIstanbulWeekDescriptor,
   resolveRollingWindowDescriptor, type ProgramDayOfWeek,
@@ -30,6 +33,9 @@ export const WEEKLY_PROGRAM_COLLECTIONS = {
   resourcesCatalog: 'resources_catalog',
   programTaskTypes: 'program_task_types',
   studySessions: 'study_sessions',
+  examResults: 'exam_results',
+  curriculumLevels: 'curriculum_levels',
+  curriculumSubjects: 'curriculum_subjects',
 } as const;
 
 export type WeeklyProgramPublishState = 'draft' | 'published';
@@ -60,6 +66,10 @@ export interface LiveCoachDraftDocument {
 export interface StudentActiveBookOption {
   id: string; title: string; subjectId: string | null; subjectTitle: string | null;
   publisher: string | null; progressPercent: number | null;
+  resourceId?: string | null;
+  resourceType?: string | null;
+  playlistUrlOrId?: string | null;
+  completedTopicIds?: string[];
 }
 
 export interface StudentStreakSnapshot {
@@ -165,6 +175,12 @@ export function normalizeExtendedBlockFields(
     stopwatchSecondsTotal: nonNegInt(raw.stopwatchSecondsTotal, 10_000_000, 0),
     stopwatchSessionCount: nonNegInt(raw.stopwatchSessionCount, 100_000, 0),
     lastStopwatchAtMs,
+    ...(raw.isExtra === true ? { isExtra: true } : {}),
+    ...(trimOrNull(raw.videoId) ? { videoId: trimOrNull(raw.videoId) } : {}),
+    ...(trimOrNull(raw.videoUrl) ? { videoUrl: trimOrNull(raw.videoUrl) } : {}),
+    ...(trimOrNull(raw.channelTitle) ? { channelTitle: trimOrNull(raw.channelTitle) } : {}),
+    ...(typeof raw.splitIndex === 'number' && Number.isFinite(raw.splitIndex) && raw.splitIndex > 0 ? { splitIndex: Math.trunc(raw.splitIndex) } : {}),
+    ...(typeof raw.totalSplits === 'number' && Number.isFinite(raw.totalSplits) && raw.totalSplits > 1 ? { totalSplits: Math.trunc(raw.totalSplits) } : {}),
   };
 }
 
@@ -356,13 +372,30 @@ export function classifyWeeklyProgramError(error: unknown): { code: WeeklyProgra
   return { code: 'UNKNOWN', rawMessage };
 }
 
-function extractCoachGoalNoteFromDay1(
+function extractWeeklyGoalNoteFromDay1(
   day1Data: Record<string, unknown> | null,
   field: 'note' | 'draftNote'
 ): string | null {
   if (!day1Data || !isRecord(day1Data.providerNotes)) return null;
-  for (const val of Object.values(day1Data.providerNotes)) {
+  for (const [key, val] of Object.entries(day1Data.providerNotes)) {
     if (!isRecord(val)) continue;
+    if (key.startsWith('weekly_goal_') || val.role === 'coach_weekly_goal') {
+      const candidate = field === 'draftNote'
+        ? (trimOrNull(val.draftNote) ?? trimOrNull(val.note))
+        : trimOrNull(val.note);
+      if (candidate) return candidate;
+    }
+  }
+  return null;
+}
+
+function extractDayCoachNote(
+  dayData: Record<string, unknown> | null,
+  field: 'note' | 'draftNote'
+): string | null {
+  if (!dayData || !isRecord(dayData.providerNotes)) return null;
+  for (const [key, val] of Object.entries(dayData.providerNotes)) {
+    if (key.startsWith('weekly_goal_') || !isRecord(val)) continue;
     if (val.role !== 'coach') continue;
     const candidate = field === 'draftNote'
       ? (trimOrNull(val.draftNote) ?? trimOrNull(val.note))
@@ -433,7 +466,7 @@ export function subscribeWeeklyProgram(params: {
     for (const day of week.days) {
       const data = slotDocs.get(day.dayOfWeek) ?? null;
       if (!data) continue;
-      const cn = extractCoachGoalNoteFromDay1(data, 'note');
+      const cn = extractDayCoachNote(data, 'note');
       if (cn) dayCoachNotesByDay[day.dayOfWeek] = cn;
       const sn = trimOrNull(data.studentNote);
       if (sn) dayStudentNotesByDay[day.dayOfWeek] = sn;
@@ -456,7 +489,7 @@ export function subscribeWeeklyProgram(params: {
       blocks: sortedBlocks,
       summary,
       contentHash,
-      coachWeeklyGoalNote: extractCoachGoalNoteFromDay1(day1Data, 'note'),
+      coachWeeklyGoalNote: extractWeeklyGoalNoteFromDay1(day1Data, 'note'),
       lastUpdatedByUid: null,
       lastUpdatedByRoleId: null,
       updatedAtMs: latestUpdatedAtMs,
@@ -535,7 +568,7 @@ export function subscribeCoachProgramDraft(params: {
     for (const day of week.days) {
       const data = slotDocs.get(day.dayOfWeek) ?? null;
       if (!data) continue;
-      const cn = extractCoachGoalNoteFromDay1(data, 'draftNote');
+      const cn = extractDayCoachNote(data, 'draftNote');
       if (cn) dayCoachNotesByDay[day.dayOfWeek] = cn;
     }
 
@@ -549,7 +582,7 @@ export function subscribeCoachProgramDraft(params: {
       weekStartIso: week.weekStartIso,
       blocks: sortedBlocks,
       contentHash,
-      coachWeeklyGoalNote: extractCoachGoalNoteFromDay1(day1Data, 'draftNote'),
+      coachWeeklyGoalNote: extractWeeklyGoalNoteFromDay1(day1Data, 'draftNote'),
       isActiveDraft: true,
       updatedAtMs: latestUpdatedAtMs,
       dayCoachNotesByDay,
@@ -590,22 +623,36 @@ export async function listStudentActiveBooks(studentUid: string): Promise<Studen
     }
     if (snap.empty) return [];
 
-    const catalogById = new Map<string, { title: string; subjectId: string | null; subjectTitle: string | null; publisher: string | null }>();
+    const catalogById = new Map<
+      string,
+      {
+        title: string;
+        subjectId: string | null;
+        subjectTitle: string | null;
+        publisher: string | null;
+        resourceType: string | null;
+        playlistUrlOrId: string | null;
+      }
+    >();
     const needsCatalogLookup = snap.docs.some((d) => {
       const data = d.data();
-      return !trimOrNull(data.bookTitle) && !trimOrNull(data.title) && !trimOrNull(data.customTitle) && trimOrNull(data.resourceId) !== null;
+      return trimOrNull(data.resourceId) !== null;
     });
     if (needsCatalogLookup) {
       try {
-        const resSnap = await getDocs(query(collection(db, WEEKLY_PROGRAM_COLLECTIONS.resourcesCatalog), firestoreLimit(80)));
+        const resSnap = await getDocs(query(collection(db, WEEKLY_PROGRAM_COLLECTIONS.resourcesCatalog), firestoreLimit(120)));
         for (const rDoc of resSnap.docs) {
           const rd = rDoc.data();
           if (rd.isDeleted === true) continue;
           const rTitle = trimOrNull(rd.title);
           if (!rTitle) continue;
           catalogById.set(rDoc.id, {
-            title: rTitle, subjectId: trimOrNull(rd.subjectId),
-            subjectTitle: trimOrNull(rd.subjectTitle), publisher: trimOrNull(rd.publisher),
+            title: rTitle,
+            subjectId: trimOrNull(rd.subjectId),
+            subjectTitle: trimOrNull(rd.subjectTitle),
+            publisher: trimOrNull(rd.publisher) ?? trimOrNull(rd.channelName),
+            resourceType: trimOrNull(rd.resourceType) ?? trimOrNull(rd.type),
+            playlistUrlOrId: trimOrNull(rd.playlistId) ?? trimOrNull(rd.url) ?? trimOrNull(rd.playlistUrl),
           });
         }
       } catch { /* katalog zenginleştirmesi başarısız olursa student_books alanları kullanılır */ }
@@ -623,12 +670,22 @@ export async function listStudentActiveBooks(studentUid: string): Promise<Studen
       const title = trimOrNull(data.bookTitle) ?? trimOrNull(data.title) ?? trimOrNull(data.customTitle) ?? cat?.title ?? fallbackTitle;
       if (!title) continue;
       const rawPct = typeof data.completionPercentage === 'number' ? data.completionPercentage : typeof data.progressPercent === 'number' ? data.progressPercent : null;
+      const completedTopicIds = Array.isArray(data.completedTopicIds)
+        ? data.completedTopicIds.map(String).filter(Boolean)
+        : Array.isArray(data.completedTopics)
+          ? data.completedTopics.map(String).filter(Boolean)
+          : [];
       options.push({
-        id: d.id, title,
+        id: d.id,
+        title,
         subjectId: trimOrNull(data.subjectId) ?? cat?.subjectId ?? null,
         subjectTitle: trimOrNull(data.subjectTitle) ?? cat?.subjectTitle ?? null,
         publisher: trimOrNull(data.publisher) ?? cat?.publisher ?? null,
         progressPercent: rawPct !== null && Number.isFinite(rawPct) ? Math.min(100, Math.max(0, Math.round(rawPct))) : null,
+        resourceId,
+        resourceType: trimOrNull(data.resourceType) ?? cat?.resourceType ?? null,
+        playlistUrlOrId: trimOrNull(data.playlistUrl) ?? trimOrNull(data.playlistId) ?? trimOrNull(data.url) ?? cat?.playlistUrlOrId ?? null,
+        completedTopicIds,
       });
     }
     return options.sort((a, b) => a.title.localeCompare(b.title, 'tr'));
@@ -760,22 +817,32 @@ export async function listAccessibleWeeklyTemplates(params: {
   return dedupeAndSortTemplates(buckets);
 }
 
-/** Öğrencinin son haftalarına ait özet geçmişini `daily_programs` koleksiyonundan tek-alanlı `where('studentId','==',uid)` sorgusuyla toplar. */
+/**
+ * Öğrencinin en güncel `maxWeeks` haftalık özet geçmişini deterministik `{studentId}_{YYYY-MM-DD}`
+ * nokta okumalarıyla (sıfır bileşik indeks, 56+ dokümanda donma olmadan) toplar.
+ */
 export async function listRecentStudentWeeklySummaries(studentUid: string, maxWeeks = 8): Promise<RecentWeeklyProgramMeta[]> {
   const cleanUid = studentUid.trim();
   if (!cleanUid) return [];
-  const safeMax = Math.max(1, Math.min(26, Math.trunc(maxWeeks)));
-  const snap = await getDocs(
-    query(
-      collection(db, WEEKLY_PROGRAM_COLLECTIONS.programs),
-      where('studentId', '==', cleanUid),
-      firestoreLimit(Math.min(84, safeMax * 7))
-    )
+  const safeMax = Math.max(1, Math.min(16, Math.trunc(maxWeeks)));
+  const todayIso = formatIstanbulDateIso(Date.now());
+  const currentMon = resolveIstanbulWeekDescriptor(todayIso).weekStartIso;
+  const totalDays = safeMax * 7 + 7; // Gelecek 1 hafta + geçmiş (safeMax) hafta
+  const oldestIso = addDaysToIsoDate(currentMon, -(safeMax - 1) * 7);
+
+  const dateList: string[] = [];
+  for (let i = 0; i < totalDays; i += 1) {
+    dateList.push(addDaysToIsoDate(oldestIso, i));
+  }
+
+  const settled = await Promise.allSettled(
+    dateList.map((dateIso) => getDoc(doc(db, WEEKLY_PROGRAM_COLLECTIONS.programs, buildDailyProgramDocId(cleanUid, dateIso))))
   );
 
   const groupedByWeek = new Map<string, LiveWeeklyProgramBlock[]>();
-  for (const docSnap of snap.docs) {
-    const d = docSnap.data();
+  for (const res of settled) {
+    if (res.status !== 'fulfilled' || !res.value.exists()) continue;
+    const d = res.value.data() as Record<string, unknown>;
     const programDate = validIsoOrNull(d.programDate);
     if (!programDate) continue;
     const week = resolveIstanbulWeekDescriptor(programDate);
@@ -809,6 +876,85 @@ export async function listRecentStudentWeeklySummaries(studentUid: string, maxWe
     });
   }
   return items.sort((a, b) => b.weekStartIso.localeCompare(a.weekStartIso)).slice(0, safeMax);
+}
+
+/**
+ * Öğrencinin son genel denemelerinden ve dinamik müfredat sınav kurallarından
+ * ders bazlı zorluk/öncelik çarpanlarını hesaplar (`1.00 .. 2.50`). Hata/izin durumunda boş özet döner.
+ */
+export async function loadStudentDynamicSubjectMultipliers(params: {
+  studentUid: string;
+  studentTrackId?: string | null;
+  maxRecentGeneralExams?: number;
+}): Promise<DynamicSubjectMultiplierSummary> {
+  const cleanUid = params.studentUid.trim();
+  const empty: DynamicSubjectMultiplierSummary = {
+    entries: [],
+    byKey: {},
+    flatMultipliers: {},
+    evaluatedExamCount: 0,
+  };
+  if (!cleanUid) return empty;
+  try {
+    const [examSnap, levelsSnap, subjectsSnap] = await Promise.all([
+      getDocs(
+        query(
+          collection(db, WEEKLY_PROGRAM_COLLECTIONS.examResults),
+          where('studentId', '==', cleanUid),
+          firestoreLimit(24)
+        )
+      ),
+      getDocs(query(collection(db, WEEKLY_PROGRAM_COLLECTIONS.curriculumLevels), firestoreLimit(40))).catch(() => null),
+      getDocs(query(collection(db, WEEKLY_PROGRAM_COLLECTIONS.curriculumSubjects), firestoreLimit(120))).catch(() => null),
+    ]);
+
+    if (examSnap.empty) return empty;
+
+    const exams = examSnap.docs
+      .map((d) => d.data() as Record<string, unknown>)
+      .filter((d) => d.isDeleted !== true)
+      .map((d) => ({
+        examType: typeof d.examType === 'string' ? d.examType : '',
+        examName: typeof d.examName === 'string' ? d.examName : '',
+        examDate: typeof d.examDate === 'string' ? d.examDate : '',
+        scores: isRecord(d.scores) ? (d.scores as ExamResultDoc['scores']) : {},
+        isBranch: d.isBranch === true,
+        isBranchExam: d.isBranchExam === true,
+      }));
+
+    const levels: Pick<CurriculumLevelDoc, 'id' | 'name' | 'shortName' | 'examRules'>[] = levelsSnap
+      ? levelsSnap.docs.map((d) => {
+          const data = d.data() as Record<string, unknown>;
+          return {
+            id: d.id,
+            name: typeof data.name === 'string' ? data.name : d.id,
+            shortName: typeof data.shortName === 'string' ? data.shortName : (typeof data.name === 'string' ? data.name : d.id),
+            examRules: isRecord(data.examRules) ? (data.examRules as unknown as CurriculumLevelDoc['examRules']) : undefined,
+          };
+        })
+      : [];
+
+    const subjects: Pick<CurriculumSubjectDoc, 'id' | 'name' | 'applicableTrackIds'>[] = subjectsSnap
+      ? subjectsSnap.docs.map((d) => {
+          const data = d.data() as Record<string, unknown>;
+          return {
+            id: d.id,
+            name: typeof data.name === 'string' ? data.name : d.id,
+            applicableTrackIds: Array.isArray(data.applicableTrackIds) ? data.applicableTrackIds.map(String) : undefined,
+          };
+        })
+      : [];
+
+    return computeDynamicSubjectMultipliersFromExams({
+      exams,
+      levels,
+      subjects,
+      studentTrackId: params.studentTrackId,
+      maxRecentGeneralExams: params.maxRecentGeneralExams ?? 4,
+    });
+  } catch {
+    return empty;
+  }
 }
 
 function toFiniteStreakInt(value: unknown, max: number, fallback = 0): number {

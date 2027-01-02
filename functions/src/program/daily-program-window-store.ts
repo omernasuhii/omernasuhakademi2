@@ -64,9 +64,19 @@ function parseTaskList(raw: unknown, slot: ServerProgramDayOfWeek, actorUid: str
   return out;
 }
 
+const WEEKLY_GOAL_NOTE_ROLE = 'coach_weekly_goal' as const;
+
 function readNoteFromDay(data: DocumentData | undefined, field: 'note' | 'draftNote'): string | null {
   const notes = data?.providerNotes;
   if (!isPlainRecord(notes)) return null;
+  // Önce haftalık hedef notu için ayrılmış anahtarı oku (1. gün koç notu ile çakışmayı önler)
+  for (const [key, entry] of Object.entries(notes)) {
+    if ((key.startsWith('weekly_goal_') || (isPlainRecord(entry) && entry.role === WEEKLY_GOAL_NOTE_ROLE)) && isPlainRecord(entry)) {
+      const v = cleanTextField(entry[field], 600);
+      if (v) return v;
+    }
+  }
+  // Geriye dönük uyumluluk: eski kayıtlarda role === 'coach' altında saklanan notu yedek olarak oku
   for (const entry of Object.values(notes)) {
     if (isPlainRecord(entry) && entry.role === COACH_NOTE_ROLE) {
       const v = cleanTextField(entry[field], 600);
@@ -139,7 +149,8 @@ export function txWriteWindow(tx: Transaction, state: WindowState, p: WindowWrit
     if (p.target === 'publish') { base.tasks = stored; base.draftTasks = []; base.hasDraft = false; base.isPublished = true; base.publishedAt = FieldValue.serverTimestamp(); }
     if (isAnchor && p.goalNote !== undefined) {
       const field = p.target === 'draft' ? 'draftNote' : 'note';
-      base.providerNotes = { [p.actorUid]: { role: COACH_NOTE_ROLE, [field]: p.goalNote } };
+      const goalKey = `weekly_goal_${p.actorUid}`;
+      base.providerNotes = { [goalKey]: { role: WEEKLY_GOAL_NOTE_ROLE, [field]: p.goalNote } };
     }
     tx.set(day.ref, stripUndefinedDeepServer(base), { merge: true });
   }

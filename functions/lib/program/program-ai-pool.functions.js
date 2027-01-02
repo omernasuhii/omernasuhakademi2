@@ -138,6 +138,16 @@ exports.aiDistributeTaskPool = (0, https_1.onCall)(CALLABLE_OPTIONS, async (requ
     const idealTasksPerDay = (0, weekly_program_server_helpers_js_1.clampInt)(body.idealTasksPerDay, 1, 12, 4);
     const preserveVideoOrder = body.preserveVideoOrder !== false;
     const prioritizeMockExams = body.prioritizeMockExams !== false;
+    const prioritizeWeakSubjects = body.prioritizeWeakSubjects !== false;
+    const rawMultipliers = (0, weekly_program_server_helpers_js_1.isPlainRecord)(body.subjectMultipliers) ? body.subjectMultipliers : {};
+    const subjectMultipliers = {};
+    for (const [k, v] of Object.entries(rawMultipliers).slice(0, 40)) {
+        const cleanKey = (0, weekly_program_server_helpers_js_1.cleanTextField)(k, 80);
+        const num = typeof v === 'number' ? v : Number(v);
+        if (cleanKey && Number.isFinite(num) && num >= 1 && num <= 3) {
+            subjectMultipliers[cleanKey] = Math.round(num * 100) / 100;
+        }
+    }
     const rawCoachInstruction = (0, weekly_program_server_helpers_js_1.cleanTextField)(body.coachInstruction, 600) ?? '';
     if (rawCoachInstruction) {
         const injectionCheck = (0, pii_rag_sanitizer_js_1.detectPromptInjectionRisk)(rawCoachInstruction, 'strict');
@@ -150,10 +160,28 @@ exports.aiDistributeTaskPool = (0, https_1.onCall)(CALLABLE_OPTIONS, async (requ
         : '';
     const studentLabel = (0, pii_rag_sanitizer_js_1.sanitizeForRagAndPrompt)((0, weekly_program_server_helpers_js_1.cleanTextField)(body.studentLabel, 100) ?? 'Öğrenci');
     const dayNamesMap = (0, weekly_program_server_helpers_js_1.isPlainRecord)(body.dayLabels) ? body.dayLabels : {};
+    const resolveItemMultiplier = (subjectTitle) => {
+        if (typeof subjectMultipliers[subjectTitle] === 'number')
+            return subjectMultipliers[subjectTitle];
+        const lower = subjectTitle.toLocaleLowerCase('tr-TR');
+        for (const [k, val] of Object.entries(subjectMultipliers)) {
+            const kLower = k.toLocaleLowerCase('tr-TR');
+            if (kLower === lower || kLower.includes(lower) || lower.includes(kLower))
+                return val;
+        }
+        return 1.0;
+    };
+    const orderedItems = prioritizeWeakSubjects
+        ? [...items].sort((a, b) => {
+            if (preserveVideoOrder && a.isVideo && b.isVideo)
+                return 0;
+            return resolveItemMultiplier(b.subjectTitle) - resolveItemMultiplier(a.subjectTitle);
+        })
+        : items;
     const apiKey = (0, server_secrets_js_1.getServerSecret)('GEMINI_API_KEY') ?? '';
     if (!apiKey) {
         if (isFunctionsEmulatorMode()) {
-            return buildDeterministicPoolAssignments(items, selectedDays, existingDayLoad);
+            return buildDeterministicPoolAssignments(orderedItems, selectedDays, existingDayLoad);
         }
         throw new https_1.HttpsError('failed-precondition', 'GEMINI_API_KEY_MISSING: Yapay zekâ servisi şu anda yapılandırılmamış.');
     }
@@ -166,8 +194,19 @@ exports.aiDistributeTaskPool = (0, https_1.onCall)(CALLABLE_OPTIONS, async (requ
         return `Slot ${dow} (${label}): mevcut yük ${loadMin} dk`;
     })
         .join('\n');
-    const itemLines = items
-        .map((it, idx) => `${idx + 1}. id="${it.id}" | başlık="${(0, pii_rag_sanitizer_js_1.sanitizeForRagAndPrompt)(it.title)}" | tür=${it.taskTypeId} | ders=${(0, pii_rag_sanitizer_js_1.sanitizeForRagAndPrompt)(it.subjectTitle)} | süre=${it.plannedMinutes}dk | soru=${it.targetQuestions} | bölme=${it.splitMode === 'manual' ? `${it.splitDays} güne böl` : 'otomatik'}${it.isVideo ? ' | video' : ''}${it.isExam ? ' | deneme' : ''}`)
+    const multiplierSummaryText = Object.keys(subjectMultipliers).length > 0
+        ? Object.entries(subjectMultipliers)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 15)
+            .map(([k, v]) => `${(0, pii_rag_sanitizer_js_1.sanitizeForRagAndPrompt)(k)}: x${v.toFixed(2)}`)
+            .join(', ')
+        : null;
+    const itemLines = orderedItems
+        .map((it, idx) => {
+        const mult = resolveItemMultiplier(it.subjectTitle);
+        const multTag = mult > 1.05 ? ` | çarpan=x${mult.toFixed(2)}(zayıf/öncelikli)` : '';
+        return `${idx + 1}. id="${it.id}" | başlık="${(0, pii_rag_sanitizer_js_1.sanitizeForRagAndPrompt)(it.title)}" | tür=${it.taskTypeId} | ders=${(0, pii_rag_sanitizer_js_1.sanitizeForRagAndPrompt)(it.subjectTitle)} | süre=${it.plannedMinutes}dk | soru=${it.targetQuestions} | bölme=${it.splitMode === 'manual' ? `${it.splitDays} güne böl` : 'otomatik'}${multTag}${it.isVideo ? ' | video' : ''}${it.isExam ? ' | deneme' : ''}`;
+    })
         .join('\n');
     const prompt = [
         `Öğrenci: ${studentLabel}`,
@@ -175,6 +214,8 @@ exports.aiDistributeTaskPool = (0, https_1.onCall)(CALLABLE_OPTIONS, async (requ
         `Günlük ideal görev yoğunluğu: ~${idealTasksPerDay} görev`,
         `Video sırasını koru: ${preserveVideoOrder ? 'EVET (videoları kronolojik gün sırasıyla dağıt)' : 'HAYIR'}`,
         `Deneme dengesi: ${prioritizeMockExams ? 'EVET (denemeleri tek güne yığma, yüksek enerjili dengeli günlere yay)' : 'HAYIR'}`,
+        `Ders çarpan önceliği (zayıf dersleri dengeli ve verimli günlere yay): ${prioritizeWeakSubjects ? 'EVET' : 'HAYIR'}`,
+        multiplierSummaryText ? `Son Genel Deneme Ders Çarpanları: ${multiplierSummaryText}` : null,
         coachInstruction ? `Koçun Özel Talimatı (MUTLAKA UY): ${coachInstruction}` : null,
         `\nDağıtılacak Havuz Görevleri:\n${itemLines}`,
     ]

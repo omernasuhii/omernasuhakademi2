@@ -1,11 +1,19 @@
 // FILE: src/components/program/WeeklyProgramBoard.tsx
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CalendarDays, Check, GripVertical, MessageSquare, Plus, StickyNote } from 'lucide-react';
+import {
+  Bot, CalendarDays, Check, GripVertical, MessageSquare, Plus, ShoppingBag, StickyNote, Trash2, Zap,
+} from 'lucide-react';
 import { ResponsiveTabs, type ResponsiveTabItem } from '@/components/ui/ResponsiveTabs';
+import type { PersistentTaskPoolItem } from '@/lib/services/program-studio-extras.service';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import { slugifyTurkishKey } from '@/lib/utils/catalog-key-utils';
-import type { ExtendedProgramBlockStatus } from '@/lib/utils/program-calculations';
+import {
+  resolveBlockSubjectMultiplier,
+  WEAK_SUBJECT_MULTIPLIER_THRESHOLD,
+  type ExtendedProgramBlockStatus,
+  type WeightedDayMetrics,
+} from '@/lib/utils/program-calculations';
 import {
   getDayOfWeekFromIsoDate, PROGRAM_DAYS_OF_WEEK, type IstanbulWeekDescriptor, type ProgramDayOfWeek,
 } from '@/lib/utils/weekly-program-calendar';
@@ -20,6 +28,8 @@ export interface WeeklyProgramBoardProps {
   weekDescriptor: IstanbulWeekDescriptor;
   blocks: readonly ProgramCardBlock[];
   summary: WeeklyProgramSummary;
+  weightedByDay?: readonly WeightedDayMetrics[];
+  subjectMultipliers?: Readonly<Record<string, number>> | null;
   todayIstanbulIso: string;
   activeSubjectFilter: string | null;
   isLoading: boolean;
@@ -46,10 +56,28 @@ export interface WeeklyProgramBoardProps {
   activeStopwatchBlockId?: string | null;
   onStartStopwatch?: (block: ProgramCardBlock) => void;
   onOpenExamResultPrompt?: (block: ProgramCardBlock) => void;
+  /** 4+4 simetrik tahta: 1. sütunda Havuz kutusu gösterimi ve çift yönlü sürükle-bırak kancaları */
+  showPoolColumn?: boolean;
+  poolItems?: readonly PersistentTaskPoolItem[];
+  onAssignPoolItemToDay?: (item: PersistentTaskPoolItem, targetDayOfWeek: ProgramDayOfWeek) => void;
+  onRemovePoolItem?: (key: string) => void;
+  onClearPool?: () => void;
+  onMoveBlockToPool?: (block: ProgramCardBlock) => void;
+  onOpenPoolAi?: () => void;
+  onOpenPoolPicker?: () => void;
 }
 
+type DragSource =
+  | { kind: 'block'; block: ProgramCardBlock }
+  | { kind: 'pool'; item: PersistentTaskPoolItem };
+
+type DropTarget =
+  | { kind: 'day'; day: ProgramDayOfWeek; index: number }
+  | { kind: 'pool' }
+  | null;
+
 interface ActivePointerDragState {
-  block: ProgramCardBlock;
+  source: DragSource;
   pointerId: number;
   startX: number;
   startY: number;
@@ -59,8 +87,7 @@ interface ActivePointerDragState {
   offsetY: number;
   cardWidth: number;
   isDragging: boolean;
-  targetDay: ProgramDayOfWeek | null;
-  targetIndex: number;
+  target: DropTarget;
 }
 
 const OVERDUE_STATUSES = new Set<ExtendedProgramBlockStatus>(['planned', 'in_progress', 'partial', 'missed']);
@@ -78,8 +105,9 @@ function getDayNumberLabel(isoDate: string): string {
   return Number.isFinite(day) ? String(day) : '';
 }
 
-function resolveDefaultMobileDay(week: IstanbulWeekDescriptor, todayIso: string): ProgramDayOfWeek {
-  return week.days.find((d) => d.dateIso === todayIso)?.dayOfWeek ?? 1;
+function resolveDefaultMobileTab(week: IstanbulWeekDescriptor, todayIso: string): string {
+  const found = week.days.find((d) => d.dateIso === todayIso)?.dayOfWeek ?? 1;
+  return String(found);
 }
 
 function sortExtendedBoardBlocks(blocks: readonly ProgramCardBlock[]): ProgramCardBlock[] {
@@ -97,14 +125,25 @@ function sortExtendedBoardBlocks(blocks: readonly ProgramCardBlock[]): ProgramCa
 }
 
 /**
- * Ekranın herhangi bir yerindeki işaretçi koordinatına göre tam hedef gün sütununu
- * ve o sütun içindeki kesin bırakma sırasını (insertIndex) hesaplar.
+ * 2 satırlı 4×2 ızgarada işaretçi koordinatına göre hedef sütunu (Havuz veya Gün 1..7)
+ * ve gün içindeki kesin bırakma sırasını (insertIndex) hesaplar.
  */
 function resolveDropTargetFromPoint(
   clientX: number,
   clientY: number,
-  draggedBlockId: string
-): { targetDay: ProgramDayOfWeek | null; targetIndex: number } {
+  draggedBlockId: string | null,
+  allowPoolTarget: boolean
+): DropTarget {
+  if (allowPoolTarget) {
+    const poolCol = document.querySelector<HTMLElement>('[data-program-pool-col="true"]');
+    if (poolCol) {
+      const rect = poolCol.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0 && clientX >= rect.left && clientX <= rect.right && clientY >= rect.top - 12 && clientY <= rect.bottom + 12) {
+        return { kind: 'pool' };
+      }
+    }
+  }
+
   const colNodes = Array.from(document.querySelectorAll<HTMLElement>('[data-program-day-col]'));
   let matchedCol: HTMLElement | null = null;
   let matchedDay: ProgramDayOfWeek | null = null;
@@ -112,7 +151,7 @@ function resolveDropTargetFromPoint(
   for (const col of colNodes) {
     const rect = col.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) continue;
-    if (clientX >= rect.left && clientX <= rect.right && clientY >= rect.top - 20 && clientY <= rect.bottom + 24) {
+    if (clientX >= rect.left && clientX <= rect.right && clientY >= rect.top - 12 && clientY <= rect.bottom + 12) {
       matchedCol = col;
       const parsed = Number(col.dataset.programDayCol);
       if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 7) {
@@ -122,13 +161,13 @@ function resolveDropTargetFromPoint(
     }
   }
 
-  // Yatay olarak iki sütun arasındaki ince boşluktaysa en yakın sütunu bul (yalnızca tahta dikey bandı içindeyse)
+  // İki sütun arasındaki ince boşluktaysa en yakın sütunu bul (aynı dikey satır bandı içindeyse)
   if (!matchedCol && colNodes.length > 0) {
-    let bestDist = 28;
+    let bestDist = 20;
     for (const col of colNodes) {
       const rect = col.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) continue;
-      if (clientY < rect.top - 20 || clientY > rect.bottom + 24) continue;
+      if (clientY < rect.top - 12 || clientY > rect.bottom + 12) continue;
       const dist = clientX < rect.left ? rect.left - clientX : clientX > rect.right ? clientX - rect.right : 0;
       if (dist <= bestDist) {
         bestDist = dist;
@@ -142,11 +181,11 @@ function resolveDropTargetFromPoint(
   }
 
   if (!matchedCol || matchedDay === null) {
-    return { targetDay: null, targetIndex: 0 };
+    return null;
   }
 
   const cardNodes = Array.from(matchedCol.querySelectorAll<HTMLElement>('[data-program-block-id]')).filter(
-    (node) => node.dataset.programBlockId !== draggedBlockId
+    (node) => !draggedBlockId || node.dataset.programBlockId !== draggedBlockId
   );
 
   let insertIndex = cardNodes.length;
@@ -159,30 +198,32 @@ function resolveDropTargetFromPoint(
     }
   }
 
-  return { targetDay: matchedDay, targetIndex: insertIndex };
+  return { kind: 'day', day: matchedDay, index: insertIndex };
 }
 
 export const WeeklyProgramBoard: React.FC<WeeklyProgramBoardProps> = ({
-  weekDescriptor, blocks, summary, todayIstanbulIso, activeSubjectFilter, isLoading,
+  weekDescriptor, blocks, summary, weightedByDay, subjectMultipliers, todayIstanbulIso, activeSubjectFilter, isLoading,
   executingBlockIds, canAddBlock, canLogExecution, canWriteCoachNotes = false, canWriteStudentNotes = false,
   dayCoachNotesByDay, dayStudentNotesByDay, onDayCoachNoteChange, onSaveDayStudentNote,
   canEditBlock, onQuickAddDay, onToggleComplete, onOpenExecutionModal, onEditBlock, onDeleteBlock,
   onReorderDayBlocks, onMoveBlockToDay, onDuplicateBlock, onQuickUpdateTarget, onSplitAcrossDays,
   activeStopwatchBlockId, onStartStopwatch, onOpenExamResultPrompt,
+  showPoolColumn = false, poolItems = [], onAssignPoolItemToDay, onRemovePoolItem, onClearPool,
+  onMoveBlockToPool, onOpenPoolAi, onOpenPoolPicker,
 }) => {
   const { t } = useI18nStore();
-  const [mobileDay, setMobileDay] = useState<ProgramDayOfWeek>(() =>
-    resolveDefaultMobileDay(weekDescriptor, todayIstanbulIso)
+  const [mobileTab, setMobileTab] = useState<string>(() =>
+    resolveDefaultMobileTab(weekDescriptor, todayIstanbulIso)
   );
+  const [expandedPoolAssignKey, setExpandedPoolAssignKey] = useState<string | null>(null);
   const [dragState, setDragState] = useState<ActivePointerDragState | null>(null);
   const dragStateRef = useRef<ActivePointerDragState | null>(null);
   dragStateRef.current = dragState;
-  const boardScrollRef = useRef<HTMLDivElement | null>(null);
   const [localStudentNotes, setLocalStudentNotes] = useState<Partial<Record<ProgramDayOfWeek, string>>>({});
   const [savingStudentNoteDay, setSavingStudentNoteDay] = useState<ProgramDayOfWeek | null>(null);
 
   useEffect(() => {
-    setMobileDay(resolveDefaultMobileDay(weekDescriptor, todayIstanbulIso));
+    setMobileTab(resolveDefaultMobileTab(weekDescriptor, todayIstanbulIso));
     setLocalStudentNotes({});
   }, [weekDescriptor.weekStartIso, todayIstanbulIso, weekDescriptor]);
 
@@ -215,27 +256,49 @@ export const WeeklyProgramBoard: React.FC<WeeklyProgramBoardProps> = ({
     return map;
   }, [summary.byDay]);
 
+  const weightedDayMap = useMemo(() => {
+    const map = new Map<ProgramDayOfWeek, WeightedDayMetrics>();
+    for (const item of weightedByDay ?? []) map.set(item.dayOfWeek, item);
+    return map;
+  }, [weightedByDay]);
+
   const dayMetaBySlot = useMemo(() => {
-    const map = new Map<ProgramDayOfWeek, { dateIso: string; dayName: string }>();
+    const map = new Map<ProgramDayOfWeek, { dateIso: string; dayName: string; shortName: string }>();
     for (const d of weekDescriptor.days) {
       const realDow = getDayOfWeekFromIsoDate(d.dateIso);
-      map.set(d.dayOfWeek, { dateIso: d.dateIso, dayName: t(`weeklyProgram.days.${realDow}`) });
+      map.set(d.dayOfWeek, {
+        dateIso: d.dateIso,
+        dayName: t(`weeklyProgram.days.${realDow}`),
+        shortName: t(`weeklyProgram.daysShort.${realDow}`),
+      });
     }
     return map;
   }, [weekDescriptor.days, t]);
 
-  const mobileTabs = useMemo<ResponsiveTabItem<string>[]>(
-    () =>
-      weekDescriptor.days.map((d) => {
-        const realDow = getDayOfWeekFromIsoDate(d.dateIso);
-        return {
-          id: String(d.dayOfWeek),
-          label: `${t(`weeklyProgram.daysShort.${realDow}`)} ${getDayNumberLabel(d.dateIso)}`,
-          badge: blocksByDay.get(d.dayOfWeek)?.length ?? 0,
-        };
-      }),
-    [weekDescriptor.days, blocksByDay, t]
-  );
+  const poolStats = useMemo(() => {
+    let totalQuestions = 0;
+    let totalMinutes = 0;
+    for (const it of poolItems) {
+      totalQuestions += Math.max(0, it.suggestedQuestions ?? 0);
+      totalMinutes += Math.max(0, it.suggestedMinutes ?? 45);
+    }
+    return { totalQuestions, totalMinutes };
+  }, [poolItems]);
+
+  const mobileTabs = useMemo<ResponsiveTabItem<string>[]>(() => {
+    const dayTabs: ResponsiveTabItem<string>[] = weekDescriptor.days.map((d) => {
+      const realDow = getDayOfWeekFromIsoDate(d.dateIso);
+      return {
+        id: String(d.dayOfWeek),
+        label: `${t(`weeklyProgram.daysShort.${realDow}`)} ${getDayNumberLabel(d.dateIso)}`,
+        badge: blocksByDay.get(d.dayOfWeek)?.length ?? 0,
+      };
+    });
+    if (showPoolColumn) {
+      return [{ id: 'pool', label: 'Havuz', badge: poolItems.length }, ...dayTabs];
+    }
+    return dayTabs;
+  }, [weekDescriptor.days, blocksByDay, t, showPoolColumn, poolItems.length]);
 
   const handleSwapBlock = (dayOfWeek: ProgramDayOfWeek, indexA: number, indexB: number) => {
     const dayList = blocksByDay.get(dayOfWeek) ?? [];
@@ -245,7 +308,7 @@ export const WeeklyProgramBoard: React.FC<WeeklyProgramBoardProps> = ({
     onReorderDayBlocks(dayOfWeek, ids);
   };
 
-  // Tüm ekranda kaybolmayan Portal tabanlı Pointer sürükle-bırak başlatıcısı
+  // Gün kartı sürükle-bırak başlatıcısı
   const handleStartPointerDrag = useCallback(
     (block: ProgramCardBlock, event: React.PointerEvent<HTMLElement>) => {
       if (event.button !== 0 && event.pointerType === 'mouse') return;
@@ -259,7 +322,7 @@ export const WeeklyProgramBoard: React.FC<WeeklyProgramBoardProps> = ({
       const cardWidth = cardRect ? Math.min(300, Math.max(200, cardRect.width)) : 230;
 
       setDragState({
-        block,
+        source: { kind: 'block', block },
         pointerId: event.pointerId,
         startX: event.clientX,
         startY: event.clientY,
@@ -269,14 +332,43 @@ export const WeeklyProgramBoard: React.FC<WeeklyProgramBoardProps> = ({
         offsetY,
         cardWidth,
         isDragging: false,
-        targetDay: block.dayOfWeek,
-        targetIndex: 0,
+        target: { kind: 'day', day: block.dayOfWeek, index: 0 },
       });
     },
     [canEditBlock, onMoveBlockToDay]
   );
 
-  // Global pencere dinleyicileri: kutuların dışına çıkılsa bile sürüklenen kart asla kaybolmaz
+  // Havuz kartı sürükle-bırak başlatıcısı (Havuz -> Gün)
+  const handleStartPoolItemDrag = useCallback(
+    (item: PersistentTaskPoolItem, event: React.PointerEvent<HTMLElement>) => {
+      if (event.button !== 0 && event.pointerType === 'mouse') return;
+      if (!onAssignPoolItemToDay) return;
+      event.preventDefault();
+
+      const cardEl = event.currentTarget.closest<HTMLElement>('[data-program-pool-item-key]');
+      const cardRect = cardEl?.getBoundingClientRect();
+      const offsetX = cardRect ? Math.min(cardRect.width - 24, Math.max(16, event.clientX - cardRect.left)) : 28;
+      const offsetY = cardRect ? Math.min(48, Math.max(12, event.clientY - cardRect.top)) : 20;
+      const cardWidth = cardRect ? Math.min(300, Math.max(200, cardRect.width)) : 230;
+
+      setDragState({
+        source: { kind: 'pool', item },
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        currentX: event.clientX,
+        currentY: event.clientY,
+        offsetX,
+        offsetY,
+        cardWidth,
+        isDragging: false,
+        target: null,
+      });
+    },
+    [onAssignPoolItemToDay]
+  );
+
+  // Global pencere dinleyicileri: 2 satırlı 4×2 ızgara üzerinde sürüklenen kart asla kaybolmaz
   useEffect(() => {
     if (!dragState) return;
 
@@ -284,17 +376,7 @@ export const WeeklyProgramBoard: React.FC<WeeklyProgramBoardProps> = ({
     const prevUserSelect = document.body.style.userSelect;
     document.body.style.userSelect = 'none';
 
-    const autoScrollEdges = (clientX: number, clientY: number) => {
-      const scrollBox = boardScrollRef.current;
-      if (scrollBox) {
-        const rect = scrollBox.getBoundingClientRect();
-        const edge = 72;
-        if (clientX < rect.left + edge) {
-          scrollBox.scrollLeft -= Math.ceil(((rect.left + edge - clientX) / edge) * 18);
-        } else if (clientX > rect.right - edge) {
-          scrollBox.scrollLeft += Math.ceil(((clientX - (rect.right - edge)) / edge) * 18);
-        }
-      }
+    const autoScrollVertical = (clientY: number) => {
       const vEdge = 64;
       if (clientY < vEdge) {
         window.scrollBy(0, -14);
@@ -313,8 +395,10 @@ export const WeeklyProgramBoard: React.FC<WeeklyProgramBoardProps> = ({
 
       if (rafId !== null) window.cancelAnimationFrame(rafId);
       rafId = window.requestAnimationFrame(() => {
-        autoScrollEdges(e.clientX, e.clientY);
-        const { targetDay, targetIndex } = resolveDropTargetFromPoint(e.clientX, e.clientY, cur.block.id);
+        autoScrollVertical(e.clientY);
+        const draggedBlockId = cur.source.kind === 'block' ? cur.source.block.id : null;
+        const allowPoolTarget = cur.source.kind === 'block' && showPoolColumn && Boolean(onMoveBlockToPool);
+        const target = resolveDropTargetFromPoint(e.clientX, e.clientY, draggedBlockId, allowPoolTarget);
         setDragState((prev) =>
           prev
             ? {
@@ -322,8 +406,7 @@ export const WeeklyProgramBoard: React.FC<WeeklyProgramBoardProps> = ({
                 isDragging: true,
                 currentX: e.clientX,
                 currentY: e.clientY,
-                targetDay,
-                targetIndex,
+                target,
               }
             : null
         );
@@ -335,15 +418,26 @@ export const WeeklyProgramBoard: React.FC<WeeklyProgramBoardProps> = ({
       if (!cur || e.pointerId !== cur.pointerId) return;
       if (rafId !== null) window.cancelAnimationFrame(rafId);
 
-      if (!isCancel && cur.isDragging && cur.targetDay !== null && onMoveBlockToDay) {
-        if (cur.targetDay === cur.block.dayOfWeek) {
-          const dayList = (blocksByDay.get(cur.targetDay) ?? []).filter((b) => b.id !== cur.block.id);
-          const clampedIdx = Math.min(dayList.length, Math.max(0, cur.targetIndex));
-          const orderedIds = dayList.map((b) => b.id);
-          orderedIds.splice(clampedIdx, 0, cur.block.id);
-          onReorderDayBlocks(cur.targetDay, orderedIds);
-        } else {
-          onMoveBlockToDay(cur.block.id, cur.targetDay, cur.targetIndex);
+      if (!isCancel && cur.isDragging && cur.target !== null) {
+        if (cur.source.kind === 'pool') {
+          if (cur.target.kind === 'day' && onAssignPoolItemToDay) {
+            onAssignPoolItemToDay(cur.source.item, cur.target.day);
+          }
+        } else if (cur.source.kind === 'block') {
+          const draggedBlock = cur.source.block;
+          if (cur.target.kind === 'pool' && onMoveBlockToPool) {
+            onMoveBlockToPool(draggedBlock);
+          } else if (cur.target.kind === 'day' && onMoveBlockToDay) {
+            if (cur.target.day === draggedBlock.dayOfWeek) {
+              const dayList = (blocksByDay.get(cur.target.day) ?? []).filter((b) => b.id !== draggedBlock.id);
+              const clampedIdx = Math.min(dayList.length, Math.max(0, cur.target.index));
+              const orderedIds = dayList.map((b) => b.id);
+              orderedIds.splice(clampedIdx, 0, draggedBlock.id);
+              onReorderDayBlocks(cur.target.day, orderedIds);
+            } else {
+              onMoveBlockToDay(draggedBlock.id, cur.target.day, cur.target.index);
+            }
+          }
         }
       }
       setDragState(null);
@@ -371,14 +465,15 @@ export const WeeklyProgramBoard: React.FC<WeeklyProgramBoardProps> = ({
       window.removeEventListener('pointercancel', handlePointerCancel);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [dragState !== null, blocksByDay, onMoveBlockToDay, onReorderDayBlocks]);
+  }, [dragState !== null, blocksByDay, showPoolColumn, onMoveBlockToDay, onReorderDayBlocks, onAssignPoolItemToDay, onMoveBlockToPool]);
 
   if (isLoading) {
+    const skeletonCount = showPoolColumn ? 8 : 7;
     return (
-      <section role="status" aria-label={t('weeklyProgram.board.loadingAria')} className="w-full max-w-full overflow-x-auto pb-2">
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-[repeat(7,minmax(220px,1fr))]">
-          {PROGRAM_DAYS_OF_WEEK.map((dow, idx) => (
-            <div key={dow} className={`flex flex-col gap-2.5 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 ${idx > 0 ? 'hidden lg:flex' : 'flex'}`}>
+      <section role="status" aria-label={t('weeklyProgram.board.loadingAria')} className="w-full max-w-full pb-2">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+          {Array.from({ length: skeletonCount }).map((_, idx) => (
+            <div key={idx} className={`flex flex-col gap-2.5 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 ${idx > 0 ? 'hidden md:flex' : 'flex'}`}>
               <div className="ui-skeleton-shimmer h-5 w-2/3 rounded-[var(--radius-sm)]" />
               <div className="ui-skeleton-shimmer h-24 w-full rounded-[var(--radius-md)]" />
               <div className="ui-skeleton-shimmer h-20 w-full rounded-[var(--radius-md)]" />
@@ -390,32 +485,251 @@ export const WeeklyProgramBoard: React.FC<WeeklyProgramBoardProps> = ({
   }
 
   const renderDropIndicator = () => (
-    <div
-      aria-hidden="true"
-      className="my-0.5 flex items-center gap-1.5"
-    >
+    <div aria-hidden="true" className="my-0.5 flex items-center gap-1.5">
       <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--accent-primary)]" />
       <span className="h-0.5 flex-1 rounded-full bg-[var(--accent-primary)]" />
     </div>
   );
 
+  const renderPoolColumn = () => {
+    const isDropTargetPool = Boolean(dragState?.isDragging && dragState.target?.kind === 'pool');
+
+    return (
+      <section
+        key="board-pool-col"
+        data-program-pool-col="true"
+        aria-label="Görev Havuzu"
+        className={`flex flex-col gap-2.5 rounded-[var(--radius-lg)] border p-3 min-w-0 transition-all ${
+          isDropTargetPool
+            ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)]/55 ring-2 ring-[var(--accent-primary)]/45'
+            : 'border-[var(--accent-primary)]/35 bg-[var(--accent-primary-soft)]/20'
+        }`}
+      >
+        <header className="flex items-start justify-between gap-2 min-w-0 border-b border-[var(--border-subtle)] pb-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <ShoppingBag className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" aria-hidden="true" />
+              <h3 className="truncate text-sm font-bold text-[var(--text-primary)]">Havuz</h3>
+              <span className="shrink-0 rounded-[var(--radius-sm)] bg-[var(--accent-primary)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--text-on-accent)] tabular-nums">
+                {poolItems.length}
+              </span>
+            </div>
+            <p className="mt-0.5 text-[11px] text-[var(--text-muted)] tabular-nums">
+              {poolItems.length > 0
+                ? `${formatMinutesCompact(poolStats.totalMinutes)}${poolStats.totalQuestions > 0 ? ` · ${poolStats.totalQuestions} soru` : ''}`
+                : 'Günlere sürükle veya AI ile dağıt'}
+            </p>
+            {isDropTargetPool && (
+              <p className="mt-1 text-[10px] font-semibold text-[var(--accent-primary)]">
+                Havuza park etmek için bırakın
+              </p>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0 print:hidden">
+            {onOpenPoolAi && poolItems.length > 0 && (
+              <button
+                type="button"
+                onClick={onOpenPoolAi}
+                title="Havuzu AI ile günlere dağıt"
+                className="inline-flex h-7 items-center gap-1 rounded-[var(--radius-sm)] bg-[var(--accent-primary)] px-2 text-[11px] font-semibold text-[var(--text-on-accent)] transition-colors hover:bg-[var(--accent-primary-hover)]"
+              >
+                <Bot className="h-3 w-3" aria-hidden="true" />
+                <span>AI Dağıt</span>
+              </button>
+            )}
+            {onOpenPoolPicker && (
+              <button
+                type="button"
+                onClick={onOpenPoolPicker}
+                aria-label="Havuza görev ekle"
+                title="Havuza görev seç / ekle"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </header>
+
+        {poolItems.length > 0 ? (
+          <div className="flex flex-col gap-2 min-w-0">
+            {poolItems.map((item) => {
+              const isBeingDragged = Boolean(
+                dragState?.isDragging && dragState.source.kind === 'pool' && dragState.source.item.key === item.key
+              );
+              const mult = resolveBlockSubjectMultiplier(
+                { subjectId: item.subjectId, subjectTitle: item.subjectTitle },
+                subjectMultipliers
+              );
+              const isWeak = mult > WEAK_SUBJECT_MULTIPLIER_THRESHOLD;
+              const isAssignOpen = expandedPoolAssignKey === item.key;
+
+              return (
+                <article
+                  key={item.key}
+                  data-program-pool-item-key={item.key}
+                  className={`flex flex-col gap-1.5 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 min-w-0 transition-all hover:border-[var(--accent-primary)]/60 ${
+                    isBeingDragged ? 'opacity-30 ring-1 ring-dashed ring-[var(--accent-primary)]' : ''
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-1.5 min-w-0">
+                    <div className="flex items-start gap-1.5 min-w-0">
+                      {onAssignPoolItemToDay && (
+                        <button
+                          type="button"
+                          onPointerDown={(e) => handleStartPoolItemDrag(item, e)}
+                          aria-label={`${item.title} görevini bir güne sürükle`}
+                          title="Bir gün sütununa sürükleyip bırakın"
+                          className="mt-0.5 inline-flex h-5 w-5 shrink-0 cursor-grab items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-muted)] touch-none hover:bg-[var(--bg-surface-hover)] hover:text-[var(--accent-primary)] active:cursor-grabbing"
+                        >
+                          <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      )}
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1">
+                          {item.subjectTitle && (
+                            <span className="truncate text-[10px] font-medium text-[var(--text-muted)]">
+                              {item.subjectTitle}
+                            </span>
+                          )}
+                          {isWeak && (
+                            <span className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[9px] font-semibold bg-[var(--status-warning-soft)] text-[var(--status-warning)] tabular-nums">
+                              <Zap className="h-2.5 w-2.5" aria-hidden="true" />
+                              x{mult.toFixed(2)}
+                            </span>
+                          )}
+                        </div>
+                        <h4 className="text-xs font-semibold leading-snug text-[var(--text-primary)] line-clamp-2 break-words">
+                          {item.title}
+                        </h4>
+                        <p className="mt-0.5 text-[10px] text-[var(--text-muted)] tabular-nums">
+                          {formatMinutesCompact(item.suggestedMinutes ?? 45)}
+                          {(item.suggestedQuestions ?? 0) > 0 ? ` · ${item.suggestedQuestions} soru` : ''}
+                          {item.splitMode === 'manual' && item.splitDays > 1 ? ` · ${item.splitDays} gün` : ''}
+                        </p>
+                      </div>
+                    </div>
+
+                    {onRemovePoolItem && (
+                      <button
+                        type="button"
+                        onClick={() => onRemovePoolItem(item.key)}
+                        aria-label={`${item.title} görevini havuzdan çıkar`}
+                        title="Havuzdan çıkar"
+                        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:bg-[var(--status-danger-soft)] hover:text-[var(--status-danger)]"
+                      >
+                        <Trash2 className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+
+                  {onAssignPoolItemToDay && (
+                    <div className="flex flex-col gap-1 border-t border-[var(--border-subtle)] pt-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedPoolAssignKey((cur) => (cur === item.key ? null : item.key))}
+                        className="text-left text-[10px] font-semibold text-[var(--accent-primary)] hover:underline"
+                      >
+                        {isAssignOpen ? 'Gün seçimini gizle' : 'Güne tek tıkla ata →'}
+                      </button>
+                      {isAssignOpen && (
+                        <div className="grid grid-cols-7 gap-1">
+                          {PROGRAM_DAYS_OF_WEEK.map((slotDow) => {
+                            const meta = dayMetaBySlot.get(slotDow);
+                            return (
+                              <button
+                                key={slotDow}
+                                type="button"
+                                title={meta?.dayName}
+                                onClick={() => {
+                                  onAssignPoolItemToDay(item, slotDow);
+                                  setExpandedPoolAssignKey(null);
+                                }}
+                                className="h-6 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-[10px] font-semibold text-[var(--text-secondary)] hover:border-[var(--accent-primary)] hover:bg-[var(--accent-primary)] hover:text-[var(--text-on-accent)]"
+                              >
+                                {meta?.shortName ?? slotDow}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+
+            {onClearPool && (
+              <button
+                type="button"
+                onClick={onClearPool}
+                className="mt-1 self-end text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--status-danger)]"
+              >
+                Havuzu temizle
+              </button>
+            )}
+          </div>
+        ) : (
+          <div
+            className={`flex flex-col items-center justify-center gap-2 rounded-[var(--radius-md)] border border-dashed px-3 py-6 text-center transition-colors ${
+              isDropTargetPool ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)]/50' : 'border-[var(--border-subtle)]'
+            }`}
+          >
+            {isDropTargetPool ? (
+              <p className="text-xs font-semibold text-[var(--accent-primary)]">Havuza bırakın</p>
+            ) : (
+              <>
+                <ShoppingBag className="h-4 w-4 text-[var(--accent-primary)] opacity-70" aria-hidden="true" />
+                <p className="text-xs text-[var(--text-muted)]">
+                  Görev havuzu boş. Sağ panelden görev biriktirin veya günlerden buraya sürükleyin.
+                </p>
+                {onOpenPoolPicker && (
+                  <button
+                    type="button"
+                    onClick={onOpenPoolPicker}
+                    className="inline-flex h-7 items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] print:hidden"
+                  >
+                    <Plus className="h-3 w-3" aria-hidden="true" />
+                    <span>Görev Seç</span>
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </section>
+    );
+  };
+
   const renderDayColumn = (dayOfWeek: ProgramDayOfWeek, dateIso: string) => {
     const dayBlocks = blocksByDay.get(dayOfWeek) ?? [];
     const daySummary = daySummaryMap.get(dayOfWeek);
+    const weightedDay = weightedDayMap.get(dayOfWeek);
     const isToday = dateIso === todayIstanbulIso;
     const realDow = getDayOfWeekFromIsoDate(dateIso);
     const dayName = t(`weeklyProgram.days.${realDow}`);
 
-    const isDropTargetDay = Boolean(dragState?.isDragging && dragState.targetDay === dayOfWeek);
-    const visibleWithoutDragged = dragState?.isDragging
-      ? dayBlocks.filter((b) => b.id !== dragState.block.id)
+    const draggedBlockId = dragState?.source.kind === 'block' ? dragState.source.block.id : null;
+    const isDropTargetDay = Boolean(
+      dragState?.isDragging && dragState.target?.kind === 'day' && dragState.target.day === dayOfWeek
+    );
+    const visibleWithoutDragged = dragState?.isDragging && draggedBlockId
+      ? dayBlocks.filter((b) => b.id !== draggedBlockId)
       : dayBlocks;
-    const dropSlotIdx = isDropTargetDay && dragState ? Math.min(visibleWithoutDragged.length, Math.max(0, dragState.targetIndex)) : -1;
+    const dropSlotIdx =
+      isDropTargetDay && dragState?.target?.kind === 'day'
+        ? Math.min(visibleWithoutDragged.length, Math.max(0, dragState.target.index))
+        : -1;
 
     const coachNoteVal = dayCoachNotesByDay?.[dayOfWeek] ?? '';
     const studentNoteServerVal = dayStudentNotesByDay?.[dayOfWeek] ?? '';
     const studentNoteVal = localStudentNotes[dayOfWeek] !== undefined ? (localStudentNotes[dayOfWeek] ?? '') : studentNoteServerVal;
     const hasStudentNoteUnsaved = localStudentNotes[dayOfWeek] !== undefined && localStudentNotes[dayOfWeek] !== studentNoteServerVal;
+
+    const dayPct = weightedDay?.hasActiveTasks
+      ? Math.round(weightedDay.weightedCompletionPercent)
+      : (daySummary && daySummary.totalBlocks > 0 ? daySummary.completionPercent : null);
 
     return (
       <section
@@ -437,6 +751,19 @@ export const WeeklyProgramBoard: React.FC<WeeklyProgramBoardProps> = ({
               {isToday && (
                 <span className="shrink-0 text-[10px] font-semibold text-[var(--accent-primary)]">
                   · {t('weeklyProgram.board.todayBadge')}
+                </span>
+              )}
+              {dayPct !== null && (
+                <span
+                  className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                    dayPct >= 85
+                      ? 'bg-[var(--status-success-soft)] text-[var(--status-success)]'
+                      : dayPct >= 50
+                        ? 'bg-[var(--status-warning-soft)] text-[var(--status-warning)]'
+                        : 'bg-[var(--bg-surface)] text-[var(--text-muted)]'
+                  }`}
+                >
+                  %{dayPct}
                 </span>
               )}
             </div>
@@ -475,6 +802,7 @@ export const WeeklyProgramBoard: React.FC<WeeklyProgramBoardProps> = ({
                   {showLineBefore && renderDropIndicator()}
                   <ProgramBlockCard
                     block={block}
+                    weekDescriptor={weekDescriptor}
                     todayIstanbulIso={todayIstanbulIso}
                     isConflicting={conflictingBlockIds.has(block.id)}
                     isOverdue={dateIso < todayIstanbulIso && block.blockType !== 'break' && OVERDUE_STATUSES.has(block.status)}
@@ -483,7 +811,7 @@ export const WeeklyProgramBoard: React.FC<WeeklyProgramBoardProps> = ({
                     canLogExecution={canLogExecution}
                     canMoveUp={index > 0}
                     canMoveDown={index < dayBlocks.length - 1}
-                    isBeingDragged={Boolean(dragState?.isDragging && dragState.block.id === block.id)}
+                    isBeingDragged={Boolean(dragState?.isDragging && draggedBlockId === block.id)}
                     onStartPointerDrag={onMoveBlockToDay ? handleStartPointerDrag : undefined}
                     onToggleComplete={onToggleComplete}
                     onOpenExecutionModal={onOpenExecutionModal}
@@ -491,6 +819,7 @@ export const WeeklyProgramBoard: React.FC<WeeklyProgramBoardProps> = ({
                     onDelete={onDeleteBlock}
                     onMoveUp={() => handleSwapBlock(dayOfWeek, index, index - 1)}
                     onMoveDown={() => handleSwapBlock(dayOfWeek, index, index + 1)}
+                    onMoveToDay={onMoveBlockToDay ? (id, targetDow) => onMoveBlockToDay(id, targetDow) : undefined}
                     onDuplicateToDay={onDuplicateBlock}
                     onQuickUpdateTarget={onQuickUpdateTarget}
                     onSplitAcrossDays={onSplitAcrossDays}
@@ -522,7 +851,7 @@ export const WeeklyProgramBoard: React.FC<WeeklyProgramBoardProps> = ({
           </div>
         )}
 
-        {/* Gün Bazlı Koç & Öğrenci Notları (Kilitli daily_programs.providerNotes & studentNote) */}
+        {/* Gün Bazlı Koç & Öğrenci Notları */}
         {(canWriteCoachNotes || coachNoteVal.trim().length > 0 || canWriteStudentNotes || studentNoteVal.trim().length > 0) && (
           <footer className="mt-auto flex flex-col gap-1.5 border-t border-[var(--border-subtle)] pt-2 text-[11px] min-w-0">
             {canWriteCoachNotes && onDayCoachNoteChange ? (
@@ -599,34 +928,60 @@ export const WeeklyProgramBoard: React.FC<WeeklyProgramBoardProps> = ({
     );
   };
 
-  const activeMobileDayMeta = weekDescriptor.days.find((d) => d.dayOfWeek === mobileDay) ?? weekDescriptor.days[0];
-  const dragDestinationMeta = dragState?.targetDay ? dayMetaBySlot.get(dragState.targetDay) : null;
+  const activeMobileDayMeta =
+    mobileTab !== 'pool'
+      ? (weekDescriptor.days.find((d) => String(d.dayOfWeek) === mobileTab) ?? weekDescriptor.days[0])
+      : null;
+
+  const dragDestinationLabel =
+    dragState?.target?.kind === 'pool'
+      ? 'Bırakılacak Alan: Havuz (Park Et)'
+      : dragState?.target?.kind === 'day'
+        ? (() => {
+            const meta = dayMetaBySlot.get(dragState.target.day);
+            return meta
+              ? `Bırakılacak Gün: ${meta.dayName} (${formatShortDayDate(meta.dateIso)})`
+              : 'Bir gün sütununun üzerine getirin';
+          })()
+        : 'Bir gün sütununun üzerine getirin';
+
+  const dragPreviewTitle =
+    dragState?.source.kind === 'block' ? dragState.source.block.title : dragState?.source.item.title ?? '';
+  const dragPreviewSubtitle =
+    dragState?.source.kind === 'block'
+      ? `${dragState.source.block.subjectTitle ? `${dragState.source.block.subjectTitle} · ` : ''}${formatMinutesCompact(dragState.source.block.plannedMinutes)}${dragState.source.block.targetQuestions > 0 ? ` · ${dragState.source.block.targetQuestions} soru` : ''}`
+      : dragState?.source.kind === 'pool'
+        ? `${dragState.source.item.subjectTitle ? `${dragState.source.item.subjectTitle} · ` : ''}${formatMinutesCompact(dragState.source.item.suggestedMinutes ?? 45)}${(dragState.source.item.suggestedQuestions ?? 0) > 0 ? ` · ${dragState.source.item.suggestedQuestions} soru` : ''}`
+        : '';
 
   return (
     <div className="flex flex-col gap-3 min-w-0">
-      {/* Mobil Görünüm (< lg) */}
+      {/* Mobil Görünüm (< lg): Havuz + 7 Gün Sekmeleri */}
       <div className="flex flex-col gap-3 lg:hidden min-w-0">
         <ResponsiveTabs
           tabs={mobileTabs}
-          activeTab={String(mobileDay)}
-          onChange={(tabId) => setMobileDay(Number(tabId) as ProgramDayOfWeek)}
+          activeTab={mobileTab}
+          onChange={(tabId) => setMobileTab(tabId)}
           ariaLabel={t('weeklyProgram.board.dayTabsAria')}
           variant="pills"
           mobileMode="scroll"
           size="sm"
           idPrefix="weekly-program-days"
         />
-        {activeMobileDayMeta && renderDayColumn(activeMobileDayMeta.dayOfWeek, activeMobileDayMeta.dateIso)}
+        {mobileTab === 'pool' && showPoolColumn
+          ? renderPoolColumn()
+          : activeMobileDayMeta && renderDayColumn(activeMobileDayMeta.dayOfWeek, activeMobileDayMeta.dateIso)}
       </div>
 
-      {/* Masaüstü Görünüm (>= lg) */}
-      <div ref={boardScrollRef} className="hidden lg:block w-full max-w-full overflow-x-auto pb-2">
-        <div className="grid grid-cols-[repeat(7,minmax(220px,1fr))] gap-3 items-start">
+      {/* Masaüstü Görünüm (>= lg): 4+4 Simetrik 2 Satırlı Tahta ([Havuz, Gün 1-3] + [Gün 4-7]) */}
+      <div className="hidden lg:block w-full max-w-full pb-2 min-w-0">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 items-start">
+          {showPoolColumn && renderPoolColumn()}
           {weekDescriptor.days.map((d) => renderDayColumn(d.dayOfWeek, d.dateIso))}
         </div>
       </div>
 
-      {/* Ekran Geneli Portal Sürükle-Bırak Önizleme Katmanı — Kutu Dışına Çıkılsa Bile Asla Kaybolmaz */}
+      {/* Ekran Geneli Portal Sürükle-Bırak Önizleme Katmanı */}
       {dragState?.isDragging && typeof document !== 'undefined' && createPortal(
         <div
           aria-live="polite"
@@ -644,19 +999,11 @@ export const WeeklyProgramBoard: React.FC<WeeklyProgramBoardProps> = ({
           <div className="flex items-center justify-between gap-2 text-[10px] font-semibold">
             <span className="inline-flex items-center gap-1 text-[var(--accent-primary)]">
               <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>
-                {dragDestinationMeta
-                  ? `Bırakılacak Gün: ${dragDestinationMeta.dayName} (${formatShortDayDate(dragDestinationMeta.dateIso)})`
-                  : 'Bir gün sütununun üzerine getirin'}
-              </span>
+              <span>{dragDestinationLabel}</span>
             </span>
           </div>
-          <p className="mt-1 truncate text-xs font-semibold text-[var(--text-primary)]">{dragState.block.title}</p>
-          <p className="mt-0.5 text-[11px] text-[var(--text-muted)] tabular-nums">
-            {dragState.block.subjectTitle ? `${dragState.block.subjectTitle} · ` : ''}
-            {formatMinutesCompact(dragState.block.plannedMinutes)}
-            {dragState.block.targetQuestions > 0 ? ` · ${dragState.block.targetQuestions} soru` : ''}
-          </p>
+          <p className="mt-1 truncate text-xs font-semibold text-[var(--text-primary)]">{dragPreviewTitle}</p>
+          <p className="mt-0.5 text-[11px] text-[var(--text-muted)] tabular-nums">{dragPreviewSubtitle}</p>
         </div>,
         document.body
       )}

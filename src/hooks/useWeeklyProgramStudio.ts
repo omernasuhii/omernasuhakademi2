@@ -22,6 +22,7 @@ import {
   applyDraftBlockMutation, applyOptimisticBlockExecution, classifyWeeklyProgramError,
   createEmptyCoachDraftDocument, createEmptyWeeklyProgramDocument, listAccessibleWeeklyTemplates,
   listDynamicProgramTaskTypes, listRecentStudentWeeklySummaries, listStudentActiveBooks,
+  loadStudentDynamicSubjectMultipliers,
   normalizeExtendedBlockFields, reconcileServerProgramWithDraft, subscribeCoachProgramDraft,
   subscribeWeeklyProgram, WEEKLY_PROGRAM_COLLECTIONS,
   type LiveCoachDraftDocument, type LiveWeeklyProgramBlock, type LiveWeeklyProgramDocument,
@@ -35,7 +36,7 @@ import { LINK_ACCESS_STATUSES, PROVIDER_ROLES } from '@/lib/types/constants';
 import { formatIstanbulDateIso } from '@/lib/utils/firestore-safe';
 import {
   computeWeightedWeeklyProgramMetrics, DEFAULT_PROGRAM_TASK_TYPES,
-  type DynamicProgramTaskTypeConfig, type WeightedWeeklyProgramMetrics,
+  type DynamicProgramTaskTypeConfig, type DynamicSubjectMultiplierSummary, type WeightedWeeklyProgramMetrics,
 } from '@/lib/utils/program-calculations';
 import type { SpacedRepetitionModel } from '@/lib/utils/program-spaced-repetition';
 import {
@@ -78,6 +79,7 @@ export interface UseWeeklyProgramStudioReturn {
   workingDayCoachNotes: Partial<Record<ProgramDayOfWeek, string>>;
   dayStudentNotes: Partial<Record<ProgramDayOfWeek, string>>;
   workingSummary: WeeklyProgramSummary; weightedMetrics: WeightedWeeklyProgramMetrics;
+  subjectMultipliers: DynamicSubjectMultiplierSummary;
   availableTaskTypes: DynamicProgramTaskTypeConfig[]; studentActiveBooks: StudentActiveBookOption[];
   hasActiveCoachLink: boolean; activeCoachLinkId: string | null;
   allowStudentSelfProgramTasks: boolean; isUpdatingStudentSelfPermission: boolean;
@@ -110,7 +112,12 @@ export interface UseWeeklyProgramStudioReturn {
   copyWeek: (input: CopyWeekParams) => Promise<CopyWeekProgramResult | null>;
   logBlockExecution: (input: LogBlockExecutionParams) => Promise<UpdateStudentTaskProgressResult | null>;
   logStopwatchSession: (input: Omit<LogTaskStopwatchSessionInput, 'studentUid' | 'weekStartIso'>) => Promise<LogTaskStopwatchSessionResult | null>;
-  carryOverToNextWeek: (options?: { blockIds?: string[]; targetDayStrategy?: 'preserve_day' | 'start_of_week'; navigateAfter?: boolean }) => Promise<CarryOverWeeklyProgramBlocksResult | null>;
+  carryOverToNextWeek: (options?: {
+    blockIds?: string[];
+    targetDayStrategy?: 'preserve_day' | 'start_of_week';
+    markSourceAsCarriedOver?: boolean;
+    navigateAfter?: boolean;
+  }) => Promise<CarryOverWeeklyProgramBlocksResult | null>;
   refreshTemplates: () => Promise<WeeklyProgramTemplateItem[]>;
   saveTemplate: (input: SaveWeeklyProgramTemplateInput) => Promise<SaveWeeklyProgramTemplateResult | null>;
   applyTemplate: (input: Omit<ApplyWeeklyProgramTemplateInput, 'studentUid' | 'targetWeekStartIso'> & { targetWeekStartIso?: string }) => Promise<ApplyWeeklyProgramTemplateResult | null>;
@@ -246,6 +253,12 @@ export function useWeeklyProgramStudio(options?: UseWeeklyProgramStudioOptions):
   const [isLoadingRecentWeeks, setIsLoadingRecentWeeks] = useState(false);
   const [availableTaskTypes, setAvailableTaskTypes] = useState<DynamicProgramTaskTypeConfig[]>(DEFAULT_TASK_TYPE_LIST);
   const [studentActiveBooks, setStudentActiveBooks] = useState<StudentActiveBookOption[]>([]);
+  const [subjectMultipliers, setSubjectMultipliers] = useState<DynamicSubjectMultiplierSummary>({
+    entries: [],
+    byKey: {},
+    flatMultipliers: {},
+    evaluatedExamCount: 0,
+  });
   const [lastError, setLastError] = useState<WeeklyProgramStudioError | null>(null);
 
   const useCoachDraftSource =
@@ -291,8 +304,14 @@ export function useWeeklyProgramStudio(options?: UseWeeklyProgramStudioOptions):
     [weekDescriptor.weekStartIso, workingBlocks]
   );
   const weightedMetrics = useMemo(
-    () => computeWeightedWeeklyProgramMetrics({ weekStartIso: weekDescriptor.weekStartIso, blocks: workingBlocks, customTaskTypes: availableTaskTypes }),
-    [weekDescriptor.weekStartIso, workingBlocks, availableTaskTypes]
+    () =>
+      computeWeightedWeeklyProgramMetrics({
+        weekStartIso: weekDescriptor.weekStartIso,
+        blocks: workingBlocks,
+        customTaskTypes: availableTaskTypes,
+        subjectMultipliers: subjectMultipliers.flatMultipliers,
+      }),
+    [weekDescriptor.weekStartIso, workingBlocks, availableTaskTypes, subjectMultipliers.flatMultipliers]
   );
   const publishState: WeeklyProgramPublishState = serverProgram.exists ? serverProgram.publishState : 'draft';
   const hasPendingDraftRevision =
@@ -362,6 +381,39 @@ export function useWeeklyProgramStudio(options?: UseWeeklyProgramStudioOptions):
     listStudentActiveBooks(targetStudentUid).then((books) => { if (!cancelled) setStudentActiveBooks(books); }).catch(() => { if (!cancelled) setStudentActiveBooks([]); });
     return () => { cancelled = true; };
   }, [targetStudentUid, actorUid]);
+
+  useEffect(() => {
+    if (!targetStudentUid || !actorUid) {
+      setSubjectMultipliers({ entries: [], byKey: {}, flatMultipliers: {}, evaluatedExamCount: 0 });
+      return;
+    }
+    let cancelled = false;
+    const sel = activeStudentState.selectedStudent?.studentUid === targetStudentUid ? activeStudentState.selectedStudent : null;
+    const trackHint =
+      sel?.trackLabel ??
+      (actorRoleId === 'student' && targetStudentUid === actorUid
+        ? (authState.profile?.studentProfile?.trackId ?? authState.profile?.studentProfile?.branchCode ?? null)
+        : null);
+    loadStudentDynamicSubjectMultipliers({
+      studentUid: targetStudentUid,
+      studentTrackId: trackHint,
+      maxRecentGeneralExams: 4,
+    })
+      .then((res) => { if (!cancelled) setSubjectMultipliers(res); })
+      .catch(() => {
+        if (!cancelled) {
+          setSubjectMultipliers({ entries: [], byKey: {}, flatMultipliers: {}, evaluatedExamCount: 0 });
+        }
+      });
+    return () => { cancelled = true; };
+  }, [
+    targetStudentUid,
+    actorUid,
+    actorRoleId,
+    activeStudentState.selectedStudent,
+    authState.profile?.studentProfile?.trackId,
+    authState.profile?.studentProfile?.branchCode,
+  ]);
 
   const appendStudentActiveBook = useCallback((book: StudentActiveBookOption) => {
     setStudentActiveBooks((prev) => {
@@ -733,7 +785,13 @@ export function useWeeklyProgramStudio(options?: UseWeeklyProgramStudioOptions):
     if (!permissions.canManagePlan) { setLastError(toStudioError(actorRoleId === 'parent' ? 'PARENT_READ_ONLY' : 'ACCESS_DENIED')); return null; }
     setIsCarryingOver(true); setLastError(null);
     try {
-      const res = await callCarryOverWeeklyProgramBlocks({ studentUid: targetStudentUid, sourceWeekStartIso: weekDescriptor.weekStartIso, blockIds: carryOpts?.blockIds, targetDayStrategy: carryOpts?.targetDayStrategy });
+      const res = await callCarryOverWeeklyProgramBlocks({
+        studentUid: targetStudentUid,
+        sourceWeekStartIso: weekDescriptor.weekStartIso,
+        blockIds: carryOpts?.blockIds,
+        targetDayStrategy: carryOpts?.targetDayStrategy,
+        markSourceAsCarriedOver: carryOpts?.markSourceAsCarriedOver,
+      });
       void refreshRecentWeeks();
       if (carryOpts?.navigateAfter) goToNextWeek();
       return res;
@@ -764,7 +822,7 @@ export function useWeeklyProgramStudio(options?: UseWeeklyProgramStudioOptions):
   return {
     actorUid, actorRoleId, targetStudentUid, weekDescriptor, permissions, canEditBlock, serverProgram, coachDraft,
     publishState, hasPendingDraftRevision, workingBlocks, workingCoachGoalNote,
-    workingDayCoachNotes, dayStudentNotes, workingSummary, weightedMetrics,
+    workingDayCoachNotes, dayStudentNotes, workingSummary, weightedMetrics, subjectMultipliers,
     availableTaskTypes, studentActiveBooks,
     hasActiveCoachLink, activeCoachLinkId: activeCoachLink?.id ?? null,
     allowStudentSelfProgramTasks, isUpdatingStudentSelfPermission,

@@ -1,11 +1,19 @@
 // FILE: src/components/program/WeeklyProgramKpiBar.tsx
 import React from 'react';
-import { AlertTriangle, CheckCircle2, Clock, ShieldCheck, Target } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, Flame, ShieldCheck, Target } from 'lucide-react';
 import { useI18nStore } from '@/lib/stores/i18n.store';
+import {
+  resolveBlockSubjectMultiplier,
+  WEAK_SUBJECT_MULTIPLIER_THRESHOLD,
+  type DynamicSubjectMultiplierSummary,
+  type WeightedWeeklyProgramMetrics,
+} from '@/lib/utils/program-calculations';
 import type { WeeklyProgramSummary } from '@/lib/utils/weekly-program-engine';
 
 export interface WeeklyProgramKpiBarProps {
   summary: WeeklyProgramSummary;
+  weightedMetrics?: WeightedWeeklyProgramMetrics | null;
+  subjectMultipliers?: DynamicSubjectMultiplierSummary | null;
   activeSubjectFilter: string | null;
   onSelectSubjectFilter: (subjectKey: string | null) => void;
 }
@@ -25,12 +33,14 @@ export function formatMinutesCompact(minutes: number): string {
 }
 
 export const WeeklyProgramKpiBar: React.FC<WeeklyProgramKpiBarProps> = ({
-  summary, activeSubjectFilter, onSelectSubjectFilter,
+  summary, weightedMetrics, subjectMultipliers, activeSubjectFilter, onSelectSubjectFilter,
 }) => {
   const { t } = useI18nStore();
   const hasConflicts = summary.conflictCount > 0;
   const hasOverdue = summary.overdueUnfinishedBlocks > 0;
   const isHealthy = !hasConflicts && !hasOverdue;
+  const videoRow = weightedMetrics?.totalsByTaskType.find((row) => row.taskTypeId === 'video_lesson') ?? null;
+  const weakMultiplierEntries = (subjectMultipliers?.entries ?? []).filter((e) => e.isWeakArea).slice(0, 6);
 
   return (
     <section className="flex flex-col gap-3 min-w-0">
@@ -53,6 +63,15 @@ export const WeeklyProgramKpiBar: React.FC<WeeklyProgramKpiBarProps> = ({
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-surface-elevated)]">
             <div className="h-full rounded-full bg-[var(--accent-primary)] transition-all duration-300" style={{ width: `${Math.min(100, Math.max(0, summary.blockCompletionPercent))}%` }} />
           </div>
+          {weightedMetrics && weightedMetrics.toDateActiveDaysCount > 0 && (
+            <p className="text-[11px] text-[var(--text-muted)] tabular-nums">
+              Bugüne kadar ağırlıklı başarı:{' '}
+              <strong className="font-semibold text-[var(--text-primary)]">
+                %{Math.round(weightedMetrics.toDateWeightedCompletionPercent)}
+              </strong>{' '}
+              ({weightedMetrics.toDateActiveDaysCount} gün)
+            </p>
+          )}
         </article>
 
         <article className={CARD_CLS}>
@@ -70,6 +89,11 @@ export const WeeklyProgramKpiBar: React.FC<WeeklyProgramKpiBarProps> = ({
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-surface-elevated)]">
             <div className="h-full rounded-full bg-[var(--accent-secondary)] transition-all duration-300" style={{ width: `${Math.min(100, Math.max(0, summary.minuteCompletionPercent))}%` }} />
           </div>
+          {videoRow && videoRow.plannedMinutes > 0 && (
+            <p className="text-[11px] text-[var(--text-muted)] tabular-nums">
+              Video ders: <strong className="font-medium text-[var(--text-secondary)]">{videoRow.blockCount} video · {formatMinutesCompact(videoRow.plannedMinutes)}</strong>
+            </p>
+          )}
         </article>
 
         <article className={CARD_CLS}>
@@ -120,10 +144,18 @@ export const WeeklyProgramKpiBar: React.FC<WeeklyProgramKpiBarProps> = ({
               )}
             </div>
           )}
+          {weakMultiplierEntries.length > 0 && (
+            <p className="flex items-center gap-1 text-[11px] text-[var(--text-muted)] tabular-nums">
+              <Flame className="h-3 w-3 shrink-0 text-[var(--status-warning)]" aria-hidden="true" />
+              <span className="truncate">
+                Son {subjectMultipliers?.evaluatedExamCount ?? 0} genel deneme · {weakMultiplierEntries.length} öncelikli ders
+              </span>
+            </p>
+          )}
         </article>
       </div>
 
-      {/* Ders Filtresi Şeridi */}
+      {/* Ders Filtresi Şeridi + Dinamik Çarpan Rozetleri */}
       {summary.bySubject.length > 0 && (
         <div role="group" aria-label={t('weeklyProgram.kpi.subjectFilterAria')} className="flex flex-wrap items-center gap-1.5 min-w-0">
           <button type="button" aria-pressed={activeSubjectFilter === null} onClick={() => onSelectSubjectFilter(null)} className={`${CHIP_BASE} ${activeSubjectFilter === null ? CHIP_ACTIVE : CHIP_IDLE}`}>
@@ -132,9 +164,22 @@ export const WeeklyProgramKpiBar: React.FC<WeeklyProgramKpiBarProps> = ({
           </button>
           {summary.bySubject.map((subj) => {
             const isActive = activeSubjectFilter === subj.subjectKey;
+            const mult = resolveBlockSubjectMultiplier(
+              { subjectId: subj.subjectKey, subjectTitle: subj.subjectTitle },
+              subjectMultipliers?.flatMultipliers
+            );
+            const isWeak = mult > WEAK_SUBJECT_MULTIPLIER_THRESHOLD;
             return (
               <button key={subj.subjectKey} type="button" aria-pressed={isActive} onClick={() => onSelectSubjectFilter(isActive ? null : subj.subjectKey)} className={`${CHIP_BASE} ${isActive ? CHIP_ACTIVE : CHIP_IDLE}`}>
                 <span className="max-w-[140px] truncate">{subj.subjectTitle}</span>
+                {isWeak && (
+                  <span
+                    title="Son genel denemelerde gelişim öncelikli ders çarpanı"
+                    className="rounded px-1 py-0.5 text-[10px] font-semibold bg-[var(--status-warning-soft)] text-[var(--status-warning)] tabular-nums"
+                  >
+                    x{mult.toFixed(2)}
+                  </span>
+                )}
                 <span className="text-[11px] opacity-75 tabular-nums">
                   {formatMinutesCompact(subj.plannedMinutes)} · %{subj.completionPercent}
                 </span>

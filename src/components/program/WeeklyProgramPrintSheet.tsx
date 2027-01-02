@@ -23,6 +23,8 @@ export interface WeeklyProgramPrintSheetProps {
   studentDisplayName: string;
   studentSubtitle?: string | null;
   coachGoalNote: string | null;
+  dayCoachNotesByDay?: Partial<Record<ProgramDayOfWeek, string>>;
+  dayStudentNotesByDay?: Partial<Record<ProgramDayOfWeek, string>>;
   blocks: readonly ProgramCardBlock[];
   summary: WeeklyProgramSummary;
   weightedWeeklyPercent?: number;
@@ -67,7 +69,8 @@ function sortPrintBlocks(blocks: readonly ProgramCardBlock[]): ProgramCardBlock[
 }
 
 export const WeeklyProgramPrintSheet: React.FC<WeeklyProgramPrintSheetProps> = ({
-  weekDescriptor, studentDisplayName, studentSubtitle, coachGoalNote, blocks, summary,
+  weekDescriptor, studentDisplayName, studentSubtitle, coachGoalNote,
+  dayCoachNotesByDay, dayStudentNotesByDay, blocks, summary,
   weightedWeeklyPercent, streak, isParentView = false,
 }) => {
   const { t } = useI18nStore();
@@ -135,6 +138,8 @@ export const WeeklyProgramPrintSheet: React.FC<WeeklyProgramPrintSheetProps> = (
             const dayInfo = weekDescriptor.days.find((d) => d.dayOfWeek === day);
             const dayBlocks = groupedByDay.get(day) ?? [];
             const realDow = dayInfo?.dateIso ? getDayOfWeekFromIsoDate(dayInfo.dateIso) : day;
+            const dayCoachNote = dayCoachNotesByDay?.[day]?.trim() ?? '';
+            const dayStudentNote = dayStudentNotesByDay?.[day]?.trim() ?? '';
             return (
               <div key={`print-day-${day}`} className="focuson-print-day">
                 <div className="mb-1.5 border-b border-slate-200 pb-1">
@@ -181,12 +186,38 @@ export const WeeklyProgramPrintSheet: React.FC<WeeklyProgramPrintSheetProps> = (
                     );
                   })
                 )}
+
+                {(dayCoachNote || dayStudentNote) && (
+                  <div className="mt-1.5 border-t border-slate-200 pt-1 text-[8.5px] text-slate-600">
+                    {dayCoachNote && (
+                      <div><strong className="text-slate-800">Koç:</strong> {truncateNote(dayCoachNote, 90)}</div>
+                    )}
+                    {dayStudentNote && (
+                      <div><strong className="text-slate-800">Öğrenci:</strong> {truncateNote(dayStudentNote, 90)}</div>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}
         </div>
 
-        <div className="focuson-print-eval mt-3 rounded border border-slate-300 p-2">
+        {summary.bySubject.length > 0 && (
+          <div className="focuson-print-eval mt-2 rounded border border-slate-300 bg-slate-50/70 px-2.5 py-1.5">
+            <div className="mb-1 text-[9.5px] font-bold text-slate-900">Haftalık Ders Dağılım Özeti</div>
+            <div className="flex flex-wrap gap-x-3 gap-y-1 text-[9px] text-slate-700">
+              {summary.bySubject.map((subj) => (
+                <span key={subj.subjectKey}>
+                  <strong>{subj.subjectTitle}:</strong>{' '}
+                  {subj.targetQuestions > 0 ? `${subj.targetQuestions} soru · ` : ''}
+                  {formatMinutesCompact(subj.plannedMinutes)} ({subj.blockCount} görev)
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="focuson-print-eval mt-2.5 rounded border border-slate-300 p-2">
           <div className="mb-1.5 text-[10px] font-bold text-slate-900">{t('weeklyProgram.print.evaluationBoxTitle')}</div>
           <div className="grid grid-cols-3 gap-3 text-[9.5px] text-slate-700">
             <div className="min-h-[34px] border-t border-slate-200 pt-1">{t('weeklyProgram.print.studentSignLabel')}</div>

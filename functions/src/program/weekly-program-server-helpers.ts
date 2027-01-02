@@ -36,6 +36,8 @@ export interface ServerWeeklyProgramBlock {
   spacedRepetitionEnabled: boolean; spacedRepetitionSourceBlockId: string | null; spacedRepetitionOffsetDays: number | null;
   awaitingResultSinceIso: string | null; linkedExamResultId: string | null; examPenaltyAppliedAtIso: string | null;
   requiresExamResultOnComplete: boolean; stopwatchSecondsTotal: number; stopwatchSessionCount: number; lastStopwatchAtMs: number | null;
+  isExtra?: boolean; videoId?: string | null; videoUrl?: string | null; channelTitle?: string | null;
+  splitIndex?: number | null; totalSplits?: number | null;
 }
 export interface ServerDayTimeConflict { dayOfWeek: ServerProgramDayOfWeek; blockIdA: string; blockIdB: string; overlapStartMinute: number; overlapEndMinute: number; overlapMinutes: number; }
 export interface ServerWeeklyProgramSummary {
@@ -208,6 +210,12 @@ export function sanitizeServerProgramBlock(raw: unknown, actorUid: string, index
     stopwatchSecondsTotal: clampInt(raw.stopwatchSecondsTotal, 0, 10_000_000, 0),
     stopwatchSessionCount: clampInt(raw.stopwatchSessionCount, 0, 100_000, 0),
     lastStopwatchAtMs,
+    isExtra: raw.isExtra === true ? true : undefined,
+    videoId: cleanTextField(raw.videoId, 64) ?? undefined,
+    videoUrl: cleanTextField(raw.videoUrl, 300) ?? undefined,
+    channelTitle: cleanTextField(raw.channelTitle, 140) ?? undefined,
+    splitIndex: nullableClampInt(raw.splitIndex, 14) ?? undefined,
+    totalSplits: nullableClampInt(raw.totalSplits, 14) ?? undefined,
   });
 }
 
@@ -233,7 +241,7 @@ function stableStringifyServer(value: unknown): string {
   return 'null';
 }
 export const computeServerProgramContentHash = (weekStartIso: string, blocks: readonly ServerWeeklyProgramBlock[]): string =>
-  createHash('sha256').update(stableStringifyServer({ weekStartIso: resolveServerIstanbulWeek(weekStartIso).weekStartIso, blocks: sortServerProgramBlocks(blocks) })).digest('hex');
+  createHash('sha256').update(stableStringifyServer({ weekStartIso: resolveServerRollingWindow(weekStartIso).weekStartIso, blocks: sortServerProgramBlocks(blocks) })).digest('hex');
 
 function resolveServerBlockWeightAndRatio(b: ServerWeeklyProgramBlock): { weight: number; ratio: number } {
   if (b.blockType === 'break' || b.status === 'carried_over') return { weight: 0, ratio: 0 };
@@ -268,13 +276,15 @@ export function computeServerSingleDayWeightedMetrics(params: {
     activeTaskCount += 1;
     if (b.status === 'completed') completedTaskCount += 1;
     if (b.status === 'awaiting_result') awaitingResultCount += 1;
-    totalWeightRaw += weight;
+    if (b.isExtra !== true) {
+      totalWeightRaw += weight;
+    }
     earnedWeightRaw += weight * ratio;
   }
   const totalWeight = Math.round(totalWeightRaw * 1000) / 1000;
   const earnedWeight = Math.round(earnedWeightRaw * 1000) / 1000;
-  const weightedCompletionPercent = totalWeight > 0 ? Math.min(100, Math.max(0, Math.round((earnedWeight / totalWeight) * 1000) / 10)) : 0;
-  const hasActiveTasks = activeTaskCount > 0 && totalWeight > 0;
+  const weightedCompletionPercent = totalWeight > 0 ? Math.min(100, Math.max(0, Math.round((earnedWeight / totalWeight) * 1000) / 10)) : (earnedWeight > 0 ? 100 : 0);
+  const hasActiveTasks = activeTaskCount > 0 && (totalWeight > 0 || earnedWeight > 0);
   return { activeTaskCount, completedTaskCount, awaitingResultCount, totalWeight, earnedWeight, weightedCompletionPercent, hasActiveTasks, meetsStreakThreshold: hasActiveTasks && weightedCompletionPercent >= threshold };
 }
 

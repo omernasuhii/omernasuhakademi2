@@ -2,7 +2,7 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { Forward, Info, Loader2, Lock, X } from 'lucide-react';
 import { useI18nStore } from '@/lib/stores/i18n.store';
-import { shiftRollingWindow, type IstanbulWeekDescriptor } from '@/lib/utils/weekly-program-calendar';
+import { getDayOfWeekFromIsoDate, shiftRollingWindow, type IstanbulWeekDescriptor } from '@/lib/utils/weekly-program-calendar';
 import {
   sortDayProgramBlocks, type ProgramBlockStatus, type WeeklyProgramBlock, type WeeklyProgramPermissionSet,
 } from '@/lib/utils/weekly-program-engine';
@@ -126,6 +126,8 @@ export const ProgramCarryOverModal: React.FC<ProgramCarryOverModalProps> = ({
               <div className="flex max-h-56 flex-col gap-1.5 overflow-y-auto pr-1">
                 {eligibleItems.map(({ block, isLockedForActor, remainingMinutes, remainingQuestions }) => {
                   const checked = !isLockedForActor && selectedSet.has(block.id);
+                  const dayMeta = sourceWeekDescriptor.days.find((d) => d.dayOfWeek === block.dayOfWeek);
+                  const realDow = dayMeta ? getDayOfWeekFromIsoDate(dayMeta.dateIso) : block.dayOfWeek;
                   return (
                     <label
                       key={block.id}
@@ -142,7 +144,7 @@ export const ProgramCarryOverModal: React.FC<ProgramCarryOverModalProps> = ({
                         <span className="flex items-center justify-between gap-2 min-w-0">
                           <span className="truncate font-semibold text-[var(--text-primary)]">{block.title}</span>
                           <span className="shrink-0 text-[11px] text-[var(--text-muted)] tabular-nums">
-                            {t(`weeklyProgram.daysShort.${block.dayOfWeek}`)} · {formatMinutesCompact(block.plannedMinutes)}
+                            {t(`weeklyProgram.daysShort.${realDow}`)} · {formatMinutesCompact(block.plannedMinutes)}
                           </span>
                         </span>
                         {block.status === 'partial' && (

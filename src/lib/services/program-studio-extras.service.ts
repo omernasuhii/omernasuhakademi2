@@ -40,6 +40,9 @@ export interface PersistentTaskPoolItem {
   suggestedQuestions: number | null;
   splitMode: 'auto' | 'manual';
   splitDays: number;
+  videoId?: string | null;
+  videoUrl?: string | null;
+  channelTitle?: string | null;
 }
 
 export interface CoachAiPromptPreset {
@@ -388,15 +391,23 @@ export async function syncPublishedBlocksToStudentBooks(params: {
 
   for (const blk of params.blocks) {
     if (!blk.bookId || isVirtualBookId(blk.bookId) || !blk.topicId) continue;
+    const isCompleted = blk.status === 'completed';
+    const solvedDelta = isCompleted
+      ? Math.max(Math.trunc(blk.completedQuestions || 0), Math.trunc(blk.targetQuestions || 0))
+      : Math.trunc(blk.completedQuestions || 0);
+    if (!isCompleted && solvedDelta <= 0) continue;
+
     const entry = groupedByBook.get(blk.bookId) ?? {
       topicIds: new Set<string>(),
       questionsByTopic: new Map<string, number>(),
     };
-    entry.topicIds.add(blk.topicId);
-    if (blk.targetQuestions > 0) {
+    if (isCompleted) {
+      entry.topicIds.add(blk.topicId);
+    }
+    if (solvedDelta > 0) {
       entry.questionsByTopic.set(
         blk.topicId,
-        (entry.questionsByTopic.get(blk.topicId) ?? 0) + Math.trunc(blk.targetQuestions)
+        (entry.questionsByTopic.get(blk.topicId) ?? 0) + solvedDelta
       );
     }
     groupedByBook.set(blk.bookId, entry);
@@ -550,6 +561,8 @@ export async function requestAiTaskPoolDistribution(params: {
   idealTasksPerDay: number;
   preserveVideoOrder: boolean;
   prioritizeMockExams: boolean;
+  prioritizeWeakSubjects?: boolean;
+  subjectMultipliers?: Record<string, number>;
   coachInstruction: string;
   items: readonly PersistentTaskPoolItem[];
   defaultMinutes: number;
@@ -567,6 +580,8 @@ export async function requestAiTaskPoolDistribution(params: {
     idealTasksPerDay: params.idealTasksPerDay,
     preserveVideoOrder: params.preserveVideoOrder,
     prioritizeMockExams: params.prioritizeMockExams,
+    prioritizeWeakSubjects: params.prioritizeWeakSubjects,
+    subjectMultipliers: params.subjectMultipliers,
     coachInstruction: params.coachInstruction,
     items: params.items.map((it) => ({
       id: it.key,

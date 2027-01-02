@@ -37,10 +37,20 @@ function parseTaskList(raw, slot, actorUid) {
     }
     return out;
 }
+const WEEKLY_GOAL_NOTE_ROLE = 'coach_weekly_goal';
 function readNoteFromDay(data, field) {
     const notes = data?.providerNotes;
     if (!(0, weekly_program_server_helpers_js_1.isPlainRecord)(notes))
         return null;
+    // Önce haftalık hedef notu için ayrılmış anahtarı oku (1. gün koç notu ile çakışmayı önler)
+    for (const [key, entry] of Object.entries(notes)) {
+        if ((key.startsWith('weekly_goal_') || ((0, weekly_program_server_helpers_js_1.isPlainRecord)(entry) && entry.role === WEEKLY_GOAL_NOTE_ROLE)) && (0, weekly_program_server_helpers_js_1.isPlainRecord)(entry)) {
+            const v = (0, weekly_program_server_helpers_js_1.cleanTextField)(entry[field], 600);
+            if (v)
+                return v;
+        }
+    }
+    // Geriye dönük uyumluluk: eski kayıtlarda role === 'coach' altında saklanan notu yedek olarak oku
     for (const entry of Object.values(notes)) {
         if ((0, weekly_program_server_helpers_js_1.isPlainRecord)(entry) && entry.role === COACH_NOTE_ROLE) {
             const v = (0, weekly_program_server_helpers_js_1.cleanTextField)(entry[field], 600);
@@ -126,7 +136,8 @@ function txWriteWindow(tx, state, p) {
         }
         if (isAnchor && p.goalNote !== undefined) {
             const field = p.target === 'draft' ? 'draftNote' : 'note';
-            base.providerNotes = { [p.actorUid]: { role: COACH_NOTE_ROLE, [field]: p.goalNote } };
+            const goalKey = `weekly_goal_${p.actorUid}`;
+            base.providerNotes = { [goalKey]: { role: WEEKLY_GOAL_NOTE_ROLE, [field]: p.goalNote } };
         }
         tx.set(day.ref, (0, weekly_program_server_helpers_js_1.stripUndefinedDeepServer)(base), { merge: true });
     }

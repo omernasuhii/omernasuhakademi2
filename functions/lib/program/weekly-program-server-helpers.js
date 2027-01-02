@@ -200,6 +200,12 @@ function sanitizeServerProgramBlock(raw, actorUid, index) {
         stopwatchSecondsTotal: (0, exports.clampInt)(raw.stopwatchSecondsTotal, 0, 10_000_000, 0),
         stopwatchSessionCount: (0, exports.clampInt)(raw.stopwatchSessionCount, 0, 100_000, 0),
         lastStopwatchAtMs,
+        isExtra: raw.isExtra === true ? true : undefined,
+        videoId: cleanTextField(raw.videoId, 64) ?? undefined,
+        videoUrl: cleanTextField(raw.videoUrl, 300) ?? undefined,
+        channelTitle: cleanTextField(raw.channelTitle, 140) ?? undefined,
+        splitIndex: (0, exports.nullableClampInt)(raw.splitIndex, 14) ?? undefined,
+        totalSplits: (0, exports.nullableClampInt)(raw.totalSplits, 14) ?? undefined,
     });
 }
 const sortServerProgramBlocks = (blocks) => [...blocks].sort((a, b) => {
@@ -230,7 +236,7 @@ function stableStringifyServer(value) {
     }
     return 'null';
 }
-const computeServerProgramContentHash = (weekStartIso, blocks) => (0, node_crypto_1.createHash)('sha256').update(stableStringifyServer({ weekStartIso: resolveServerIstanbulWeek(weekStartIso).weekStartIso, blocks: (0, exports.sortServerProgramBlocks)(blocks) })).digest('hex');
+const computeServerProgramContentHash = (weekStartIso, blocks) => (0, node_crypto_1.createHash)('sha256').update(stableStringifyServer({ weekStartIso: resolveServerRollingWindow(weekStartIso).weekStartIso, blocks: (0, exports.sortServerProgramBlocks)(blocks) })).digest('hex');
 exports.computeServerProgramContentHash = computeServerProgramContentHash;
 function resolveServerBlockWeightAndRatio(b) {
     if (b.blockType === 'break' || b.status === 'carried_over')
@@ -274,13 +280,15 @@ function computeServerSingleDayWeightedMetrics(params) {
             completedTaskCount += 1;
         if (b.status === 'awaiting_result')
             awaitingResultCount += 1;
-        totalWeightRaw += weight;
+        if (b.isExtra !== true) {
+            totalWeightRaw += weight;
+        }
         earnedWeightRaw += weight * ratio;
     }
     const totalWeight = Math.round(totalWeightRaw * 1000) / 1000;
     const earnedWeight = Math.round(earnedWeightRaw * 1000) / 1000;
-    const weightedCompletionPercent = totalWeight > 0 ? Math.min(100, Math.max(0, Math.round((earnedWeight / totalWeight) * 1000) / 10)) : 0;
-    const hasActiveTasks = activeTaskCount > 0 && totalWeight > 0;
+    const weightedCompletionPercent = totalWeight > 0 ? Math.min(100, Math.max(0, Math.round((earnedWeight / totalWeight) * 1000) / 10)) : (earnedWeight > 0 ? 100 : 0);
+    const hasActiveTasks = activeTaskCount > 0 && (totalWeight > 0 || earnedWeight > 0);
     return { activeTaskCount, completedTaskCount, awaitingResultCount, totalWeight, earnedWeight, weightedCompletionPercent, hasActiveTasks, meetsStreakThreshold: hasActiveTasks && weightedCompletionPercent >= threshold };
 }
 function computeServerWeeklySummary(weekStartIso, blocks) {

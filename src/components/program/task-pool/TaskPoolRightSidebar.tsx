@@ -17,6 +17,7 @@ import type { StudentActiveBookOption } from '@/lib/services/weekly-program.serv
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import type {
   DynamicProgramTaskTypeConfig,
+  DynamicSubjectMultiplierSummary,
   ExtendedWeeklyProgramBlock,
 } from '@/lib/utils/program-calculations';
 import type { SpacedRepetitionModel } from '@/lib/utils/program-spaced-repetition';
@@ -34,12 +35,14 @@ export interface TaskPoolRightSidebarProps {
   isOpen: boolean;
   onToggleOpen: () => void;
   onClose: () => void;
+  requestedTab?: { tab: TaskPoolTabId; seq: number } | null;
   defaultDayOfWeek: ProgramDayOfWeek;
   weekDescriptor: IstanbulWeekDescriptor;
   coachUid: string | null;
   studentDisplayName: string;
   existingWeekBlocks: readonly ExtendedWeeklyProgramBlock[];
   existingDayLoadMinutes: Readonly<Record<number, number>>;
+  subjectMultipliers?: DynamicSubjectMultiplierSummary | null;
   availableTaskTypes: readonly DynamicProgramTaskTypeConfig[];
   studentActiveBooks: readonly StudentActiveBookOption[];
   studentTrackId?: string | null;
@@ -63,12 +66,14 @@ export const TaskPoolRightSidebar: React.FC<TaskPoolRightSidebarProps> = ({
   isOpen,
   onToggleOpen,
   onClose,
+  requestedTab,
   defaultDayOfWeek,
   weekDescriptor,
   coachUid,
   studentDisplayName,
   existingWeekBlocks,
   existingDayLoadMinutes,
+  subjectMultipliers,
   availableTaskTypes,
   studentActiveBooks,
   studentTrackId,
@@ -94,6 +99,14 @@ export const TaskPoolRightSidebar: React.FC<TaskPoolRightSidebarProps> = ({
     onInsertBlocks,
     keepPanelOpenOnInsert: true,
   });
+
+  useEffect(() => {
+    if (!requestedTab) return;
+    controller.setActiveTab(requestedTab.tab);
+    if (requestedTab.tab === 'pool_ai') {
+      controller.setDistributionMode('ai_distribute');
+    }
+  }, [requestedTab?.seq]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -243,6 +256,7 @@ export const TaskPoolRightSidebar: React.FC<TaskPoolRightSidebarProps> = ({
           studentDisplayName={studentDisplayName}
           weekDescriptor={weekDescriptor}
           existingDayLoadMinutes={existingDayLoadMinutes}
+          subjectMultipliers={subjectMultipliers}
           studentActiveBooks={studentActiveBooks}
           studentTrackId={studentTrackId}
           stagedItems={stagedItems}

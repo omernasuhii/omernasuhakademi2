@@ -7,9 +7,11 @@ import {
   CheckCircle2,
   Loader2,
   Scissors,
+  Search,
   Sparkles,
   Trash2,
   Wand2,
+  Zap,
 } from 'lucide-react';
 import {
   readCoachAiPromptPresets,
@@ -21,17 +23,24 @@ import {
 } from '@/lib/services/program-studio-extras.service';
 import { useI18nStore } from '@/lib/stores/i18n.store';
 import {
+  resolveBlockSubjectMultiplier,
+  WEAK_SUBJECT_MULTIPLIER_THRESHOLD,
+  type DynamicSubjectMultiplierSummary,
+} from '@/lib/utils/program-calculations';
+import {
   getDayOfWeekFromIsoDate,
   PROGRAM_DAYS_OF_WEEK,
   type IstanbulWeekDescriptor,
   type ProgramDayOfWeek,
 } from '@/lib/utils/weekly-program-calendar';
+import { formatMinutesCompact } from './WeeklyProgramKpiBar';
 
 export interface TaskPoolAiPanelProps {
   coachUid: string | null;
   studentDisplayName: string;
   weekDescriptor: IstanbulWeekDescriptor;
   existingDayLoadMinutes: Readonly<Record<number, number>>;
+  subjectMultipliers?: DynamicSubjectMultiplierSummary | null;
   stagedItems: readonly PersistentTaskPoolItem[];
   selectedDays: readonly ProgramDayOfWeek[];
   defaultMinutes: number;
@@ -54,6 +63,7 @@ export const TaskPoolAiPanel: React.FC<TaskPoolAiPanelProps> = ({
   studentDisplayName,
   weekDescriptor,
   existingDayLoadMinutes,
+  subjectMultipliers,
   stagedItems,
   selectedDays,
   defaultMinutes,
@@ -71,11 +81,49 @@ export const TaskPoolAiPanel: React.FC<TaskPoolAiPanelProps> = ({
   const [presets, setPresets] = useState<CoachAiPromptPreset[]>(() => readCoachAiPromptPresets(coachUid));
   const [coachInstruction, setCoachInstruction] = useState<string>(presets[0]?.instruction ?? '');
   const [newPresetLabel, setNewPresetLabel] = useState('');
+  const [poolSearch, setPoolSearch] = useState('');
   const [idealTasksPerDay, setIdealTasksPerDay] = useState(4);
   const [preserveVideoOrder, setPreserveVideoOrder] = useState(true);
   const [prioritizeMockExams, setPrioritizeMockExams] = useState(true);
+  const [prioritizeWeakSubjects, setPrioritizeWeakSubjects] = useState(true);
   const [isGenerating, setIsGenerating] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
+
+  const flatMultipliers = subjectMultipliers?.flatMultipliers ?? null;
+
+  const poolStats = useMemo(() => {
+    let totalQuestions = 0;
+    let videoMinutes = 0;
+    let weakSubjectTasks = 0;
+    for (const item of stagedItems) {
+      const isVideo = item.blockType === 'video_lesson' || item.taskTypeId === 'video_lesson';
+      if (isVideo) {
+        videoMinutes += Math.max(0, item.suggestedMinutes ?? defaultMinutes);
+      } else {
+        totalQuestions += Math.max(0, item.suggestedQuestions ?? defaultQuestions);
+      }
+      const mult = resolveBlockSubjectMultiplier(
+        { subjectId: item.subjectId, subjectTitle: item.subjectTitle },
+        flatMultipliers
+      );
+      if (mult > WEAK_SUBJECT_MULTIPLIER_THRESHOLD) weakSubjectTasks += 1;
+    }
+    return {
+      totalTasks: stagedItems.length,
+      totalQuestions,
+      videoMinutes,
+      weakSubjectTasks,
+    };
+  }, [stagedItems, defaultMinutes, defaultQuestions, flatMultipliers]);
+
+  const visibleStagedItems = useMemo(() => {
+    const q = poolSearch.trim().toLocaleLowerCase('tr-TR');
+    if (!q) return stagedItems;
+    return stagedItems.filter((item) => {
+      const hay = `${item.title} ${item.subjectTitle ?? ''} ${item.bookTitle ?? ''} ${item.taskTypeId}`.toLocaleLowerCase('tr-TR');
+      return hay.includes(q);
+    });
+  }, [stagedItems, poolSearch]);
 
   const dayLabels = useMemo<Record<number, string>>(() => {
     const map: Record<number, string> = {};
@@ -133,6 +181,8 @@ export const TaskPoolAiPanel: React.FC<TaskPoolAiPanelProps> = ({
         idealTasksPerDay,
         preserveVideoOrder,
         prioritizeMockExams,
+        prioritizeWeakSubjects,
+        subjectMultipliers: flatMultipliers ? { ...flatMultipliers } : undefined,
         coachInstruction: coachInstruction.trim(),
         items: stagedItems,
         defaultMinutes,
@@ -158,7 +208,54 @@ export const TaskPoolAiPanel: React.FC<TaskPoolAiPanelProps> = ({
   }
 
   return (
-    <div className="flex flex-col gap-4 min-w-0">
+    <div className="flex flex-col gap-3.5 min-w-0">
+      {/* 0) 4'lü Havuz Anlık Özet Şeridi */}
+      <div className="grid grid-cols-2 gap-1.5 text-[11px] tabular-nums">
+        <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]/65 px-2.5 py-1.5">
+          <p className="text-[10px] text-[var(--text-muted)]">Toplam Görev</p>
+          <p className="font-bold text-[var(--text-primary)]">{poolStats.totalTasks} Adet</p>
+        </div>
+        <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]/65 px-2.5 py-1.5">
+          <p className="text-[10px] text-[var(--text-muted)]">Hedef Soru</p>
+          <p className="font-bold text-[var(--text-primary)]">{poolStats.totalQuestions} Soru</p>
+        </div>
+        <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]/65 px-2.5 py-1.5">
+          <p className="text-[10px] text-[var(--text-muted)]">Video Süresi</p>
+          <p className="font-bold text-[var(--text-primary)]">{formatMinutesCompact(poolStats.videoMinutes)}</p>
+        </div>
+        <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]/65 px-2.5 py-1.5">
+          <p className="text-[10px] text-[var(--text-muted)]">Öncelikli Ders</p>
+          <p className="font-bold text-[var(--status-warning)]">{poolStats.weakSubjectTasks} Görev</p>
+        </div>
+      </div>
+
+      {/* Öğrenci Ders Çarpanları Şeridi (Son Genel Denemelerden) */}
+      {subjectMultipliers && subjectMultipliers.entries.length > 0 && (
+        <div className="flex flex-col gap-1.5 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]/45 px-2.5 py-2">
+          <div className="flex items-center justify-between gap-2 text-[10px]">
+            <span className="font-semibold text-[var(--text-secondary)]">
+              Ders Çarpanları (Son {subjectMultipliers.evaluatedExamCount} Genel Deneme)
+            </span>
+            <span className="text-[var(--text-muted)] tabular-nums">{subjectMultipliers.entries.length} ders</span>
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {subjectMultipliers.entries.slice(0, 8).map((entry) => (
+              <span
+                key={entry.subjectKey}
+                title={`Ort. Net: ${entry.averageNet}/${entry.maxQuestions}`}
+                className={`rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                  entry.isWeakArea
+                    ? 'bg-[var(--status-warning-soft)] text-[var(--status-warning)]'
+                    : 'bg-[var(--status-success-soft)] text-[var(--status-success)]'
+                }`}
+              >
+                {entry.subjectTitle}: x{entry.multiplier.toFixed(2)}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* 1) Bekleyen Görev Havuzu & Gün Bölme Ayarları */}
       <div className="flex flex-col gap-2 min-w-0">
         <div className="flex items-center justify-between gap-2">
@@ -166,99 +263,134 @@ export const TaskPoolAiPanel: React.FC<TaskPoolAiPanelProps> = ({
             Havuzdaki Görevler ({stagedItems.length})
           </h3>
           <span className="text-[11px] text-[var(--text-muted)]">
-            Her görev için soru/dk ve gün bölme kuralı ayarlanabilir
+            Soru/dk &amp; gün bölme
           </span>
         </div>
 
+        {stagedItems.length > 3 && (
+          <div className="relative min-w-0">
+            <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+            <input
+              type="text"
+              value={poolSearch}
+              onChange={(e) => setPoolSearch(e.target.value)}
+              placeholder="Havuzda görev, ders veya kitap ara..."
+              className={`${INPUT_CLS} pl-8`}
+            />
+          </div>
+        )}
+
         <div className="flex flex-col gap-1.5 max-h-56 overflow-y-auto pr-1">
-          {stagedItems.map((item) => (
-            <div
-              key={item.key}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]/70 px-3 py-2"
-            >
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-medium text-[var(--text-primary)]">{item.title}</p>
-                <p className="truncate text-[11px] text-[var(--text-muted)]">
-                  {[item.subjectTitle, item.bookTitle, item.subtopicIds.length > 0 ? `${item.subtopicIds.length} alt konu` : null]
-                    .filter(Boolean)
-                    .join(' · ') || item.taskTypeId}
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                <label className="flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
-                  <span>dk</span>
-                  <input
-                    type="number"
-                    min={5}
-                    max={360}
-                    value={item.suggestedMinutes ?? defaultMinutes}
-                    onChange={(e) => {
-                      const val = Math.min(360, Math.max(5, Math.trunc(Number(e.target.value) || defaultMinutes)));
-                      onUpdateItem(item.key, { suggestedMinutes: val });
-                      onChangeAiPreview(null);
-                    }}
-                    className="h-7 w-14 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 text-xs text-[var(--text-primary)] tabular-nums focus:border-[var(--border-focus)] focus:outline-none"
-                  />
-                </label>
-
-                <label className="flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
-                  <span>soru</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={500}
-                    value={item.suggestedQuestions ?? defaultQuestions}
-                    onChange={(e) => {
-                      const val = Math.min(500, Math.max(0, Math.trunc(Number(e.target.value) || 0)));
-                      onUpdateItem(item.key, { suggestedQuestions: val });
-                      onChangeAiPreview(null);
-                    }}
-                    className="h-7 w-14 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 text-xs text-[var(--text-primary)] tabular-nums focus:border-[var(--border-focus)] focus:outline-none"
-                  />
-                </label>
-
-                <div className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5">
-                  <Scissors className="h-3 w-3 text-[var(--text-muted)]" aria-hidden="true" />
-                  <select
-                    aria-label="Gün bölme kuralı"
-                    value={item.splitMode === 'manual' ? String(item.splitDays) : 'auto'}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      if (v === 'auto') {
-                        onUpdateItem(item.key, { splitMode: 'auto', splitDays: 1 });
-                      } else {
-                        onUpdateItem(item.key, { splitMode: 'manual', splitDays: Math.min(7, Math.max(1, Number(v) || 1)) });
-                      }
-                      onChangeAiPreview(null);
-                    }}
-                    className="bg-transparent text-[11px] font-medium text-[var(--text-primary)] focus:outline-none"
-                  >
-                    <option value="auto">Otomatik</option>
-                    <option value="1">1 gün</option>
-                    <option value="2">2 güne böl</option>
-                    <option value="3">3 güne böl</option>
-                    <option value="4">4 güne böl</option>
-                    <option value="5">5 güne böl</option>
-                    <option value="6">6 güne böl</option>
-                    <option value="7">7 güne böl</option>
-                  </select>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    onRemoveItem(item.key);
-                    onChangeAiPreview(null);
-                  }}
-                  aria-label={`${item.title} görevini havuzdan çıkar`}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:bg-[var(--status-danger-soft)] hover:text-[var(--status-danger)]"
+          {visibleStagedItems.length === 0 ? (
+            <p className="py-4 text-center text-xs text-[var(--text-muted)]">Aramanıza uygun görev bulunamadı.</p>
+          ) : (
+            visibleStagedItems.map((item) => {
+              const mult = resolveBlockSubjectMultiplier(
+                { subjectId: item.subjectId, subjectTitle: item.subjectTitle },
+                flatMultipliers
+              );
+              const isWeak = mult > WEAK_SUBJECT_MULTIPLIER_THRESHOLD;
+              return (
+                <div
+                  key={item.key}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]/70 px-3 py-2"
                 >
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-          ))}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <p className="truncate text-xs font-medium text-[var(--text-primary)]">{item.title}</p>
+                      {isWeak && (
+                        <span
+                          title="Gelişim öncelikli ders çarpanı"
+                          className="inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.5 text-[10px] font-semibold bg-[var(--status-warning-soft)] text-[var(--status-warning)] tabular-nums"
+                        >
+                          <Zap className="h-2.5 w-2.5" aria-hidden="true" />
+                          x{mult.toFixed(2)}
+                        </span>
+                      )}
+                    </div>
+                    <p className="truncate text-[11px] text-[var(--text-muted)]">
+                      {[item.subjectTitle, item.bookTitle, item.subtopicIds.length > 0 ? `${item.subtopicIds.length} alt konu` : null]
+                        .filter(Boolean)
+                        .join(' · ') || item.taskTypeId}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <label className="flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
+                      <span>dk</span>
+                      <input
+                        type="number"
+                        min={5}
+                        max={360}
+                        value={item.suggestedMinutes ?? defaultMinutes}
+                        onChange={(e) => {
+                          const val = Math.min(360, Math.max(5, Math.trunc(Number(e.target.value) || defaultMinutes)));
+                          onUpdateItem(item.key, { suggestedMinutes: val });
+                          onChangeAiPreview(null);
+                        }}
+                        className="h-7 w-14 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 text-xs text-[var(--text-primary)] tabular-nums focus:border-[var(--border-focus)] focus:outline-none"
+                      />
+                    </label>
+
+                    <label className="flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
+                      <span>soru</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={500}
+                        value={item.suggestedQuestions ?? defaultQuestions}
+                        onChange={(e) => {
+                          const val = Math.min(500, Math.max(0, Math.trunc(Number(e.target.value) || 0)));
+                          onUpdateItem(item.key, { suggestedQuestions: val });
+                          onChangeAiPreview(null);
+                        }}
+                        className="h-7 w-14 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 text-xs text-[var(--text-primary)] tabular-nums focus:border-[var(--border-focus)] focus:outline-none"
+                      />
+                    </label>
+
+                    <div className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5">
+                      <Scissors className="h-3 w-3 text-[var(--text-muted)]" aria-hidden="true" />
+                      <select
+                        aria-label="Gün bölme kuralı"
+                        value={item.splitMode === 'manual' ? String(item.splitDays) : 'auto'}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          if (v === 'auto') {
+                            onUpdateItem(item.key, { splitMode: 'auto', splitDays: 1 });
+                          } else {
+                            onUpdateItem(item.key, { splitMode: 'manual', splitDays: Math.min(7, Math.max(1, Number(v) || 1)) });
+                          }
+                          onChangeAiPreview(null);
+                        }}
+                        className="bg-transparent text-[11px] font-medium text-[var(--text-primary)] focus:outline-none"
+                      >
+                        <option value="auto">Otomatik</option>
+                        <option value="1">1 gün</option>
+                        <option value="2">2 güne böl</option>
+                        <option value="3">3 güne böl</option>
+                        <option value="4">4 güne böl</option>
+                        <option value="5">5 güne böl</option>
+                        <option value="6">6 güne böl</option>
+                        <option value="7">7 güne böl</option>
+                      </select>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onRemoveItem(item.key);
+                        onChangeAiPreview(null);
+                      }}
+                      aria-label={`${item.title} görevini havuzdan çıkar`}
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:bg-[var(--status-danger-soft)] hover:text-[var(--status-danger)]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
         </div>
       </div>
 
@@ -334,6 +466,15 @@ export const TaskPoolAiPanel: React.FC<TaskPoolAiPanelProps> = ({
                 className="h-3.5 w-3.5 accent-[var(--accent-primary)]"
               />
               <span>Deneme dengesini koru</span>
+            </label>
+            <label className="flex items-center gap-1.5 text-xs text-[var(--text-primary)] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={prioritizeWeakSubjects}
+                onChange={(e) => setPrioritizeWeakSubjects(e.target.checked)}
+                className="h-3.5 w-3.5 accent-[var(--accent-primary)]"
+              />
+              <span>Çarpan bazlı önceliklendir</span>
             </label>
           </div>
         </div>

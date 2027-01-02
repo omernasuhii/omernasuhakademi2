@@ -82,6 +82,12 @@ export interface ProgramBlockEditorDraftValue {
   lockedByCoach: boolean;
   spacedRepetitionEnabled: boolean;
   coachNote: string | null;
+  isExtra?: boolean;
+  videoId?: string | null;
+  videoUrl?: string | null;
+  channelTitle?: string | null;
+  splitIndex?: number | null;
+  totalSplits?: number | null;
 }
 
 export interface ProgramBlockEditorModalProps {
@@ -611,6 +617,15 @@ export const ProgramBlockEditorModal: React.FC<ProgramBlockEditorModalProps> = (
     spacedRepetitionEnabled:
       permissions.canLockBlocks && !isBreak ? form.spacedRepetitionEnabled : false,
     coachNote: permissions.canWriteCoachNotes ? form.coachNote.trim() || null : null,
+    videoId: isBreak
+      ? null
+      : (editingBlock && 'videoId' in editingBlock ? (editingBlock.videoId ?? null) : null),
+    videoUrl: isBreak
+      ? null
+      : (editingBlock && 'videoUrl' in editingBlock ? (editingBlock.videoUrl ?? null) : null),
+    channelTitle: isBreak
+      ? null
+      : (editingBlock && 'channelTitle' in editingBlock ? (editingBlock.channelTitle ?? null) : null),
     ...overrides,
   });
 
@@ -624,6 +639,9 @@ export const ProgramBlockEditorModal: React.FC<ProgramBlockEditorModalProps> = (
           title: `${entry.channelName} • ${video.title}`.slice(0, 140),
           resourceId: entry.id,
           resourceTitle: `${entry.channelName} — ${entry.title}`,
+          videoId: video.id,
+          videoUrl: video.videoUrl,
+          channelTitle: entry.channelName,
           plannedMinutes: Math.min(720, Math.max(5, video.durationMinutes)),
           targetQuestions: 0,
           startTime: null,
@@ -635,6 +653,18 @@ export const ProgramBlockEditorModal: React.FC<ProgramBlockEditorModalProps> = (
       } else {
         for (const d of drafts) onSubmit(d);
       }
+      return;
+    }
+
+    if (mode === 'create' && isYoutubeTask && selectedYoutubeVideos.length === 1) {
+      const { entry, video } = selectedYoutubeVideos[0];
+      onSubmit(
+        buildBaseDraft({
+          videoId: video.id,
+          videoUrl: video.videoUrl,
+          channelTitle: entry.channelName,
+        })
+      );
       return;
     }
 

@@ -1,11 +1,12 @@
 // FILE: src/components/program/task-pool/TaskPoolBrowseTabs.tsx
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   BookMarked,
   BookOpen,
   Check,
   ChevronDown,
   ChevronRight,
+  EyeOff,
   Loader2,
   Minus,
   PlayCircle,
@@ -16,6 +17,7 @@ import {
 import type { PersistentTaskPoolItem } from '@/lib/services/program-studio-extras.service';
 import type { StudentActiveBookOption } from '@/lib/services/weekly-program.service';
 import { useI18nStore } from '@/lib/stores/i18n.store';
+import type { DynamicSubjectMultiplierSummary } from '@/lib/utils/program-calculations';
 import {
   buildVirtualBookOption,
   VIRTUAL_BOOK_TIERS,
@@ -38,6 +40,7 @@ export interface TaskPoolBrowseTabsProps {
   studentDisplayName: string;
   weekDescriptor: IstanbulWeekDescriptor;
   existingDayLoadMinutes: Readonly<Record<number, number>>;
+  subjectMultipliers?: DynamicSubjectMultiplierSummary | null;
   studentActiveBooks: readonly StudentActiveBookOption[];
   studentTrackId?: string | null;
   stagedItems: readonly PersistentTaskPoolItem[];
@@ -112,6 +115,7 @@ export const TaskPoolBrowseTabs: React.FC<TaskPoolBrowseTabsProps> = ({
   studentDisplayName,
   weekDescriptor,
   existingDayLoadMinutes,
+  subjectMultipliers,
   studentActiveBooks,
   studentTrackId,
   stagedItems,
@@ -119,6 +123,59 @@ export const TaskPoolBrowseTabs: React.FC<TaskPoolBrowseTabsProps> = ({
   quickTargetDayLabel,
 }) => {
   const { t } = useI18nStore();
+  const [hideCompletedTopics, setHideCompletedTopics] = useState(false);
+
+  const studentBookCountBySubject = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const bk of studentActiveBooks) {
+      if (bk.subjectId) map.set(bk.subjectId, (map.get(bk.subjectId) ?? 0) + 1);
+      if (bk.subjectTitle) {
+        const key = bk.subjectTitle.trim().toLocaleLowerCase('tr-TR');
+        map.set(key, (map.get(key) ?? 0) + 1);
+      }
+    }
+    return map;
+  }, [studentActiveBooks]);
+
+  const completedTopicKeySet = useMemo(() => {
+    const set = new Set<string>();
+    for (const bk of studentActiveBooks) {
+      for (const tid of bk.completedTopicIds ?? []) {
+        const clean = tid.trim();
+        if (clean) {
+          set.add(clean);
+          set.add(clean.toLocaleLowerCase('tr-TR'));
+        }
+      }
+    }
+    return set;
+  }, [studentActiveBooks]);
+
+  const visibleTopics = useMemo(() => {
+    if (!hideCompletedTopics || completedTopicKeySet.size === 0) return controller.filteredTopics;
+    return controller.filteredTopics.filter(
+      (tp) =>
+        !completedTopicKeySet.has(tp.id) &&
+        !completedTopicKeySet.has(tp.title.trim().toLocaleLowerCase('tr-TR'))
+    );
+  }, [controller.filteredTopics, hideCompletedTopics, completedTopicKeySet]);
+
+  const topicsWithSubtopics = useMemo(
+    () => visibleTopics.filter((tp) => tp.subtopics.length > 0),
+    [visibleTopics]
+  );
+  const areAllSubtopicsExpanded =
+    topicsWithSubtopics.length > 0 &&
+    topicsWithSubtopics.every((tp) => Boolean(controller.expandedTopicIds[tp.id]));
+
+  const handleToggleExpandAllSubtopics = () => {
+    for (const tp of topicsWithSubtopics) {
+      const isCur = Boolean(controller.expandedTopicIds[tp.id]);
+      if (areAllSubtopicsExpanded ? isCur : !isCur) {
+        controller.toggleTopicExpanded(tp.id);
+      }
+    }
+  };
 
   if (controller.activeTab === 'curriculum') {
     return (
@@ -142,11 +199,17 @@ export const TaskPoolBrowseTabs: React.FC<TaskPoolBrowseTabsProps> = ({
             onChange={(e) => controller.setSelectedSubjectId(e.target.value)}
             className={INPUT_CLS}
           >
-            {controller.subjects.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.title}
-              </option>
-            ))}
+            {controller.subjects.map((s) => {
+              const cnt =
+                studentBookCountBySubject.get(s.id) ??
+                studentBookCountBySubject.get(s.title.trim().toLocaleLowerCase('tr-TR')) ??
+                0;
+              return (
+                <option key={s.id} value={s.id}>
+                  {cnt > 0 ? `${s.title} (${cnt} kaynak)` : s.title}
+                </option>
+              );
+            })}
           </select>
         </div>
 
@@ -164,30 +227,59 @@ export const TaskPoolBrowseTabs: React.FC<TaskPoolBrowseTabsProps> = ({
           />
         </div>
 
-        {studentTrackId && (
-          <label className="inline-flex items-center gap-2 text-[11px] text-[var(--text-secondary)] cursor-pointer self-start">
-            <input
-              type="checkbox"
-              checked={controller.showAllTrackSubjects}
-              onChange={(e) => controller.setShowAllTrackSubjects(e.target.checked)}
-              className="h-3.5 w-3.5 accent-[var(--accent-primary)]"
-            />
-            <span>{t('weeklyProgram.taskPool.allTrackSubjectsToggle')}</span>
-          </label>
-        )}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {studentTrackId && (
+              <label className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={controller.showAllTrackSubjects}
+                  onChange={(e) => controller.setShowAllTrackSubjects(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-[var(--accent-primary)]"
+                />
+                <span>{t('weeklyProgram.taskPool.allTrackSubjectsToggle')}</span>
+              </label>
+            )}
+            {completedTopicKeySet.size > 0 && (
+              <label className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={hideCompletedTopics}
+                  onChange={(e) => setHideCompletedTopics(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-[var(--accent-primary)]"
+                />
+                <EyeOff className="h-3 w-3 text-[var(--text-muted)]" aria-hidden="true" />
+                <span>Bitenleri gizle</span>
+              </label>
+            )}
+          </div>
+
+          {topicsWithSubtopics.length > 0 && (
+            <button
+              type="button"
+              onClick={handleToggleExpandAllSubtopics}
+              className="text-[11px] font-medium text-[var(--accent-primary)] hover:underline"
+            >
+              {areAllSubtopicsExpanded ? 'Alt konuları kapat' : 'Tüm alt konuları aç'}
+            </button>
+          )}
+        </div>
 
         {controller.loading.topics ? (
           <div className="flex items-center justify-center py-8 text-xs text-[var(--text-muted)] gap-2">
             <Loader2 className="h-4 w-4 animate-spin" />
             <span>{t('weeklyProgram.board.loadingAria')}</span>
           </div>
-        ) : controller.filteredTopics.length === 0 ? (
+        ) : visibleTopics.length === 0 ? (
           <p className={EMPTY_CLS}>{t('weeklyProgram.taskPool.emptyTopics')}</p>
         ) : (
           <div className="flex flex-col gap-1.5 min-w-0">
-            {controller.filteredTopics.map((tp) => {
+            {visibleTopics.map((tp) => {
               const itemKey = `topic:${tp.id}`;
               const isTopicChecked = controller.stagedKeys.has(itemKey);
+              const isTopicCompleted =
+                completedTopicKeySet.has(tp.id) ||
+                completedTopicKeySet.has(tp.title.trim().toLocaleLowerCase('tr-TR'));
               const hasSubtopics = tp.subtopics.length > 0;
               const isExpanded = Boolean(controller.expandedTopicIds[tp.id]);
               const stagedPayload = createStagedTaskItem({
@@ -210,10 +302,10 @@ export const TaskPoolBrowseTabs: React.FC<TaskPoolBrowseTabsProps> = ({
                   <div className="flex items-stretch gap-1">
                     <div className="min-w-0 flex-1">
                       <SidebarTaskRow
-                        title={tp.title}
+                        title={isTopicCompleted ? `✓ ${tp.title}` : tp.title}
                         subtitle={`${tp.estimatedMinutes ?? controller.defaultMinutes} dk${
                           hasSubtopics ? ` · ${tp.subtopics.length} alt konu` : ''
-                        }`}
+                        }${isTopicCompleted ? ' · Tamamlandı' : ''}`}
                         checked={isTopicChecked}
                         quickAddLabel={`${tp.title} — ${quickTargetDayLabel} gününe doğrudan ekle`}
                         onToggleStage={() => controller.toggleUnique(stagedPayload)}
@@ -331,7 +423,11 @@ export const TaskPoolBrowseTabs: React.FC<TaskPoolBrowseTabsProps> = ({
           </h3>
           <div className="flex flex-col gap-1.5">
             {VIRTUAL_BOOK_TIERS.map((tier) => {
-              const vb = buildVirtualBookOption(tier.tier, controller.selectedSubject?.title ?? null);
+              const vb = buildVirtualBookOption(
+                tier.tier,
+                controller.selectedSubject?.id ?? null,
+                controller.selectedSubject?.title ?? null
+              );
               const vKey = `vbook:${vb.id}:${controller.selectedSubject?.id ?? 'genel'}`;
               const payload = createStagedTaskItem({
                 key: vKey,
@@ -413,6 +509,9 @@ export const TaskPoolBrowseTabs: React.FC<TaskPoolBrowseTabsProps> = ({
                 subjectTitle: controller.selectedSubject?.title ?? p.entry.subjectTitle ?? null,
                 resourceId: p.entry.id,
                 resourceTitle: `${p.entry.channelName} — ${p.entry.title} (${p.video.title})`,
+                videoId: p.video.id,
+                videoUrl: p.video.videoUrl,
+                channelTitle: p.entry.channelName,
                 suggestedMinutes: Math.max(5, Math.min(360, p.video.durationMinutes || 30)),
                 suggestedQuestions: 0,
               });
@@ -588,6 +687,7 @@ export const TaskPoolBrowseTabs: React.FC<TaskPoolBrowseTabsProps> = ({
       studentDisplayName={studentDisplayName}
       weekDescriptor={weekDescriptor}
       existingDayLoadMinutes={existingDayLoadMinutes}
+      subjectMultipliers={subjectMultipliers}
       stagedItems={stagedItems}
       selectedDays={controller.selectedDays}
       defaultMinutes={controller.defaultMinutes}

@@ -360,7 +360,14 @@ export function useTaskPoolController({
     (
       item: PersistentTaskPoolItem,
       targetDay: ProgramDayOfWeek,
-      override?: { title?: string; plannedMinutes?: number; targetQuestions?: number; coachNote?: string | null }
+      override?: {
+        title?: string;
+        plannedMinutes?: number;
+        targetQuestions?: number;
+        coachNote?: string | null;
+        splitIndex?: number | null;
+        totalSplits?: number | null;
+      }
     ): ProgramBlockEditorDraftValue => {
       const cfg =
         taskTypeById.get(taskTypeOverride === 'auto' ? item.taskTypeId : taskTypeOverride) ??
@@ -397,6 +404,11 @@ export function useTaskPoolController({
         bookTitle: item.bookTitle,
         resourceId: item.resourceId,
         resourceTitle: item.resourceTitle,
+        videoId: item.videoId ?? null,
+        videoUrl: item.videoUrl ?? null,
+        channelTitle: item.channelTitle ?? null,
+        splitIndex: override?.splitIndex ?? null,
+        totalSplits: override?.totalSplits ?? null,
         startTime: null,
         endTime: null,
         plannedMinutes,
@@ -454,6 +466,8 @@ export function useTaskPoolController({
             plannedMinutes: a.plannedMinutes,
             targetQuestions: a.targetQuestions,
             coachNote: a.note ?? null,
+            splitIndex: a.totalParts > 1 ? a.partIndex : null,
+            totalSplits: a.totalParts > 1 ? a.totalParts : null,
           })
         );
       }
@@ -506,6 +520,8 @@ export function useTaskPoolController({
               title: `${item.title} (${idx + 1}/${splitCount})`,
               plannedMinutes: partMin,
               targetQuestions: partQ,
+              splitIndex: idx + 1,
+              totalSplits: splitCount,
             })
           );
         });

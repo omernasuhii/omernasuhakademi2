@@ -2,6 +2,7 @@
 import type { LiveWeeklyProgramBlock } from '@/lib/services/weekly-program.service';
 import {
   DEFAULT_PROGRAM_TASK_TYPES,
+  resolveBlockSubjectMultiplier,
   type DynamicProgramTaskTypeConfig,
   type TaskNumericUnit,
 } from '@/lib/utils/program-calculations';
@@ -41,16 +42,32 @@ export interface WeeklyTaskTypeWorkloadResult {
   byDay: Record<ProgramDayOfWeek, DayTaskTypeWorkloadSummary>;
 }
 
-export interface SubjectMatrixCell {
-  blockCount: number;
+export interface SubjectMatrixCellEntry {
+  blockId: string;
+  blockType: ProgramBlockType;
+  title: string;
+  topicTitle: string | null;
+  bookTitle: string | null;
   plannedMinutes: number;
   targetQuestions: number;
 }
 
+export interface SubjectMatrixCell {
+  blockCount: number;
+  plannedMinutes: number;
+  targetQuestions: number;
+  entries: SubjectMatrixCellEntry[];
+}
+
+export type ExamMatrixTier = 'general' | 'area' | 'branch';
+
 export interface SubjectMatrixRow {
   rowKey: string;
   label: string;
+  subjectId: string | null;
   isExamRow: boolean;
+  examTier: ExamMatrixTier | null;
+  multiplier: number | null;
   byDay: Record<ProgramDayOfWeek, SubjectMatrixCell>;
   totalBlocks: number;
   totalMinutes: number;
@@ -239,7 +256,7 @@ export function computeDailyTaskTypeWorkload(
 }
 
 function emptyCell(): SubjectMatrixCell {
-  return { blockCount: 0, plannedMinutes: 0, targetQuestions: 0 };
+  return { blockCount: 0, plannedMinutes: 0, targetQuestions: 0, entries: [] };
 }
 
 function emptyDayRecord(): Record<ProgramDayOfWeek, SubjectMatrixCell> {
@@ -254,16 +271,85 @@ function emptyDayRecord(): Record<ProgramDayOfWeek, SubjectMatrixCell> {
   };
 }
 
+export function classifyExamMatrixTier(
+  block: Pick<LiveWeeklyProgramBlock, 'title' | 'subjectTitle' | 'topicTitle'>
+): ExamMatrixTier {
+  const combined = `${block.subjectTitle ?? ''} ${block.title ?? ''} ${block.topicTitle ?? ''}`.toLocaleLowerCase('tr-TR');
+  if (
+    combined.includes('fen bilimleri') ||
+    combined.includes('sosyal bilimler') ||
+    combined.includes('sosyal-1') ||
+    combined.includes('sosyal-2') ||
+    combined.includes('alan deneme') ||
+    combined.includes('sayısal bölüm') ||
+    combined.includes('sözel bölüm')
+  ) {
+    return 'area';
+  }
+  if (
+    !block.subjectTitle?.trim() ||
+    combined.includes('genel deneme') ||
+    combined.includes('tüm dersler') ||
+    combined.includes('kurumsal deneme')
+  ) {
+    return 'general';
+  }
+  return 'branch';
+}
+
+const EXAM_TIER_SORT_ORDER: Readonly<Record<ExamMatrixTier, number>> = {
+  general: 0,
+  area: 1,
+  branch: 2,
+};
+
+export interface ComputeSubjectDayMatrixOptions {
+  /** Öğrencinin sınıf/alanına ait dinamik müfredat dersleri; 0 görevli satırların isteğe bağlı gösterimi için. */
+  expectedSubjects?: readonly { id: string; title: string }[];
+  /** Deneme netlerinden hesaplanan dinamik ders çarpanları. */
+  subjectMultipliers?: Readonly<Record<string, number>> | null;
+}
+
 /**
- * Haftalık Ders × 7 Gün Dağılım Matrisini hesaplar; Deneme Sınavlarını ayrı grupta ayırır.
+ * Haftalık Ders × 7 Gün Dağılım Matrisini hesaplar; Deneme Sınavlarını Genel/Alan/Branş
+ * kademeleriyle ayrı grupta ayırır ve hücre içi blok detaylarını üretir.
  */
 export function computeSubjectDayMatrix(
   blocks: readonly LiveWeeklyProgramBlock[],
-  taskTypeFilterId?: string | null
+  taskTypeFilterId?: string | null,
+  options?: ComputeSubjectDayMatrixOptions
 ): WeeklySubjectMatrixResult {
   const rowsMap = new Map<string, SubjectMatrixRow>();
   const dayTotals = emptyDayRecord();
   const grandTotal = emptyCell();
+
+  const resolveMult = (subjectId: string | null, subjectTitle: string): number | null => {
+    if (!options?.subjectMultipliers || Object.keys(options.subjectMultipliers).length === 0) return null;
+    const mult = resolveBlockSubjectMultiplier({ subjectId, subjectTitle }, options.subjectMultipliers);
+    return Number.isFinite(mult) ? mult : null;
+  };
+
+  if (options?.expectedSubjects && !taskTypeFilterId) {
+    for (const exp of options.expectedSubjects) {
+      const label = exp.title.trim();
+      if (!label) continue;
+      const rowKey = `subj:${label.toLocaleLowerCase('tr-TR')}`;
+      if (!rowsMap.has(rowKey)) {
+        rowsMap.set(rowKey, {
+          rowKey,
+          label,
+          subjectId: exp.id || null,
+          isExamRow: false,
+          examTier: null,
+          multiplier: resolveMult(exp.id || null, label),
+          byDay: emptyDayRecord(),
+          totalBlocks: 0,
+          totalMinutes: 0,
+          totalQuestions: 0,
+        });
+      }
+    }
+  }
 
   for (const blk of blocks) {
     if (blk.blockType === 'break' || blk.status === 'carried_over') continue;
@@ -273,6 +359,7 @@ export function computeSubjectDayMatrix(
     }
 
     const isExamRow = blk.blockType === 'mock_exam' || effectiveTypeId === 'mock_exam' || blk.requiresExamResultOnComplete === true;
+    const examTier: ExamMatrixTier | null = isExamRow ? classifyExamMatrixTier(blk) : null;
     const label = isExamRow
       ? (blk.subjectTitle?.trim() ? `${blk.subjectTitle.trim()} Deneme` : blk.title.trim())
       : (blk.subjectTitle?.trim() || 'Genel Çalışma');
@@ -283,7 +370,10 @@ export function computeSubjectDayMatrix(
       row = {
         rowKey,
         label,
+        subjectId: blk.subjectId ?? null,
         isExamRow,
+        examTier,
+        multiplier: isExamRow ? null : resolveMult(blk.subjectId ?? null, label),
         byDay: emptyDayRecord(),
         totalBlocks: 0,
         totalMinutes: 0,
@@ -294,10 +384,22 @@ export function computeSubjectDayMatrix(
 
     const mins = Math.max(0, blk.plannedMinutes || 0);
     const qs = Math.max(0, blk.targetQuestions || 0);
+    const entry: SubjectMatrixCellEntry = {
+      blockId: blk.id,
+      blockType: blk.blockType,
+      title: blk.title,
+      topicTitle: blk.topicTitle ?? null,
+      bookTitle: blk.bookTitle ?? null,
+      plannedMinutes: mins,
+      targetQuestions: qs,
+    };
+
     const cell = row.byDay[blk.dayOfWeek];
     cell.blockCount += 1;
     cell.plannedMinutes += mins;
     cell.targetQuestions += qs;
+    cell.entries.push(entry);
+
     row.totalBlocks += 1;
     row.totalMinutes += mins;
     row.totalQuestions += qs;
@@ -313,12 +415,22 @@ export function computeSubjectDayMatrix(
   }
 
   const allRows = Array.from(rowsMap.values());
-  const sortRows = (a: SubjectMatrixRow, b: SubjectMatrixRow) =>
-    b.totalQuestions - a.totalQuestions || b.totalMinutes - a.totalMinutes || a.label.localeCompare(b.label, 'tr');
+  const sortSubjectRows = (a: SubjectMatrixRow, b: SubjectMatrixRow) =>
+    b.totalBlocks - a.totalBlocks ||
+    b.totalQuestions - a.totalQuestions ||
+    b.totalMinutes - a.totalMinutes ||
+    (b.multiplier ?? 1) - (a.multiplier ?? 1) ||
+    a.label.localeCompare(b.label, 'tr');
+
+  const sortExamRows = (a: SubjectMatrixRow, b: SubjectMatrixRow) =>
+    (EXAM_TIER_SORT_ORDER[a.examTier ?? 'branch'] - EXAM_TIER_SORT_ORDER[b.examTier ?? 'branch']) ||
+    b.totalQuestions - a.totalQuestions ||
+    b.totalMinutes - a.totalMinutes ||
+    a.label.localeCompare(b.label, 'tr');
 
   return {
-    subjectRows: allRows.filter((r) => !r.isExamRow).sort(sortRows),
-    examRows: allRows.filter((r) => r.isExamRow).sort(sortRows),
+    subjectRows: allRows.filter((r) => !r.isExamRow).sort(sortSubjectRows),
+    examRows: allRows.filter((r) => r.isExamRow).sort(sortExamRows),
     dayTotals,
     grandTotal,
   };

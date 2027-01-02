@@ -23,12 +23,19 @@ import { useI18nStore } from '@/lib/stores/i18n.store';
 import { buildStudentSubtitle } from '@/lib/utils/active-student-context';
 import { formatIstanbulDateIso } from '@/lib/utils/firestore-safe';
 import {
+  DEFAULT_PROGRAM_TASK_TYPES,
+} from '@/lib/utils/program-calculations';
+import {
   buildDefaultDailyRoutinesForLevel,
   computeSplitBlockParts,
   type DynamicDailyRoutineItem,
 } from '@/lib/utils/program-routines';
 import type { SpacedRepetitionModel } from '@/lib/utils/program-spaced-repetition';
-import { PROGRAM_DAYS_OF_WEEK, type ProgramDayOfWeek } from '@/lib/utils/weekly-program-calendar';
+import {
+  getDayOfWeekFromIsoDate,
+  PROGRAM_DAYS_OF_WEEK,
+  type ProgramDayOfWeek,
+} from '@/lib/utils/weekly-program-calendar';
 import type { WeeklyProgramBlock } from '@/lib/utils/weekly-program-engine';
 import { ExamResultPromptModal, type ExamResultPromptContext } from './ExamResultPromptModal';
 import type { ProgramCardBlock } from './ProgramBlockCard';
@@ -40,6 +47,11 @@ import { ProgramTemplatesDrawer } from './ProgramTemplatesDrawer';
 import { StudentStreakBanner } from './StudentStreakBanner';
 import type { TaskPoolInsertOptions } from './TaskPoolModal';
 import { TaskPoolRightSidebar } from './task-pool/TaskPoolRightSidebar';
+import {
+  createStagedTaskItem,
+  toProgramBlockType,
+  type TaskPoolTabId,
+} from './task-pool/useTaskPoolController';
 import {
   createStopwatchSessionId,
   readPersistedStopwatchSession,
@@ -178,11 +190,12 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
     if (window.innerWidth < 1280) return false;
     try {
       const saved = window.localStorage.getItem('focuson_coach_task_pool_dock_open');
-      return saved === null ? true : saved === '1';
+      return saved === '1';
     } catch {
-      return true;
+      return false;
     }
   });
+  const [requestedSidebarTab, setRequestedSidebarTab] = useState<{ tab: TaskPoolTabId; seq: number } | null>(null);
   const [isYoutubeDistributorOpen, setIsYoutubeDistributorOpen] = useState(false);
   const [pendingDeleteBlock, setPendingDeleteBlock] = useState<ProgramCardBlock | null>(null);
   const [feedbackNotice, setFeedbackNotice] = useState<FeedbackNotice | null>(null);
@@ -316,11 +329,16 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
   }, [isParentReadOnly, blockByIdMap]);
 
   const handleSubmitBlockEditor = useCallback((value: ProgramBlockEditorDraftValue) => {
+    const isStudentExtraTask =
+      editorState.mode === 'create' &&
+      actorRoleId === 'student' &&
+      studio.hasActiveCoachLink;
+    const payload = isStudentExtraTask ? { ...value, isExtra: true } : value;
     const ok = editorState.mode === 'edit' && editorState.editingBlock
-      ? studio.updateDraftBlock(editorState.editingBlock.id, value)
-      : studio.addDraftBlock(value);
+      ? studio.updateDraftBlock(editorState.editingBlock.id, payload)
+      : studio.addDraftBlock(payload);
     if (ok) setEditorState((prev) => ({ ...prev, isOpen: false, editingBlock: null }));
-  }, [editorState.mode, editorState.editingBlock, studio]);
+  }, [editorState.mode, editorState.editingBlock, actorRoleId, studio]);
 
   const handleSubmitMultipleBlocks = useCallback((values: readonly ProgramBlockEditorDraftValue[]) => {
     let addedCount = 0;
@@ -370,6 +388,116 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
     });
   }, []);
 
+  const openCoachSidebarTab = useCallback((tab: TaskPoolTabId) => {
+    setCoachTaskPoolDocked(true);
+    setRequestedSidebarTab((prev) => ({ tab, seq: (prev?.seq ?? 0) + 1 }));
+  }, [setCoachTaskPoolDocked]);
+
+  const resolveSlotWeekdayLabel = useCallback(
+    (slotDow: ProgramDayOfWeek): string => {
+      const dayEntry = studio.weekDescriptor.days.find((d) => d.dayOfWeek === slotDow);
+      const realDow = dayEntry ? getDayOfWeekFromIsoDate(dayEntry.dateIso) : slotDow;
+      return t(`weeklyProgram.days.${realDow}`);
+    },
+    [studio.weekDescriptor.days, t]
+  );
+
+  const handleAssignPoolItemToDay = useCallback(
+    (item: PersistentTaskPoolItem, targetDayOfWeek: ProgramDayOfWeek) => {
+      if (isParentReadOnly) return;
+      const cfg =
+        studio.availableTaskTypes.find((c) => c.id === item.taskTypeId) ??
+        DEFAULT_PROGRAM_TASK_TYPES[item.blockType] ??
+        DEFAULT_PROGRAM_TASK_TYPES.study;
+      const blockType = toProgramBlockType(cfg.id);
+      const isBreak = blockType === 'break';
+      const plannedMinutes = Math.min(360, Math.max(5, Math.trunc(item.suggestedMinutes ?? 45)));
+      const targetQuestions =
+        isBreak || cfg.measurementMode === 'boolean'
+          ? 0
+          : Math.min(500, Math.max(0, Math.trunc(item.suggestedQuestions ?? 0)));
+
+      const ok = studio.addDraftBlock({
+        dayOfWeek: targetDayOfWeek,
+        blockType,
+        taskTypeId: cfg.id,
+        measurementMode: cfg.measurementMode,
+        weight: isBreak ? 0 : cfg.defaultWeight,
+        requiresExamResultOnComplete: !isBreak && cfg.requiresExamResultOnComplete,
+        title: item.title,
+        levelId: item.levelId,
+        subjectId: item.subjectId,
+        subjectTitle: item.subjectTitle,
+        topicId: item.topicId,
+        topicTitle: item.topicTitle,
+        subtopicIds: [...item.subtopicIds],
+        bookId: item.bookId,
+        bookTitle: item.bookTitle,
+        resourceId: item.resourceId,
+        resourceTitle: item.resourceTitle,
+        videoId: item.videoId ?? null,
+        videoUrl: item.videoUrl ?? null,
+        channelTitle: item.channelTitle ?? null,
+        startTime: null,
+        endTime: null,
+        plannedMinutes,
+        targetQuestions,
+        lockedByCoach: isCoachMode,
+        spacedRepetitionEnabled: false,
+        coachNote: null,
+      });
+      if (ok) {
+        handleChangeTaskPool(persistedTaskPool.filter((p) => p.key !== item.key));
+        showNotice('success', `"${item.title}" ${resolveSlotWeekdayLabel(targetDayOfWeek)} gününe taşındı.`);
+      }
+    },
+    [isParentReadOnly, studio, isCoachMode, handleChangeTaskPool, persistedTaskPool, showNotice, resolveSlotWeekdayLabel]
+  );
+
+  const handleMoveBlockToPool = useCallback(
+    (block: ProgramCardBlock) => {
+      if (isParentReadOnly || !useCoachRightTaskPool) return;
+      const src = blockByIdMap.get(block.id) ?? (block as LiveWeeklyProgramBlock);
+      if (!studio.canEditBlock(src)) return;
+      const poolItem = createStagedTaskItem({
+        key: `fromblk:${src.id}:${Date.now()}`,
+        title: src.title,
+        blockType: src.blockType,
+        taskTypeId: src.taskTypeId ?? src.blockType,
+        levelId: src.levelId ?? null,
+        subjectId: src.subjectId ?? null,
+        subjectTitle: src.subjectTitle ?? null,
+        topicId: src.topicId ?? null,
+        topicTitle: src.topicTitle ?? null,
+        subtopicIds: [...src.subtopicIds],
+        bookId: src.bookId ?? null,
+        bookTitle: src.bookTitle ?? null,
+        resourceId: src.resourceId ?? null,
+        resourceTitle: src.resourceTitle ?? null,
+        videoId: src.videoId ?? null,
+        videoUrl: src.videoUrl ?? null,
+        channelTitle: src.channelTitle ?? null,
+        suggestedMinutes: src.plannedMinutes,
+        suggestedQuestions: src.targetQuestions,
+      });
+      studio.deleteDraftBlock(src.id);
+      handleChangeTaskPool([poolItem, ...persistedTaskPool]);
+      showNotice('info', `"${src.title}" Havuz'a geri alındı.`);
+    },
+    [isParentReadOnly, useCoachRightTaskPool, blockByIdMap, studio, handleChangeTaskPool, persistedTaskPool, showNotice]
+  );
+
+  const handleRemovePoolItem = useCallback(
+    (key: string) => {
+      handleChangeTaskPool(persistedTaskPool.filter((p) => p.key !== key));
+    },
+    [handleChangeTaskPool, persistedTaskPool]
+  );
+
+  const handleClearPool = useCallback(() => {
+    handleChangeTaskPool([]);
+  }, [handleChangeTaskPool]);
+
   const handleInsertTaskPoolBlocks = useCallback((draftBlocks: readonly ProgramBlockEditorDraftValue[], options?: TaskPoolInsertOptions) => {
     if (options?.replaceSelectedDays && options.replaceSelectedDays.length > 0) {
       const targetSet = new Set<ProgramDayOfWeek>(options.replaceSelectedDays);
@@ -377,6 +505,20 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
         if (
           targetSet.has(blk.dayOfWeek) &&
           blk.status === 'planned' &&
+          studio.canEditBlock(blk)
+        ) {
+          studio.deleteDraftBlock(blk.id);
+        }
+      }
+    }
+    if (options?.replaceResourceIdOnDays && options.replaceResourceIdOnDays.days.length > 0) {
+      const targetSet = new Set<ProgramDayOfWeek>(options.replaceResourceIdOnDays.days);
+      const targetResId = options.replaceResourceIdOnDays.resourceId;
+      for (const blk of studio.workingBlocks) {
+        if (
+          targetSet.has(blk.dayOfWeek) &&
+          blk.status === 'planned' &&
+          blk.resourceId === targetResId &&
           studio.canEditBlock(blk)
         ) {
           studio.deleteDraftBlock(blk.id);
@@ -422,8 +564,10 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
         title: first.title,
         plannedMinutes: first.plannedMinutes,
         targetQuestions: first.targetQuestions,
+        splitIndex: 1,
+        totalSplits: parts.length,
       });
-      for (const part of rest) {
+      rest.forEach((part, idx) => {
         studio.addDraftBlock({
           dayOfWeek: part.dayOfWeek,
           blockType: src.blockType,
@@ -442,6 +586,11 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
           bookTitle: src.bookTitle ?? null,
           resourceId: src.resourceId,
           resourceTitle: src.resourceTitle,
+          videoId: src.videoId ?? null,
+          videoUrl: src.videoUrl ?? null,
+          channelTitle: src.channelTitle ?? null,
+          splitIndex: idx + 2,
+          totalSplits: parts.length,
           startTime: src.startTime,
           endTime: src.endTime,
           plannedMinutes: part.plannedMinutes,
@@ -450,7 +599,7 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
           spacedRepetitionEnabled: false,
           coachNote: studio.permissions.canWriteCoachNotes ? src.coachNote : null,
         });
-      }
+      });
       showNotice('info', `Görev ${parts.length} güne bölündü.`);
     },
     [isParentReadOnly, blockByIdMap, studio, showNotice]
@@ -531,6 +680,7 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
       topicId: src.topicId, topicTitle: src.topicTitle, subtopicIds: [...src.subtopicIds],
       bookId: src.bookId ?? null, bookTitle: src.bookTitle ?? null,
       resourceId: src.resourceId, resourceTitle: src.resourceTitle,
+      videoId: src.videoId ?? null, videoUrl: src.videoUrl ?? null, channelTitle: src.channelTitle ?? null,
       startTime: src.startTime, endTime: src.endTime, plannedMinutes: src.plannedMinutes, targetQuestions: src.targetQuestions,
       lockedByCoach: studio.permissions.canLockBlocks ? src.lockedByCoach : false,
       spacedRepetitionEnabled: studio.permissions.canLockBlocks ? Boolean(src.spacedRepetitionEnabled) : false,
@@ -540,8 +690,8 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
       studentReflection: null, awaitingResultSinceIso: null, linkedExamResultId: null, examPenaltyAppliedAtIso: null,
       stopwatchSecondsTotal: 0, stopwatchSessionCount: 0, lastStopwatchAtMs: null, carriedFromWeekStartIso: null, carriedFromBlockId: null,
     });
-    if (ok) showNotice('info', t('weeklyProgram.block.duplicatedNotice', { day: t(`weeklyProgram.days.${targetDayOfWeek}`) }));
-  }, [isParentReadOnly, blockByIdMap, studio, showNotice, t]);
+    if (ok) showNotice('info', t('weeklyProgram.block.duplicatedNotice', { day: resolveSlotWeekdayLabel(targetDayOfWeek) }));
+  }, [isParentReadOnly, blockByIdMap, studio, showNotice, t, resolveSlotWeekdayLabel]);
 
   const handleRequestDeleteBlock = useCallback((block: ProgramCardBlock) => {
     if (isParentReadOnly) return;
@@ -706,7 +856,10 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
     markSourceAsCarriedOver: boolean; navigateAfter: boolean;
   }) => {
     const res = await studio.carryOverToNextWeek({
-      blockIds: input.blockIds, targetDayStrategy: input.targetDayStrategy, navigateAfter: input.navigateAfter,
+      blockIds: input.blockIds,
+      targetDayStrategy: input.targetDayStrategy,
+      markSourceAsCarriedOver: input.markSourceAsCarriedOver,
+      navigateAfter: input.navigateAfter,
     });
     if (!res) return;
     setIsCarryOverModalOpen(false);
@@ -899,7 +1052,10 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
 
         {/* 4) KPI ve Ders Filtre Barı */}
         <WeeklyProgramKpiBar
-          summary={studio.workingSummary} activeSubjectFilter={activeSubjectFilter}
+          summary={studio.workingSummary}
+          weightedMetrics={studio.weightedMetrics}
+          subjectMultipliers={studio.subjectMultipliers}
+          activeSubjectFilter={activeSubjectFilter}
           onSelectSubjectFilter={setActiveSubjectFilter}
         />
 
@@ -909,7 +1065,7 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
           isLoading={studio.isLoadingRecentWeeks} onSelectWeek={studio.goToWeek}
         />
 
-        {/* 6) 7 Günlük Program Tahtası & Koç Sağ Görev Havuzu Yan Menüsü */}
+        {/* 6) 4×2 Havuz + 7 Günlük Program Tahtası & Koç Sağ Görev Havuzu Yan Menüsü */}
         {showUnpublishedEmptyState ? (
           <div className="flex flex-col items-center justify-center gap-2.5 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-12 text-center">
             <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]">
@@ -922,8 +1078,14 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
           <div className={useCoachRightTaskPool ? 'flex flex-col xl:flex-row xl:items-start gap-4 min-w-0' : 'flex flex-col gap-4 min-w-0'}>
             <div className="flex flex-col gap-4 min-w-0 flex-1">
               <WeeklyProgramBoard
-                weekDescriptor={studio.weekDescriptor} blocks={studio.workingBlocks} summary={studio.workingSummary}
-                todayIstanbulIso={todayIstanbulIso} activeSubjectFilter={activeSubjectFilter} isLoading={studio.isLoadingProgram}
+                weekDescriptor={studio.weekDescriptor}
+                blocks={studio.workingBlocks}
+                summary={studio.workingSummary}
+                weightedByDay={studio.weightedMetrics.byDay}
+                subjectMultipliers={studio.subjectMultipliers.flatMultipliers}
+                todayIstanbulIso={todayIstanbulIso}
+                activeSubjectFilter={activeSubjectFilter}
+                isLoading={studio.isLoadingProgram}
                 executingBlockIds={studio.executingBlockIds}
                 canAddBlock={!isParentReadOnly && (studio.permissions.canManagePlan || studio.permissions.canManageOwnPrivateLessonsOnly)}
                 canLogExecution={!isParentReadOnly && studio.permissions.canLogExecution}
@@ -934,9 +1096,11 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
                 onDayCoachNoteChange={!isParentReadOnly && studio.permissions.canWriteCoachNotes ? studio.setDayCoachNoteDraft : undefined}
                 onSaveDayStudentNote={canWriteStudentNotes ? handleSaveDayStudentNote : undefined}
                 canEditBlock={isParentReadOnly ? () => false : studio.canEditBlock}
-                onQuickAddDay={handleOpenCreateBlock} onToggleComplete={(b) => void handleToggleComplete(b)}
+                onQuickAddDay={handleOpenCreateBlock}
+                onToggleComplete={(b) => void handleToggleComplete(b)}
                 onOpenExecutionModal={(b) => !isParentReadOnly && setExecutionModalBlock(toLegacyExecutionBlock(b))}
-                onEditBlock={handleOpenEditBlock} onDeleteBlock={handleRequestDeleteBlock}
+                onEditBlock={handleOpenEditBlock}
+                onDeleteBlock={handleRequestDeleteBlock}
                 onReorderDayBlocks={studio.reorderDraftDayBlocks}
                 onMoveBlockToDay={!isParentReadOnly ? handleMoveBlockToDay : undefined}
                 onDuplicateBlock={!isParentReadOnly ? handleDuplicateBlock : undefined}
@@ -945,6 +1109,14 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
                 activeStopwatchBlockId={activeStopwatch?.blockId ?? null}
                 onStartStopwatch={canUseStopwatch ? handleStartStopwatch : undefined}
                 onOpenExamResultPrompt={!isParentReadOnly ? (b) => openExamPromptForBlock(b, false) : undefined}
+                showPoolColumn={useCoachRightTaskPool}
+                poolItems={persistedTaskPool}
+                onAssignPoolItemToDay={useCoachRightTaskPool ? handleAssignPoolItemToDay : undefined}
+                onRemovePoolItem={useCoachRightTaskPool ? handleRemovePoolItem : undefined}
+                onClearPool={useCoachRightTaskPool ? handleClearPool : undefined}
+                onMoveBlockToPool={useCoachRightTaskPool ? handleMoveBlockToPool : undefined}
+                onOpenPoolAi={useCoachRightTaskPool ? () => openCoachSidebarTab('pool_ai') : undefined}
+                onOpenPoolPicker={useCoachRightTaskPool ? () => openCoachSidebarTab('curriculum') : undefined}
               />
 
               {/* 6.5) Katlanabilir Haftalık Ders × 7 Gün Dağılım Matrisi */}
@@ -952,6 +1124,7 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
                 weekDescriptor={studio.weekDescriptor}
                 blocks={studio.workingBlocks}
                 availableTaskTypes={studio.availableTaskTypes}
+                subjectMultipliers={studio.subjectMultipliers.flatMultipliers}
               />
             </div>
 
@@ -960,12 +1133,14 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
                 isOpen={isCoachTaskPoolOpen}
                 onToggleOpen={() => setCoachTaskPoolDocked((prev) => !prev)}
                 onClose={() => setCoachTaskPoolDocked(false)}
+                requestedTab={requestedSidebarTab}
                 defaultDayOfWeek={1}
                 weekDescriptor={studio.weekDescriptor}
                 coachUid={actorUid}
                 studentDisplayName={studentDisplayName}
                 existingWeekBlocks={studio.workingBlocks}
                 existingDayLoadMinutes={existingDayLoadMinutes}
+                subjectMultipliers={studio.subjectMultipliers}
                 availableTaskTypes={studio.availableTaskTypes}
                 studentActiveBooks={studio.studentActiveBooks}
                 studentTrackId={studentTrackId}
@@ -1002,9 +1177,16 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
             {isCoachMode && (
               <>
                 <YouTubeDistributorModal
-                  isOpen={isYoutubeDistributorOpen} studentUid={effectiveStudentUid} weekDescriptor={studio.weekDescriptor}
-                  existingDayLoadMinutes={existingDayLoadMinutes} canLockBlocks={isCoachMode} studentTrackId={studentTrackId}
-                  onClose={() => setIsYoutubeDistributorOpen(false)} onInsertBlocks={handleInsertTaskPoolBlocks}
+                  isOpen={isYoutubeDistributorOpen}
+                  studentUid={effectiveStudentUid}
+                  weekDescriptor={studio.weekDescriptor}
+                  existingDayLoadMinutes={existingDayLoadMinutes}
+                  canLockBlocks={isCoachMode}
+                  studentTrackId={studentTrackId}
+                  studentActiveBooks={studio.studentActiveBooks}
+                  existingBlocks={studio.workingBlocks}
+                  onClose={() => setIsYoutubeDistributorOpen(false)}
+                  onInsertBlocks={handleInsertTaskPoolBlocks}
                 />
 
                 <ProgramTemplatesDrawer
@@ -1070,6 +1252,8 @@ export const WeeklyProgramStudioView: React.FC<WeeklyProgramStudioViewProps> = (
         studentDisplayName={studentDisplayName}
         studentSubtitle={studentSubtitle}
         coachGoalNote={studio.workingCoachGoalNote}
+        dayCoachNotesByDay={studio.workingDayCoachNotes}
+        dayStudentNotesByDay={studio.dayStudentNotes}
         blocks={studio.workingBlocks}
         summary={studio.workingSummary}
         weightedWeeklyPercent={studio.weightedMetrics.weeklyWeightedCompletionPercent}
