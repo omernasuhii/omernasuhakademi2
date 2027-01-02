@@ -106,6 +106,8 @@ export interface UseWeeklyProgramStudioReturn {
   publishProgram: (options?: {
     applySpacedRepetition?: boolean;
     repetitionModel?: SpacedRepetitionModel;
+    startingRepeatLevel?: 'level1' | 'level2' | 'level3';
+    allowVirtualBooks?: boolean;
     syncBooksOnPublish?: boolean;
     notifyStudent?: boolean;
   }) => Promise<PublishWeeklyProgramStudioResult | null>;
@@ -649,16 +651,30 @@ export function useWeeklyProgramStudio(options?: UseWeeklyProgramStudioOptions):
     setIsPublishing(true); setLastError(null);
     try {
       const repetitionModel: SpacedRepetitionModel = pubOpts?.repetitionModel ?? 'daily_1_3_7_14_30';
+      const startingRepeatLevel = pubOpts?.startingRepeatLevel ?? 'level1';
+      const allowVirtualBooks = pubOpts?.allowVirtualBooks ?? true;
       const wantSpacedRep = pubOpts?.applySpacedRepetition ?? true;
       const res = await callPublishWeeklyProgram({
-        studentUid: targetStudentUid, weekStartIso: weekDescriptor.weekStartIso, blocks: workingBlocks,
+        studentUid: targetStudentUid,
+        weekStartIso: weekDescriptor.weekStartIso,
+        blocks: workingBlocks,
         coachWeeklyGoalNote: permissions.canWriteCoachNotes ? workingCoachGoalNote : undefined,
-        applySpacedRepetition: wantSpacedRep && repetitionModel === 'daily_1_3_7_14_30',
+        applySpacedRepetition: wantSpacedRep,
+        repetitionModel,
+        startingRepeatLevel,
+        allowVirtualBooks,
         notifyStudent: pubOpts?.notifyStudent ?? true,
       });
 
       let milestoneCreated = 0;
-      if (wantSpacedRep && repetitionModel === 'milestone_4w_12w' && actorUid) {
+      const hasMilestoneCandidates = workingBlocks.some(
+        (b) =>
+          b.spacedRepetitionEnabled &&
+          b.blockType !== 'break' &&
+          !b.spacedRepetitionSourceBlockId &&
+          (b.repetitionModel ?? repetitionModel) === 'milestone_4w_12w'
+      );
+      if (wantSpacedRep && hasMilestoneCandidates && res.spacedRepetitionCreatedCount === 0 && actorUid) {
         milestoneCreated = await applyMilestoneRepetitionsOnPublish({
           studentUid: targetStudentUid,
           coachUid: actorUid,
@@ -666,6 +682,8 @@ export function useWeeklyProgramStudio(options?: UseWeeklyProgramStudioOptions):
           weekStartIso: weekDescriptor.weekStartIso,
           blocks: workingBlocks,
           studentActiveBooks,
+          startingRepeatLevel,
+          allowVirtualBooks,
         });
       }
 

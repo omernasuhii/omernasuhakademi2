@@ -40,6 +40,7 @@ import type { NormalizedCuratedYoutubeResource } from '@/lib/utils/legacy-youtub
 import {
   DEFAULT_PROGRAM_TASK_TYPES,
   type DynamicProgramTaskTypeConfig,
+  type DynamicSubjectMultiplierSummary,
   type ExtendedWeeklyProgramBlock,
 } from '@/lib/utils/program-calculations';
 import {
@@ -75,6 +76,7 @@ export interface TaskPoolModalProps {
   studentDisplayName: string;
   existingWeekBlocks: readonly ExtendedWeeklyProgramBlock[];
   existingDayLoadMinutes: Readonly<Record<number, number>>;
+  subjectMultipliers?: DynamicSubjectMultiplierSummary | null;
   availableTaskTypes: readonly DynamicProgramTaskTypeConfig[];
   studentActiveBooks: readonly StudentActiveBookOption[];
   studentTrackId?: string | null;
@@ -169,6 +171,7 @@ export const TaskPoolModal: React.FC<TaskPoolModalProps> = ({
   studentDisplayName,
   existingWeekBlocks,
   existingDayLoadMinutes,
+  subjectMultipliers,
   availableTaskTypes,
   studentActiveBooks,
   studentTrackId,
@@ -885,6 +888,7 @@ export const TaskPoolModal: React.FC<TaskPoolModalProps> = ({
               studentDisplayName={studentDisplayName}
               weekDescriptor={weekDescriptor}
               existingDayLoadMinutes={existingDayLoadMinutes}
+              subjectMultipliers={subjectMultipliers}
               stagedItems={stagedItems}
               selectedDays={selectedDays}
               defaultMinutes={defaultMinutes}

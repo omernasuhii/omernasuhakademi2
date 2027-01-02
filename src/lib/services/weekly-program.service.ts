@@ -179,6 +179,13 @@ export function normalizeExtendedBlockFields(
     spacedRepetitionEnabled: base.blockType === 'break' ? false : raw.spacedRepetitionEnabled === true,
     spacedRepetitionSourceBlockId: trimOrNull(raw.spacedRepetitionSourceBlockId),
     spacedRepetitionOffsetDays,
+    ...(raw.repetitionModel === 'daily_1_3_7_14_30' || raw.repetitionModel === 'milestone_4w_12w'
+      ? { repetitionModel: raw.repetitionModel }
+      : {}),
+    ...(raw.repetitionStartStep === 'level1' || raw.repetitionStartStep === 'level2' || raw.repetitionStartStep === 'level3'
+      ? { repetitionStartStep: raw.repetitionStartStep }
+      : {}),
+    ...(typeof raw.allowVirtualBooks === 'boolean' ? { allowVirtualBooks: raw.allowVirtualBooks } : {}),
     awaitingResultSinceIso: validIsoOrNull(raw.awaitingResultSinceIso),
     linkedExamResultId: trimOrNull(raw.linkedExamResultId),
     examPenaltyAppliedAtIso: validIsoOrNull(raw.examPenaltyAppliedAtIso),

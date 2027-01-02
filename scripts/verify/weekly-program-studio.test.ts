@@ -44,7 +44,7 @@ registerTest(
   'createEmptyWeeklyProgramDocument deterministik ID ve 7 günlük özet üretir; normalizeLiveWeeklyProgramSnapshot isDeleted ve sıralamayı doğru işler',
   () => {
     const empty = createEmptyWeeklyProgramDocument('stu-1', '2026-12-25');
-    assert.equal(empty.id, 'wp_stu-1_2026-12-21');
+    assert.equal(empty.id, 'stu-1_2026-12-25');
     assert.equal(empty.exists, false);
     assert.equal(empty.blocks.length, 0);
     assert.equal(empty.summary.byDay.length, 7);

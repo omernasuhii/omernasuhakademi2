@@ -470,6 +470,8 @@ export async function applyMilestoneRepetitionsOnPublish(params: {
   weekStartIso: string;
   blocks: readonly LiveWeeklyProgramBlock[];
   studentActiveBooks: readonly StudentActiveBookOption[];
+  startingRepeatLevel?: 'level1' | 'level2' | 'level3';
+  allowVirtualBooks?: boolean;
 }): Promise<number> {
   const sourceBlocks = params.blocks.filter(
     (b) => b.spacedRepetitionEnabled && b.blockType !== 'break' && !b.spacedRepetitionSourceBlockId
@@ -490,6 +492,8 @@ export async function applyMilestoneRepetitionsOnPublish(params: {
       actorUid: params.coachUid,
       studentBooksForSubject: subjectBooks,
       lockGeneratedBlocks: src.lockedByCoach,
+      startingRepeatLevel: src.repetitionStartStep ?? params.startingRepeatLevel,
+      allowVirtualBooks: typeof src.allowVirtualBooks === 'boolean' ? src.allowVirtualBooks : params.allowVirtualBooks,
     });
 
     for (const item of schedule.items) {

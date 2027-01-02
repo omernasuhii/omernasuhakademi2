@@ -9,8 +9,7 @@ const weekly_program_server_helpers_js_1 = require("./weekly-program-server-help
 const daily_program_window_store_js_1 = require("./daily-program-window-store.js");
 const CALLABLE_OPTIONS = { region: 'europe-west1', maxInstances: 20 };
 const NOTIFICATIONS_COLLECTION = 'notifications';
-const SPACED_REPETITION_OFFSETS_DAYS = [1, 3, 7, 14, 30];
-const MAX_SR_FUTURE_DAYS = 60;
+const MAX_SR_FUTURE_DAYS = 95;
 const ACTIVE_EXECUTION_STATUSES = new Set(['completed', 'partial', 'in_progress', 'awaiting_result']);
 async function assertCoachOrSuperAdminProgramAccess(auth, targetStudentUid) {
     const access = await (0, weekly_program_server_helpers_js_1.resolveActorProgramAccess)(firebase_admin_js_1.db, auth, targetStudentUid);
@@ -52,58 +51,6 @@ function preserveLiveStudentExecutionOnPublish(liveBlocks, incomingBlocks) {
     });
     return { blocks: (0, weekly_program_server_helpers_js_1.sortServerProgramBlocks)(merged), preservedStudentExecutionCount: preservedCount };
 }
-function diffDaysIso(fromIso, toIso) {
-    return Math.round((Date.parse(`${toIso}T12:00:00Z`) - Date.parse(`${fromIso}T12:00:00Z`)) / 86_400_000);
-}
-function buildSpacedRepetitionBucketsForPublish(weekStartIso, blocks, actorUid) {
-    const sameWeekBlocks = [];
-    const futureDayBuckets = new Map();
-    for (const src of blocks) {
-        if (!src.spacedRepetitionEnabled || src.blockType === 'break')
-            continue;
-        const sourceDateIso = (0, weekly_program_server_helpers_js_1.addDaysIsoServer)(weekStartIso, src.dayOfWeek - 1);
-        const reviewMinutes = Math.max(15, Math.min(45, Math.round(src.plannedMinutes * 0.4)));
-        const baseTitle = src.topicTitle ?? src.title;
-        for (const offset of SPACED_REPETITION_OFFSETS_DAYS) {
-            const targetDateIso = (0, weekly_program_server_helpers_js_1.addDaysIsoServer)(sourceDateIso, offset);
-            const slotIndex = diffDaysIso(weekStartIso, targetDateIso);
-            const inWindow = slotIndex >= 0 && slotIndex < 7;
-            const reviewBlock = (0, weekly_program_server_helpers_js_1.sanitizeServerProgramBlock)({
-                id: (0, weekly_program_server_helpers_js_1.buildDeterministicServerId)('blk_sr', [src.id, `d${offset}`]),
-                dayOfWeek: inWindow ? slotIndex + 1 : 1, orderIndex: 100 + offset,
-                blockType: 'revision', taskTypeId: 'revision', measurementMode: 'boolean', weight: 1.0,
-                title: `${baseTitle} — ${offset}. Gün Tekrarı`,
-                levelId: src.levelId, subjectId: src.subjectId, subjectTitle: src.subjectTitle,
-                topicId: src.topicId, topicTitle: src.topicTitle, subtopicIds: [...src.subtopicIds],
-                bookId: src.bookId, bookTitle: src.bookTitle, resourceId: src.resourceId, resourceTitle: src.resourceTitle,
-                startTime: null, endTime: null, plannedMinutes: reviewMinutes, actualMinutes: 0, targetQuestions: 0, completedQuestions: 0,
-                correctCount: null, wrongCount: null, blankCount: null, status: 'planned', origin: 'coach',
-                lockedByCoach: src.lockedByCoach, coachNote: src.coachNote, studentReflection: null, createdByUid: actorUid,
-                carriedFromWeekStartIso: null, carriedFromBlockId: null, spacedRepetitionEnabled: false,
-                spacedRepetitionSourceBlockId: src.id, spacedRepetitionOffsetDays: offset, awaitingResultSinceIso: null, linkedExamResultId: null,
-            }, actorUid, 100 + offset);
-            if (inWindow)
-                sameWeekBlocks.push(reviewBlock);
-            else
-                futureDayBuckets.set(targetDateIso, [...(futureDayBuckets.get(targetDateIso) ?? []), reviewBlock]);
-        }
-    }
-    return { sameWeekBlocks, futureDayBuckets };
-}
-function mergeIdempotentSrBlocks(existing, candidates) {
-    const result = [...existing];
-    let createdCount = 0;
-    for (const cand of candidates) {
-        if (result.length >= weekly_program_server_helpers_js_1.MAX_BLOCKS_PER_WEEK)
-            break;
-        const dup = result.some((b) => b.id === cand.id || (b.spacedRepetitionSourceBlockId !== null && b.spacedRepetitionSourceBlockId === cand.spacedRepetitionSourceBlockId && b.spacedRepetitionOffsetDays === cand.spacedRepetitionOffsetDays));
-        if (!dup) {
-            result.push(cand);
-            createdCount += 1;
-        }
-    }
-    return { merged: (0, weekly_program_server_helpers_js_1.sortServerProgramBlocks)(result), createdCount };
-}
 /** 1) Koç taslağını `daily_programs.draftTasks` altına izole ederek kaydeder (öğrenciye sızdırmaz). */
 exports.saveWeeklyProgramDraft = (0, https_1.onCall)(CALLABLE_OPTIONS, async (request) => {
     const data = request.data;
@@ -144,7 +91,7 @@ exports.saveWeeklyProgramDraft = (0, https_1.onCall)(CALLABLE_OPTIONS, async (re
         };
     });
 });
-/** 2) Koç taslağını yayına alır, öğrenci yürütme verisini korur ve 1-3-7-14-30 Aralıklı Tekrar dağıtır. */
+/** 2) Koç taslağını yayına alır, öğrenci yürütme verisini korur ve 1-3-7-14-30 veya 4./12. Hafta Aralıklı Tekrar dağıtır. */
 exports.publishWeeklyProgram = (0, https_1.onCall)(CALLABLE_OPTIONS, async (request) => {
     const data = request.data;
     if (!(0, weekly_program_server_helpers_js_1.isPlainRecord)(data))
@@ -159,9 +106,20 @@ exports.publishWeeklyProgram = (0, https_1.onCall)(CALLABLE_OPTIONS, async (requ
         throw new https_1.HttpsError('invalid-argument', 'MAX_BLOCKS_PER_WEEK_EXCEEDED');
     const explicitBlocks = hasExplicitBlocks ? data.blocks.map((item, idx) => (0, weekly_program_server_helpers_js_1.sanitizeServerProgramBlock)(item, access.actorUid, idx)) : null;
     const [applySr, notifyStudent] = [data.applySpacedRepetition !== false, data.notifyStudent !== false];
+    const defaultRepetitionModel = data.repetitionModel === 'milestone_4w_12w' ? 'milestone_4w_12w' : 'daily_1_3_7_14_30';
+    const defaultStartingRepeatLevel = data.startingRepeatLevel === 'level2' || data.startingRepeatLevel === 'level3'
+        ? data.startingRepeatLevel
+        : 'level1';
+    const defaultAllowVirtualBooks = data.allowVirtualBooks !== false;
     const hasGoalField = Object.prototype.hasOwnProperty.call(data, 'coachWeeklyGoalNote');
     const incomingGoalNote = (0, weekly_program_server_helpers_js_1.cleanTextField)(data.coachWeeklyGoalNote, 600);
     const target = await resolveProgramWriteTarget(studentUid, week.weekStartIso, access);
+    const needsStudentBooks = applySr &&
+        (defaultRepetitionModel === 'milestone_4w_12w' ||
+            Boolean(explicitBlocks?.some((b) => b.spacedRepetitionEnabled && b.repetitionModel === 'milestone_4w_12w')));
+    const studentBooks = needsStudentBooks
+        ? await (0, weekly_program_server_helpers_js_1.loadStudentBooksBySubjectServer)(firebase_admin_js_1.db, studentUid)
+        : [];
     let futureDayBuckets = new Map();
     const mainResult = await firebase_admin_js_1.db.runTransaction(async (tx) => {
         const state = await (0, daily_program_window_store_js_1.txReadWindow)(tx, studentUid, week.weekStartIso, access.actorUid);
@@ -174,9 +132,17 @@ exports.publishWeeklyProgram = (0, https_1.onCall)(CALLABLE_OPTIONS, async (requ
         let publishedBlocks = guardedBlocks;
         let sameWeekSrCreated = 0;
         if (applySr) {
-            const buckets = buildSpacedRepetitionBucketsForPublish(week.weekStartIso, guardedBlocks, access.actorUid);
+            const buckets = (0, weekly_program_server_helpers_js_1.buildServerSpacedRepetitionBuckets)({
+                weekStartIso: week.weekStartIso,
+                blocks: guardedBlocks,
+                actorUid: access.actorUid,
+                defaultRepetitionModel,
+                defaultStartingRepeatLevel,
+                defaultAllowVirtualBooks,
+                studentBooks,
+            });
             futureDayBuckets = buckets.futureDayBuckets;
-            const mergedSame = mergeIdempotentSrBlocks(guardedBlocks, buckets.sameWeekBlocks);
+            const mergedSame = (0, weekly_program_server_helpers_js_1.mergeIdempotentServerSrBlocks)(guardedBlocks, buckets.sameWeekBlocks);
             publishedBlocks = mergedSame.merged;
             sameWeekSrCreated = mergedSame.createdCount;
         }
@@ -188,7 +154,9 @@ exports.publishWeeklyProgram = (0, https_1.onCall)(CALLABLE_OPTIONS, async (requ
             participantProviderIds: target.providerIds, participantOrgIds: target.authLists.orgIds,
         });
         writeCoachProgramAuditLog(tx, 'weekly_program_published', access, target.programId, {
-            studentUid, weekStartIso: week.weekStartIso, blockCount: publishedBlocks.length, preservedStudentExecutionCount, sameWeekSrCreated,
+            studentUid, weekStartIso: week.weekStartIso, blockCount: publishedBlocks.length,
+            preservedStudentExecutionCount, sameWeekSrCreated, repetitionModel: defaultRepetitionModel,
+            startingRepeatLevel: defaultStartingRepeatLevel, allowVirtualBooks: defaultAllowVirtualBooks,
         });
         return { summary, contentHash, blockCount: publishedBlocks.length, preservedStudentExecutionCount, sameWeekSrCreated };
     });
@@ -197,7 +165,7 @@ exports.publishWeeklyProgram = (0, https_1.onCall)(CALLABLE_OPTIONS, async (requ
     for (const [dateIso, candidates] of Array.from(futureDayBuckets.entries()).sort(([a], [b]) => a.localeCompare(b)).slice(0, MAX_SR_FUTURE_DAYS)) {
         const createdInDay = await firebase_admin_js_1.db.runTransaction(async (tx) => {
             const day = await (0, daily_program_window_store_js_1.txReadDayTasks)(tx, studentUid, dateIso, access.actorUid);
-            const { merged, createdCount } = mergeIdempotentSrBlocks(day.blocks, candidates);
+            const { merged, createdCount } = (0, weekly_program_server_helpers_js_1.mergeIdempotentServerSrBlocks)(day.blocks, candidates);
             if (createdCount === 0)
                 return 0;
             (0, daily_program_window_store_js_1.txWriteDayTasks)(tx, day, studentUid, dateIso, merged, target.providerIds, target.authLists.orgIds);

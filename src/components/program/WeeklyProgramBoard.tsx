@@ -23,6 +23,11 @@ import {
 } from '@/lib/utils/weekly-program-engine';
 import { ProgramBlockCard, type ProgramCardBlock } from './ProgramBlockCard';
 import { formatMinutesCompact } from './WeeklyProgramKpiBar';
+import {
+  parseLibraryDragPayload,
+  TASK_LIBRARY_DRAG_MIME,
+  type DraggableLibraryTaskPayload,
+} from './task-library/task-library-drag';
 
 export interface WeeklyProgramBoardProps {
   weekDescriptor: IstanbulWeekDescriptor;
@@ -65,6 +70,9 @@ export interface WeeklyProgramBoardProps {
   onMoveBlockToPool?: (block: ProgramCardBlock) => void;
   onOpenPoolAi?: () => void;
   onOpenPoolPicker?: () => void;
+  /** Sağ Görev Kütüphanesi panelinden gün veya Havuz sütununa sürükle-bırak kancaları */
+  onDropLibraryItemToDay?: (payload: DraggableLibraryTaskPayload, targetDayOfWeek: ProgramDayOfWeek) => void;
+  onDropLibraryItemToPool?: (payload: DraggableLibraryTaskPayload) => void;
 }
 
 type DragSource =
@@ -210,6 +218,7 @@ export const WeeklyProgramBoard: React.FC<WeeklyProgramBoardProps> = ({
   activeStopwatchBlockId, onStartStopwatch, onOpenExamResultPrompt,
   showPoolColumn = false, poolItems = [], onAssignPoolItemToDay, onRemovePoolItem, onClearPool,
   onMoveBlockToPool, onOpenPoolAi, onOpenPoolPicker,
+  onDropLibraryItemToDay, onDropLibraryItemToPool,
 }) => {
   const { t } = useI18nStore();
   const [mobileTab, setMobileTab] = useState<string>(() =>
@@ -219,8 +228,62 @@ export const WeeklyProgramBoard: React.FC<WeeklyProgramBoardProps> = ({
   const [dragState, setDragState] = useState<ActivePointerDragState | null>(null);
   const dragStateRef = useRef<ActivePointerDragState | null>(null);
   dragStateRef.current = dragState;
+  const [externalDropTarget, setExternalDropTarget] = useState<'pool' | ProgramDayOfWeek | null>(null);
   const [localStudentNotes, setLocalStudentNotes] = useState<Partial<Record<ProgramDayOfWeek, string>>>({});
   const [savingStudentNoteDay, setSavingStudentNoteDay] = useState<ProgramDayOfWeek | null>(null);
+
+  const isLibraryDragEvent = useCallback((e: React.DragEvent): boolean => {
+    const types = Array.from(e.dataTransfer?.types ?? []);
+    return types.includes(TASK_LIBRARY_DRAG_MIME);
+  }, []);
+
+  const handlePoolDragOver = useCallback(
+    (e: React.DragEvent) => {
+      if (!onDropLibraryItemToPool || !isLibraryDragEvent(e)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+      setExternalDropTarget('pool');
+    },
+    [onDropLibraryItemToPool, isLibraryDragEvent]
+  );
+
+  const handlePoolDrop = useCallback(
+    (e: React.DragEvent) => {
+      if (!onDropLibraryItemToPool || !isLibraryDragEvent(e)) return;
+      e.preventDefault();
+      setExternalDropTarget(null);
+      const payload = parseLibraryDragPayload(e.dataTransfer.getData(TASK_LIBRARY_DRAG_MIME));
+      if (payload) onDropLibraryItemToPool(payload);
+    },
+    [onDropLibraryItemToPool, isLibraryDragEvent]
+  );
+
+  const handleDayDragOver = useCallback(
+    (dayOfWeek: ProgramDayOfWeek, e: React.DragEvent) => {
+      if (!onDropLibraryItemToDay || !isLibraryDragEvent(e)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+      setExternalDropTarget(dayOfWeek);
+    },
+    [onDropLibraryItemToDay, isLibraryDragEvent]
+  );
+
+  const handleDayDrop = useCallback(
+    (dayOfWeek: ProgramDayOfWeek, e: React.DragEvent) => {
+      if (!onDropLibraryItemToDay || !isLibraryDragEvent(e)) return;
+      e.preventDefault();
+      setExternalDropTarget(null);
+      const payload = parseLibraryDragPayload(e.dataTransfer.getData(TASK_LIBRARY_DRAG_MIME));
+      if (payload) onDropLibraryItemToDay(payload, dayOfWeek);
+    },
+    [onDropLibraryItemToDay, isLibraryDragEvent]
+  );
+
+  const handleExternalDragLeave = useCallback((e: React.DragEvent<HTMLElement>) => {
+    const related = e.relatedTarget as Node | null;
+    if (related && e.currentTarget.contains(related)) return;
+    setExternalDropTarget(null);
+  }, []);
 
   useEffect(() => {
     setMobileTab(resolveDefaultMobileTab(weekDescriptor, todayIstanbulIso));
@@ -492,13 +555,18 @@ export const WeeklyProgramBoard: React.FC<WeeklyProgramBoardProps> = ({
   );
 
   const renderPoolColumn = () => {
-    const isDropTargetPool = Boolean(dragState?.isDragging && dragState.target?.kind === 'pool');
+    const isDropTargetPool =
+      Boolean(dragState?.isDragging && dragState.target?.kind === 'pool') ||
+      externalDropTarget === 'pool';
 
     return (
       <section
         key="board-pool-col"
         data-program-pool-col="true"
         aria-label="Görev Havuzu"
+        onDragOver={handlePoolDragOver}
+        onDragLeave={handleExternalDragLeave}
+        onDrop={handlePoolDrop}
         className={`flex flex-col gap-2.5 rounded-[var(--radius-lg)] border p-3 min-w-0 transition-all ${
           isDropTargetPool
             ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)]/55 ring-2 ring-[var(--accent-primary)]/45'
@@ -711,9 +779,9 @@ export const WeeklyProgramBoard: React.FC<WeeklyProgramBoardProps> = ({
     const dayName = t(`weeklyProgram.days.${realDow}`);
 
     const draggedBlockId = dragState?.source.kind === 'block' ? dragState.source.block.id : null;
-    const isDropTargetDay = Boolean(
-      dragState?.isDragging && dragState.target?.kind === 'day' && dragState.target.day === dayOfWeek
-    );
+    const isDropTargetDay =
+      Boolean(dragState?.isDragging && dragState.target?.kind === 'day' && dragState.target.day === dayOfWeek) ||
+      externalDropTarget === dayOfWeek;
     const visibleWithoutDragged = dragState?.isDragging && draggedBlockId
       ? dayBlocks.filter((b) => b.id !== draggedBlockId)
       : dayBlocks;
@@ -736,6 +804,9 @@ export const WeeklyProgramBoard: React.FC<WeeklyProgramBoardProps> = ({
         key={dayOfWeek}
         data-program-day-col={dayOfWeek}
         aria-label={dayName}
+        onDragOver={(e) => handleDayDragOver(dayOfWeek, e)}
+        onDragLeave={handleExternalDragLeave}
+        onDrop={(e) => handleDayDrop(dayOfWeek, e)}
         className={`flex flex-col gap-2.5 rounded-[var(--radius-lg)] border p-3 min-w-0 transition-all ${
           isDropTargetDay
             ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)]/45 ring-2 ring-[var(--accent-primary)]/45'

@@ -4260,6 +4260,10 @@ export interface SaveWeeklyProgramInput {
   blocks: WeeklyProgramBlock[];
   coachWeeklyGoalNote?: string | null;
   expectedContentHash?: string | null;
+  applySpacedRepetition?: boolean;
+  repetitionModel?: 'daily_1_3_7_14_30' | 'milestone_4w_12w';
+  startingRepeatLevel?: 'level1' | 'level2' | 'level3';
+  allowVirtualBooks?: boolean;
 }
 
 export interface SaveWeeklyProgramResult {
@@ -4270,6 +4274,7 @@ export interface SaveWeeklyProgramResult {
   contentHash: string;
   summary: WeeklyProgramSummary;
   blockCount: number;
+  spacedRepetitionCreatedCount?: number;
 }
 
 export interface LogProgramBlockExecutionInput {
@@ -4450,6 +4455,9 @@ export interface PublishWeeklyProgramInput {
   blocks?: WeeklyProgramDraftInputBlock[];
   coachWeeklyGoalNote?: string | null;
   applySpacedRepetition?: boolean;
+  repetitionModel?: 'daily_1_3_7_14_30' | 'milestone_4w_12w';
+  startingRepeatLevel?: 'level1' | 'level2' | 'level3';
+  allowVirtualBooks?: boolean;
   notifyStudent?: boolean;
 }
 

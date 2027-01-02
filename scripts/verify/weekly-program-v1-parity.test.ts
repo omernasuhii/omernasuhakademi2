@@ -15,16 +15,26 @@ import {
 } from '../../src/lib/utils/program-routines';
 import {
   buildMilestoneRepetitionSchedule,
+  resolvePrimaryRepetitionCoachNote,
 } from '../../src/lib/utils/program-spaced-repetition';
 import {
   computeWeeklyProgramContentHash,
   normalizeProgramBlock,
 } from '../../src/lib/utils/weekly-program-engine';
 import {
+  buildServerSpacedRepetitionBuckets,
   computeServerProgramContentHash,
   computeServerSingleDayWeightedMetrics,
+  mergeIdempotentServerSrBlocks,
   sanitizeServerProgramBlock,
 } from '../../functions/src/program/weekly-program-server-helpers';
+import {
+  buildDraftFromLibraryPayload,
+  buildPoolItemFromLibraryPayload,
+  parseLibraryDragPayload,
+  serializeLibraryDragPayload,
+  type DraggableLibraryTaskPayload,
+} from '../../src/components/program/task-library/task-library-drag';
 
 interface TestCase {
   group: string;
@@ -470,6 +480,314 @@ registerTest(
     assert.equal(sA.channelTitle, 'Mert Hoca');
     assert.equal(sA.splitIndex, 1);
     assert.equal(sA.totalSplits, 2);
+  }
+);
+
+// ============================================================================
+// Grup 5 — Tekrar Planlayıcı (1./2./3. ADIM + Sanal Kitap Desteği) İstemci & Sunucu Paritesi
+// ============================================================================
+
+registerTest(
+  '5. Tekrar Planlayıcı (1./2./3. ADIM & Sanal Kitap)',
+  'level1/level2/level3 ve allowVirtualBooks istemci + sunucu üreticilerinde birebir aynı takvimi üretir ve idempotent birleşir',
+  () => {
+    const sourceBlock = makeExtendedBlock({
+      id: 'blk-sr-main',
+      title: 'Türev Alma Kuralları',
+      topicId: 'top_turev',
+      topicTitle: 'Türev',
+      subjectId: 'sub_mat',
+      subjectTitle: 'AYT Matematik',
+      bookId: 'book_1',
+      bookTitle: 'Orijinal AYT Mat',
+      dayOfWeek: 1, // 2027-01-04
+      blockType: 'question_practice',
+      plannedMinutes: 60,
+      targetQuestions: 40,
+      spacedRepetitionEnabled: true,
+    });
+
+    // 5A. level1 + allowVirtualBooks=true (gerçek ekstra kitap yok) → +28g (virtual_book_2) ve +84g (virtual_book_3)
+    const clientL1Virtual = buildMilestoneRepetitionSchedule({
+      sourceWeekStartIso: '2027-01-04',
+      sourceBlock,
+      actorUid: 'coach-1',
+      studentBooksForSubject: [],
+      startingRepeatLevel: 'level1',
+      allowVirtualBooks: true,
+    });
+    assert.equal(clientL1Virtual.items.length, 2);
+    assert.equal(clientL1Virtual.items[0].targetDateIso, '2027-02-01');
+    assert.equal(clientL1Virtual.items[0].offsetDays, 28);
+    assert.ok(clientL1Virtual.items[0].block.bookId?.startsWith('virtual_book_2_'));
+    assert.equal(clientL1Virtual.items[1].targetDateIso, '2027-03-29');
+    assert.equal(clientL1Virtual.items[1].offsetDays, 84);
+    assert.ok(clientL1Virtual.items[1].block.bookId?.startsWith('virtual_book_3_'));
+
+    const serverSource = sanitizeServerProgramBlock(
+      {
+        ...sourceBlock,
+        repetitionModel: 'milestone_4w_12w',
+        repetitionStartStep: 'level1',
+        allowVirtualBooks: true,
+      },
+      'coach-1',
+      1
+    );
+    assert.equal(serverSource.repetitionModel, 'milestone_4w_12w');
+    assert.equal(serverSource.repetitionStartStep, 'level1');
+    assert.equal(serverSource.allowVirtualBooks, true);
+
+    const serverL1Virtual = buildServerSpacedRepetitionBuckets({
+      weekStartIso: '2027-01-04',
+      blocks: [serverSource],
+      actorUid: 'coach-1',
+      defaultRepetitionModel: 'milestone_4w_12w',
+      defaultStartingRepeatLevel: 'level1',
+      defaultAllowVirtualBooks: true,
+      studentBooks: [],
+    });
+    assert.equal(serverL1Virtual.sameWeekBlocks.length, 0);
+    assert.deepEqual([...serverL1Virtual.futureDayBuckets.keys()].sort(), ['2027-02-01', '2027-03-29']);
+    const srvDay28 = serverL1Virtual.futureDayBuckets.get('2027-02-01') ?? [];
+    const srvDay84 = serverL1Virtual.futureDayBuckets.get('2027-03-29') ?? [];
+    assert.equal(srvDay28.length, 1);
+    assert.equal(srvDay84.length, 1);
+    assert.equal(srvDay28[0].bookId, 'virtual_book_2_sub_mat');
+    assert.equal(srvDay84[0].bookId, 'virtual_book_3_sub_mat');
+
+    // İdempotans: Aynı tekrar bloğu ikinci kez eklendiğinde mükerrer oluşmamalı
+    const firstMerge = mergeIdempotentServerSrBlocks([], srvDay28);
+    assert.equal(firstMerge.createdCount, 1);
+    const secondMerge = mergeIdempotentServerSrBlocks(firstMerge.merged, srvDay28);
+    assert.equal(secondMerge.createdCount, 0);
+    assert.equal(secondMerge.merged.length, 1);
+
+    // 5B. level1 + allowVirtualBooks=false (1 gerçek ekstra kitap var) → +28g gerçek kitap, +84g atlanır
+    const extraBooks = [
+      {
+        id: 'book_1',
+        title: 'Orijinal AYT Mat',
+        subjectId: 'sub_mat',
+        subjectTitle: 'AYT Matematik',
+        resourceType: 'book',
+      },
+      {
+        id: 'book_2',
+        title: '3D AYT Matematik',
+        subjectId: 'sub_mat',
+        subjectTitle: 'AYT Matematik',
+        resourceType: 'book',
+      },
+    ];
+    const clientL1NoVirtual = buildMilestoneRepetitionSchedule({
+      sourceWeekStartIso: '2027-01-04',
+      sourceBlock,
+      actorUid: 'coach-1',
+      studentBooksForSubject: extraBooks,
+      startingRepeatLevel: 'level1',
+      allowVirtualBooks: false,
+    });
+    assert.equal(clientL1NoVirtual.items.length, 1);
+    assert.equal(clientL1NoVirtual.items[0].offsetDays, 28);
+    assert.equal(clientL1NoVirtual.items[0].block.bookId, 'book_2');
+
+    const serverL1NoVirtual = buildServerSpacedRepetitionBuckets({
+      weekStartIso: '2027-01-04',
+      blocks: [
+        sanitizeServerProgramBlock(
+          {
+            ...sourceBlock,
+            repetitionModel: 'milestone_4w_12w',
+            repetitionStartStep: 'level1',
+            allowVirtualBooks: false,
+          },
+          'coach-1',
+          1
+        ),
+      ],
+      actorUid: 'coach-1',
+      defaultRepetitionModel: 'milestone_4w_12w',
+      defaultStartingRepeatLevel: 'level1',
+      defaultAllowVirtualBooks: false,
+      studentBooks: extraBooks,
+    });
+    assert.deepEqual([...serverL1NoVirtual.futureDayBuckets.keys()], ['2027-02-01']);
+    assert.equal(serverL1NoVirtual.futureDayBuckets.get('2027-02-01')?.[0]?.bookId, 'book_2');
+
+    // 5C. level2 + allowVirtualBooks=true → yalnızca +56g (12. Hafta Tekrarı, virtual_book_3)
+    const clientL2 = buildMilestoneRepetitionSchedule({
+      sourceWeekStartIso: '2027-01-04',
+      sourceBlock,
+      actorUid: 'coach-1',
+      studentBooksForSubject: [],
+      startingRepeatLevel: 'level2',
+      allowVirtualBooks: true,
+    });
+    assert.equal(clientL2.items.length, 1);
+    assert.equal(clientL2.items[0].offsetDays, 56);
+    assert.equal(clientL2.items[0].targetDateIso, '2027-03-01');
+    assert.equal(clientL2.items[0].block.bookId, 'virtual_book_3_sub_mat');
+
+    const serverL2 = buildServerSpacedRepetitionBuckets({
+      weekStartIso: '2027-01-04',
+      blocks: [
+        sanitizeServerProgramBlock(
+          {
+            ...sourceBlock,
+            repetitionModel: 'milestone_4w_12w',
+            repetitionStartStep: 'level2',
+            allowVirtualBooks: true,
+          },
+          'coach-1',
+          1
+        ),
+      ],
+      actorUid: 'coach-1',
+      studentBooks: [],
+    });
+    assert.deepEqual([...serverL2.futureDayBuckets.keys()], ['2027-03-01']);
+    assert.equal(serverL2.futureDayBuckets.get('2027-03-01')?.[0]?.bookId, 'virtual_book_3_sub_mat');
+
+    // 5D. level3 → 0 gelecek tekrar bloğu
+    const clientL3 = buildMilestoneRepetitionSchedule({
+      sourceWeekStartIso: '2027-01-04',
+      sourceBlock,
+      actorUid: 'coach-1',
+      startingRepeatLevel: 'level3',
+      allowVirtualBooks: true,
+    });
+    assert.equal(clientL3.items.length, 0);
+
+    const serverL3 = buildServerSpacedRepetitionBuckets({
+      weekStartIso: '2027-01-04',
+      blocks: [
+        sanitizeServerProgramBlock(
+          {
+            ...sourceBlock,
+            repetitionModel: 'milestone_4w_12w',
+            repetitionStartStep: 'level3',
+            allowVirtualBooks: true,
+          },
+          'coach-1',
+          1
+        ),
+      ],
+      actorUid: 'coach-1',
+    });
+    assert.equal(serverL3.sameWeekBlocks.length, 0);
+    assert.equal(serverL3.futureDayBuckets.size, 0);
+
+    // Birincil blok koç notu etiketi
+    assert.equal(resolvePrimaryRepetitionCoachNote('level1'), null);
+    assert.equal(resolvePrimaryRepetitionCoachNote('level2'), 'Aralıklı Tekrar: 1. Ay (4. Hafta)');
+    assert.equal(resolvePrimaryRepetitionCoachNote('level3'), 'Aralıklı Tekrar: 3. Ay (12. Hafta)');
+  }
+);
+
+// ============================================================================
+// Grup 6 — Görev Kütüphanesi Sürükle-Bırak Payload & Draft/Havuz Dönüşümü
+// ============================================================================
+
+registerTest(
+  '6. Görev Kütüphanesi Sürükle-Bırak Dönüşümü',
+  'serialize/parse kayıpsızdır; buildDraftFromLibraryPayload tekrar meta verisini ve deneme kuralını işler; Havuz ögesi üretir',
+  () => {
+    const samplePayload: DraggableLibraryTaskPayload = {
+      key: 'lib:soru:sub_mat:top_limit:book_1',
+      title: 'Limit ve Süreklilik',
+      blockType: 'question_practice',
+      taskTypeId: 'question_practice',
+      levelId: 'lvl_ayt',
+      subjectId: 'sub_mat',
+      subjectTitle: 'AYT Matematik',
+      topicId: 'top_limit',
+      topicTitle: 'Limit ve Süreklilik',
+      subtopicIds: ['st_1', 'st_2'],
+      bookId: 'book_1',
+      bookTitle: '3D AYT Matematik',
+      resourceId: 'book_1',
+      resourceTitle: '3D AYT Matematik',
+      plannedMinutes: 50,
+      targetQuestions: 35,
+    };
+
+    const raw = serializeLibraryDragPayload(samplePayload);
+    const parsed = parseLibraryDragPayload(raw);
+    assert.ok(parsed);
+    assert.equal(parsed.title, 'Limit ve Süreklilik');
+    assert.deepEqual(parsed.subtopicIds, ['st_1', 'st_2']);
+    assert.equal(parsed.targetQuestions, 35);
+    assert.equal(parseLibraryDragPayload('not-valid-json'), null);
+
+    // Tekrar Planlayıcı aktif (level2 + sanal kitap kapalı) → draft tekrar alanları ve birincil not işlenir
+    const studyDraft = buildDraftFromLibraryPayload({
+      payload: parsed,
+      targetDayOfWeek: 3,
+      availableTaskTypes: [],
+      repetitionConfig: {
+        enabled: true,
+        startingRepeatLevel: 'level2',
+        allowVirtualBooks: false,
+      },
+      canLockBlocks: true,
+    });
+    assert.equal(studyDraft.dayOfWeek, 3);
+    assert.equal(studyDraft.spacedRepetitionEnabled, true);
+    assert.equal(studyDraft.repetitionModel, 'milestone_4w_12w');
+    assert.equal(studyDraft.repetitionStartStep, 'level2');
+    assert.equal(studyDraft.allowVirtualBooks, false);
+    assert.equal(studyDraft.coachNote, 'Aralıklı Tekrar: 1. Ay (4. Hafta)');
+
+    // Deneme görevlerinde tekrar planlayıcı kapalı kalır ve requiresExamResultOnComplete=true olur
+    const examDraft = buildDraftFromLibraryPayload({
+      payload: {
+        ...samplePayload,
+        blockType: 'mock_exam',
+        taskTypeId: 'mock_exam',
+        title: 'TYT Genel Deneme #5',
+      },
+      targetDayOfWeek: 6,
+      availableTaskTypes: [],
+      repetitionConfig: {
+        enabled: true,
+        startingRepeatLevel: 'level1',
+        allowVirtualBooks: true,
+      },
+      canLockBlocks: true,
+    });
+    assert.equal(examDraft.spacedRepetitionEnabled, false);
+    assert.equal(examDraft.repetitionModel, null);
+    assert.equal(examDraft.requiresExamResultOnComplete, true);
+
+    // Video görevlerinde de tekrar planlayıcı kapalı kalır
+    const videoDraft = buildDraftFromLibraryPayload({
+      payload: {
+        ...samplePayload,
+        blockType: 'video_lesson',
+        taskTypeId: 'video_lesson',
+        videoId: 'abc12345678',
+      },
+      targetDayOfWeek: 2,
+      availableTaskTypes: [],
+      repetitionConfig: {
+        enabled: true,
+        startingRepeatLevel: 'level1',
+        allowVirtualBooks: true,
+      },
+      canLockBlocks: true,
+    });
+    assert.equal(videoDraft.spacedRepetitionEnabled, false);
+    assert.equal(videoDraft.videoId, 'abc12345678');
+
+    // Havuza sürükle-bırak için PersistentTaskPoolItem dönüşümü
+    const poolItem = buildPoolItemFromLibraryPayload(parsed);
+    assert.equal(poolItem.key, samplePayload.key);
+    assert.equal(poolItem.title, 'Limit ve Süreklilik');
+    assert.equal(poolItem.suggestedQuestions, 35);
+    assert.equal(poolItem.suggestedMinutes, 50);
+    assert.equal(poolItem.bookId, 'book_1');
+    assert.equal(poolItem.splitMode, 'auto');
   }
 );
 

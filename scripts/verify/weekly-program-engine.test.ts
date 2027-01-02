@@ -78,7 +78,7 @@ registerTest(
     assert.equal(w01.weekEndIso, '2027-01-10');
     assert.equal(w01.isoWeekKey, '2027-W01');
 
-    assert.equal(buildWeeklyProgramDocId('stu-1', '2026-12-25'), 'wp_stu-1_2026-12-21');
+    assert.equal(buildWeeklyProgramDocId('stu-1', '2026-12-25'), 'stu-1_2026-12-25');
   }
 );
 
@@ -229,8 +229,10 @@ registerTest(
     const sorted = sortDayProgramBlocks(blocks);
     assert.equal(sorted[0].id, 'm1');
     const hashA = computeWeeklyProgramContentHash('2026-12-21', blocks);
-    const hashB = computeWeeklyProgramContentHash('2026-12-25', [...blocks].reverse());
+    const hashB = computeWeeklyProgramContentHash('2026-12-21', [...blocks].reverse());
+    const hashOtherWindow = computeWeeklyProgramContentHash('2026-12-25', blocks);
     assert.equal(hashA, hashB);
+    assert.notEqual(hashA, hashOtherWindow);
     assert.equal(hashA.length, 64);
   }
 );

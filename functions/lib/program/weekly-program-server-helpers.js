@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.computeServerProgramContentHash = exports.sortServerProgramBlocks = exports.nullableClampInt = exports.clampInt = exports.formatMinutesToClockTime = exports.parseClockTimeToMinutes = exports.buildServerWeeklyProgramDocId = exports.shiftServerIstanbulWeek = exports.getServerDayOfWeekFromIsoDate = exports.addDaysIsoServer = exports.isPlainRecord = exports.ALLOWED_BLOCK_ORIGINS = exports.ALLOWED_BLOCK_STATUSES = exports.ALLOWED_BLOCK_TYPES = exports.MAX_TEMPLATE_BLOCKS = exports.MAX_BLOCKS_PER_WEEK = exports.AUDIT_LOGS_COLLECTION = exports.MEMBERSHIPS_COLLECTION = exports.FAMILY_LINKS_COLLECTION = exports.STUDENT_PROVIDER_LINKS_COLLECTION = exports.USERS_COLLECTION = void 0;
+exports.STUDENT_BOOKS_COLLECTION = exports.computeServerProgramContentHash = exports.sortServerProgramBlocks = exports.nullableClampInt = exports.clampInt = exports.formatMinutesToClockTime = exports.parseClockTimeToMinutes = exports.buildServerWeeklyProgramDocId = exports.shiftServerIstanbulWeek = exports.getServerDayOfWeekFromIsoDate = exports.addDaysIsoServer = exports.isPlainRecord = exports.ALLOWED_BLOCK_ORIGINS = exports.ALLOWED_BLOCK_STATUSES = exports.ALLOWED_BLOCK_TYPES = exports.MAX_TEMPLATE_BLOCKS = exports.MAX_BLOCKS_PER_WEEK = exports.AUDIT_LOGS_COLLECTION = exports.MEMBERSHIPS_COLLECTION = exports.FAMILY_LINKS_COLLECTION = exports.STUDENT_PROVIDER_LINKS_COLLECTION = exports.USERS_COLLECTION = void 0;
 exports.stripUndefinedDeepServer = stripUndefinedDeepServer;
 exports.slugifyTrServer = slugifyTrServer;
 exports.buildDeterministicServerId = buildDeterministicServerId;
@@ -16,6 +16,9 @@ exports.computeServerWeeklySummary = computeServerWeeklySummary;
 exports.resolveActorProgramAccess = resolveActorProgramAccess;
 exports.collectAuthorizedViewerUidsAndOrgIds = collectAuthorizedViewerUidsAndOrgIds;
 exports.enforceBlockMutationGuard = enforceBlockMutationGuard;
+exports.loadStudentBooksBySubjectServer = loadStudentBooksBySubjectServer;
+exports.buildServerSpacedRepetitionBuckets = buildServerSpacedRepetitionBuckets;
+exports.mergeIdempotentServerSrBlocks = mergeIdempotentServerSrBlocks;
 // FILE: functions/src/program/weekly-program-server-helpers.ts
 const node_crypto_1 = require("node:crypto");
 const https_1 = require("firebase-functions/v2/https");
@@ -193,6 +196,13 @@ function sanitizeServerProgramBlock(raw, actorUid, index) {
         spacedRepetitionEnabled: blockType === 'break' ? false : raw.spacedRepetitionEnabled === true,
         spacedRepetitionSourceBlockId: cleanTextField(raw.spacedRepetitionSourceBlockId, 120),
         spacedRepetitionOffsetDays: srOffset !== null && srOffset > 0 ? srOffset : null,
+        repetitionModel: raw.repetitionModel === 'daily_1_3_7_14_30' || raw.repetitionModel === 'milestone_4w_12w'
+            ? raw.repetitionModel
+            : undefined,
+        repetitionStartStep: raw.repetitionStartStep === 'level1' || raw.repetitionStartStep === 'level2' || raw.repetitionStartStep === 'level3'
+            ? raw.repetitionStartStep
+            : undefined,
+        allowVirtualBooks: typeof raw.allowVirtualBooks === 'boolean' ? raw.allowVirtualBooks : undefined,
         awaitingResultSinceIso: isValidServerIsoDate(raw.awaitingResultSinceIso) ? raw.awaitingResultSinceIso.trim() : null,
         linkedExamResultId: cleanTextField(raw.linkedExamResultId, 120),
         examPenaltyAppliedAtIso: isValidServerIsoDate(raw.examPenaltyAppliedAtIso) ? raw.examPenaltyAppliedAtIso.trim() : null,
@@ -528,5 +538,244 @@ function enforceBlockMutationGuard(params) {
         }));
     }
     throw new https_1.HttpsError('permission-denied', 'WEEKLY_PROGRAM_ACCESS_DENIED');
+}
+exports.STUDENT_BOOKS_COLLECTION = 'student_books';
+const SERVER_DAILY_SR_OFFSETS = [1, 3, 7, 14, 30];
+async function loadStudentBooksBySubjectServer(db, studentUid) {
+    try {
+        const snap = await db
+            .collection(exports.STUDENT_BOOKS_COLLECTION)
+            .where('studentId', '==', studentUid)
+            .limit(120)
+            .get();
+        const out = [];
+        for (const docSnap of snap.docs) {
+            const d = docSnap.data();
+            if (d.isDeleted === true || d.status === 'archived')
+                continue;
+            const title = cleanTextField(d.bookTitle ?? d.title ?? d.customTitle, 160);
+            if (!title)
+                continue;
+            out.push({
+                id: docSnap.id,
+                title,
+                subjectId: cleanTextField(d.subjectId, 120),
+                subjectTitle: cleanTextField(d.subjectTitle ?? d.subjectName, 140),
+                resourceType: cleanTextField(d.resourceType, 48),
+            });
+        }
+        return out;
+    }
+    catch {
+        return [];
+    }
+}
+function diffDaysIsoServer(fromIso, toIso) {
+    return Math.round((isoToNoonMs(toIso) - isoToNoonMs(fromIso)) / MS_PER_DAY);
+}
+function buildVirtualServerBook(tier, subjectId, subjectTitle) {
+    const cleanSubjId = subjectId?.trim() || (subjectTitle ? slugifyTrServer(subjectTitle) : 'genel') || 'genel';
+    const baseLabel = tier === 2 ? '2. Planlanan Kitap' : '3. Planlanan Kitap';
+    return {
+        id: `virtual_book_${tier}_${cleanSubjId}`,
+        title: subjectTitle ? `${subjectTitle} — ${baseLabel}` : baseLabel,
+    };
+}
+function isVirtualServerBookId(bookId) {
+    return typeof bookId === 'string' && bookId.startsWith('virtual_book_');
+}
+function findMatchingRealBooksForBlock(src, studentBooks) {
+    const srcSubjSlug = src.subjectTitle ? slugifyTrServer(src.subjectTitle) : '';
+    return studentBooks.filter((b) => {
+        if (b.id === src.bookId || isVirtualServerBookId(b.id))
+            return false;
+        const rt = (b.resourceType ?? '').toLowerCase();
+        if (rt.includes('youtube') || rt.includes('deneme') || rt.includes('exam'))
+            return false;
+        if (src.subjectId && b.subjectId && b.subjectId === src.subjectId)
+            return true;
+        if (srcSubjSlug && b.subjectTitle && slugifyTrServer(b.subjectTitle) === srcSubjSlug)
+            return true;
+        return false;
+    });
+}
+function buildServerSpacedRepetitionBuckets(params) {
+    const { weekStartIso, blocks, actorUid } = params;
+    const fallbackModel = params.defaultRepetitionModel ?? 'daily_1_3_7_14_30';
+    const fallbackStep = params.defaultStartingRepeatLevel ?? 'level1';
+    const fallbackVirtual = params.defaultAllowVirtualBooks !== false;
+    const studentBooks = params.studentBooks ?? [];
+    const sameWeekBlocks = [];
+    const futureDayBuckets = new Map();
+    for (const src of blocks) {
+        if (!src.spacedRepetitionEnabled || src.blockType === 'break')
+            continue;
+        const sourceDateIso = (0, exports.addDaysIsoServer)(weekStartIso, src.dayOfWeek - 1);
+        const baseTitle = src.topicTitle ?? src.title;
+        const model = src.repetitionModel ?? fallbackModel;
+        if (model === 'milestone_4w_12w') {
+            const startStep = src.repetitionStartStep ?? fallbackStep;
+            if (startStep === 'level3')
+                continue;
+            const allowVirtual = typeof src.allowVirtualBooks === 'boolean' ? src.allowVirtualBooks : fallbackVirtual;
+            const realBooks = findMatchingRealBooksForBlock(src, studentBooks);
+            const tier2Book = realBooks[0] ?? (allowVirtual ? buildVirtualServerBook(2, src.subjectId, src.subjectTitle) : null);
+            const tier3Book = (startStep === 'level2' ? realBooks[0] : realBooks[1]) ??
+                (allowVirtual ? buildVirtualServerBook(3, src.subjectId, src.subjectTitle) : null);
+            const milestones = [];
+            if (startStep === 'level1') {
+                if (tier2Book) {
+                    milestones.push({
+                        offsetDays: 28,
+                        weekLabel: '4. Hafta Tekrarı',
+                        coachNoteLabel: 'Aralıklı Tekrar: 1. Ay (4. Hafta)',
+                        book: tier2Book,
+                    });
+                }
+                if (tier3Book) {
+                    milestones.push({
+                        offsetDays: 84,
+                        weekLabel: '12. Hafta Tekrarı',
+                        coachNoteLabel: 'Aralıklı Tekrar: 3. Ay (12. Hafta)',
+                        book: tier3Book,
+                    });
+                }
+            }
+            else if (startStep === 'level2' && tier3Book) {
+                milestones.push({
+                    offsetDays: 56,
+                    weekLabel: '12. Hafta Tekrarı',
+                    coachNoteLabel: 'Aralıklı Tekrar: 3. Ay (12. Hafta)',
+                    book: tier3Book,
+                });
+            }
+            const targetQuestions = src.targetQuestions > 0 ? src.targetQuestions : 30;
+            const plannedMinutes = Math.max(25, Math.min(90, src.plannedMinutes || 45));
+            for (const m of milestones) {
+                const targetDateIso = (0, exports.addDaysIsoServer)(sourceDateIso, m.offsetDays);
+                const slotIndex = diffDaysIsoServer(weekStartIso, targetDateIso);
+                const inWindow = slotIndex >= 0 && slotIndex < 7;
+                const mergedCoachNote = [m.coachNoteLabel, src.coachNote?.trim()].filter((v, i, arr) => Boolean(v) && arr.indexOf(v) === i).join(' · ') || null;
+                const reviewBlock = sanitizeServerProgramBlock({
+                    id: buildDeterministicServerId('blk_ms', [src.id, `d${m.offsetDays}`]),
+                    dayOfWeek: inWindow ? slotIndex + 1 : 1,
+                    orderIndex: 100 + m.offsetDays,
+                    blockType: targetQuestions > 0 ? 'question_practice' : 'revision',
+                    taskTypeId: targetQuestions > 0 ? 'question_practice' : 'revision',
+                    measurementMode: targetQuestions > 0 ? 'numeric' : 'boolean',
+                    weight: 1.0,
+                    title: `${baseTitle} — ${m.weekLabel}`,
+                    levelId: src.levelId,
+                    subjectId: src.subjectId,
+                    subjectTitle: src.subjectTitle,
+                    topicId: src.topicId,
+                    topicTitle: src.topicTitle,
+                    subtopicIds: [...src.subtopicIds],
+                    bookId: m.book.id,
+                    bookTitle: m.book.title,
+                    resourceId: src.resourceId,
+                    resourceTitle: src.resourceTitle,
+                    startTime: null,
+                    endTime: null,
+                    plannedMinutes,
+                    actualMinutes: 0,
+                    targetQuestions,
+                    completedQuestions: 0,
+                    correctCount: null,
+                    wrongCount: null,
+                    blankCount: null,
+                    status: 'planned',
+                    origin: 'coach',
+                    lockedByCoach: src.lockedByCoach,
+                    coachNote: mergedCoachNote,
+                    studentReflection: null,
+                    createdByUid: actorUid,
+                    carriedFromWeekStartIso: null,
+                    carriedFromBlockId: null,
+                    spacedRepetitionEnabled: false,
+                    spacedRepetitionSourceBlockId: src.id,
+                    spacedRepetitionOffsetDays: m.offsetDays,
+                    awaitingResultSinceIso: null,
+                    linkedExamResultId: null,
+                }, actorUid, 100 + m.offsetDays);
+                if (inWindow)
+                    sameWeekBlocks.push(reviewBlock);
+                else
+                    futureDayBuckets.set(targetDateIso, [...(futureDayBuckets.get(targetDateIso) ?? []), reviewBlock]);
+            }
+            continue;
+        }
+        // Varsayılan: 1-3-7-14-30 günlük aralıklı tekrar
+        const reviewMinutes = Math.max(15, Math.min(45, Math.round(src.plannedMinutes * 0.4)));
+        for (const offset of SERVER_DAILY_SR_OFFSETS) {
+            const targetDateIso = (0, exports.addDaysIsoServer)(sourceDateIso, offset);
+            const slotIndex = diffDaysIsoServer(weekStartIso, targetDateIso);
+            const inWindow = slotIndex >= 0 && slotIndex < 7;
+            const reviewBlock = sanitizeServerProgramBlock({
+                id: buildDeterministicServerId('blk_sr', [src.id, `d${offset}`]),
+                dayOfWeek: inWindow ? slotIndex + 1 : 1,
+                orderIndex: 100 + offset,
+                blockType: 'revision',
+                taskTypeId: 'revision',
+                measurementMode: 'boolean',
+                weight: 1.0,
+                title: `${baseTitle} — ${offset}. Gün Tekrarı`,
+                levelId: src.levelId,
+                subjectId: src.subjectId,
+                subjectTitle: src.subjectTitle,
+                topicId: src.topicId,
+                topicTitle: src.topicTitle,
+                subtopicIds: [...src.subtopicIds],
+                bookId: src.bookId,
+                bookTitle: src.bookTitle,
+                resourceId: src.resourceId,
+                resourceTitle: src.resourceTitle,
+                startTime: null,
+                endTime: null,
+                plannedMinutes: reviewMinutes,
+                actualMinutes: 0,
+                targetQuestions: 0,
+                completedQuestions: 0,
+                correctCount: null,
+                wrongCount: null,
+                blankCount: null,
+                status: 'planned',
+                origin: 'coach',
+                lockedByCoach: src.lockedByCoach,
+                coachNote: src.coachNote,
+                studentReflection: null,
+                createdByUid: actorUid,
+                carriedFromWeekStartIso: null,
+                carriedFromBlockId: null,
+                spacedRepetitionEnabled: false,
+                spacedRepetitionSourceBlockId: src.id,
+                spacedRepetitionOffsetDays: offset,
+                awaitingResultSinceIso: null,
+                linkedExamResultId: null,
+            }, actorUid, 100 + offset);
+            if (inWindow)
+                sameWeekBlocks.push(reviewBlock);
+            else
+                futureDayBuckets.set(targetDateIso, [...(futureDayBuckets.get(targetDateIso) ?? []), reviewBlock]);
+        }
+    }
+    return { sameWeekBlocks, futureDayBuckets };
+}
+function mergeIdempotentServerSrBlocks(existing, candidates) {
+    const result = [...existing];
+    let createdCount = 0;
+    for (const cand of candidates) {
+        if (result.length >= exports.MAX_BLOCKS_PER_WEEK)
+            break;
+        const dup = result.some((b) => b.id === cand.id ||
+            (b.spacedRepetitionSourceBlockId !== null &&
+                b.spacedRepetitionSourceBlockId === cand.spacedRepetitionSourceBlockId &&
+                b.spacedRepetitionOffsetDays === cand.spacedRepetitionOffsetDays));
+        if (!dup) {
+            result.push(cand);
+            createdCount += 1;
+        }
+    }
+    return { merged: (0, exports.sortServerProgramBlocks)(result), createdCount };
 }
 //# sourceMappingURL=weekly-program-server-helpers.js.map

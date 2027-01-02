@@ -89,6 +89,9 @@ export interface ProgramBlockEditorDraftValue {
   targetQuestions: number;
   lockedByCoach: boolean;
   spacedRepetitionEnabled: boolean;
+  repetitionModel?: 'daily_1_3_7_14_30' | 'milestone_4w_12w' | null;
+  repetitionStartStep?: 'level1' | 'level2' | 'level3' | null;
+  allowVirtualBooks?: boolean;
   coachNote: string | null;
   isExtra?: boolean;
   videoId?: string | null;

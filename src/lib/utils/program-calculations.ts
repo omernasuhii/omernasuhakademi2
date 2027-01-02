@@ -19,6 +19,8 @@ export interface DynamicProgramTaskTypeConfig {
   countsTowardStreak: boolean;
 }
 
+export type RepetitionStartStep = 'level1' | 'level2' | 'level3';
+
 export interface ExtendedWeeklyProgramBlock extends Omit<WeeklyProgramBlock, 'status'> {
   status: ExtendedProgramBlockStatus;
   taskTypeId?: string | null;
@@ -29,6 +31,9 @@ export interface ExtendedWeeklyProgramBlock extends Omit<WeeklyProgramBlock, 'st
   spacedRepetitionEnabled?: boolean;
   spacedRepetitionSourceBlockId?: string | null;
   spacedRepetitionOffsetDays?: number | null;
+  repetitionModel?: 'daily_1_3_7_14_30' | 'milestone_4w_12w' | null;
+  repetitionStartStep?: RepetitionStartStep | null;
+  allowVirtualBooks?: boolean;
   awaitingResultSinceIso?: string | null;
   linkedExamResultId?: string | null;
   /** Öğrencinin eklediği bonus görevler hedef paydasına eklenmez, yalnızca kazanılan puana katkı sağlar. */

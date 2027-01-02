@@ -270,6 +270,14 @@ export function isVirtualBookId(bookId?: string | null): boolean {
   return typeof bookId === 'string' && bookId.startsWith('virtual_book_');
 }
 
+export type RepetitionStartStep = 'level1' | 'level2' | 'level3';
+
+export function resolvePrimaryRepetitionCoachNote(step: RepetitionStartStep): string | null {
+  if (step === 'level2') return 'Aralıklı Tekrar: 1. Ay (4. Hafta)';
+  if (step === 'level3') return 'Aralıklı Tekrar: 3. Ay (12. Hafta)';
+  return null;
+}
+
 export interface MilestoneRepetitionScheduleInput {
   sourceWeekStartIso: string;
   sourceBlock: ExtendedWeeklyProgramBlock;
@@ -277,12 +285,14 @@ export interface MilestoneRepetitionScheduleInput {
   studentBooksForSubject?: readonly { id: string; title: string }[];
   existingBlocksByWeekStartIso?: Readonly<Record<string, readonly ExtendedWeeklyProgramBlock[]>>;
   lockGeneratedBlocks?: boolean;
+  startingRepeatLevel?: RepetitionStartStep;
+  allowVirtualBooks?: boolean;
 }
 
 /**
- * 3 kademeli kaynak tekrar planlayıcısı (1. Çalışma -> 4. Hafta -> 12. Hafta).
- * 4. hafta için öğrencinin sıradaki gerçek veya 2. Planlanan (Sanal) kitabını,
- * 12. hafta için 3. gerçek veya 3. Planlanan (Sanal) kitabını deterministik olarak atar.
+ * 3 kademeli kaynak tekrar planlayıcısı (1. Adım -> 4. Hafta / 12. Hafta, 2. Adım -> +8 Hafta, 3. Adım -> son adım).
+ * `allowVirtualBooks` açıkken öğrencinin 2./3. kitabı kayıtlı değilse "Planlanan Kitap (Sanal)" atar;
+ * kapalıyken yalnızca öğrencinin kayıtlı sıradaki kitapları varsa tekrar oluşturur.
  */
 export function buildMilestoneRepetitionSchedule(
   input: MilestoneRepetitionScheduleInput
@@ -294,18 +304,60 @@ export function buildMilestoneRepetitionSchedule(
     return { sourceDateIso, items: [], blocksByWeekStartIso: {}, skippedOffsets: [] };
   }
 
+  const startStep: RepetitionStartStep =
+    input.startingRepeatLevel ?? input.sourceBlock.repetitionStartStep ?? 'level1';
+  if (startStep === 'level3') {
+    return { sourceDateIso, items: [], blocksByWeekStartIso: {}, skippedOffsets: [] };
+  }
+
+  const allowVirtual = input.allowVirtualBooks ?? input.sourceBlock.allowVirtualBooks ?? true;
+
   const realBooks = (input.studentBooksForSubject ?? []).filter(
     (b) => b.id !== input.sourceBlock.bookId && !isVirtualBookId(b.id)
   );
   const tier2Book =
-    realBooks[0] ?? buildVirtualBookOption(2, input.sourceBlock.subjectId, input.sourceBlock.subjectTitle);
+    realBooks[0] ??
+    (allowVirtual
+      ? buildVirtualBookOption(2, input.sourceBlock.subjectId, input.sourceBlock.subjectTitle)
+      : null);
   const tier3Book =
-    realBooks[1] ?? buildVirtualBookOption(3, input.sourceBlock.subjectId, input.sourceBlock.subjectTitle);
+    (startStep === 'level2' ? realBooks[0] : realBooks[1]) ??
+    (allowVirtual
+      ? buildVirtualBookOption(3, input.sourceBlock.subjectId, input.sourceBlock.subjectTitle)
+      : null);
 
-  const milestones: ReadonlyArray<{ offsetDays: number; weekLabel: string; book: { id: string; title: string } }> = [
-    { offsetDays: 28, weekLabel: '4. Hafta Tekrarı', book: tier2Book },
-    { offsetDays: 84, weekLabel: '12. Hafta Tekrarı', book: tier3Book },
-  ];
+  const milestones: Array<{ offsetDays: number; weekLabel: string; coachNoteLabel: string; book: { id: string; title: string } }> = [];
+  if (startStep === 'level1') {
+    if (tier2Book) {
+      milestones.push({
+        offsetDays: 28,
+        weekLabel: '4. Hafta Tekrarı',
+        coachNoteLabel: 'Aralıklı Tekrar: 1. Ay (4. Hafta)',
+        book: tier2Book,
+      });
+    }
+    if (tier3Book) {
+      milestones.push({
+        offsetDays: 84,
+        weekLabel: '12. Hafta Tekrarı',
+        coachNoteLabel: 'Aralıklı Tekrar: 3. Ay (12. Hafta)',
+        book: tier3Book,
+      });
+    }
+  } else if (startStep === 'level2') {
+    if (tier3Book) {
+      milestones.push({
+        offsetDays: 56,
+        weekLabel: '12. Hafta Tekrarı',
+        coachNoteLabel: 'Aralıklı Tekrar: 3. Ay (12. Hafta)',
+        book: tier3Book,
+      });
+    }
+  }
+
+  if (milestones.length === 0) {
+    return { sourceDateIso, items: [], blocksByWeekStartIso: {}, skippedOffsets: [] };
+  }
 
   const baseTitle = (input.sourceBlock.topicTitle?.trim() || input.sourceBlock.title.trim()).trim();
   const actorUid = input.actorUid.trim();
@@ -334,6 +386,10 @@ export function buildMilestoneRepetitionSchedule(
       skippedOffsets.push(m.offsetDays);
       continue;
     }
+
+    const mergedCoachNote = [m.coachNoteLabel, input.sourceBlock.coachNote?.trim()]
+      .filter((v, idx, arr) => Boolean(v) && arr.indexOf(v) === idx)
+      .join(' · ') || null;
 
     const reviewBlock = stripUndefinedDeep<ExtendedWeeklyProgramBlock>({
       id: deterministicId,
@@ -366,7 +422,7 @@ export function buildMilestoneRepetitionSchedule(
       status: 'planned',
       origin: 'coach',
       lockedByCoach: lockGeneratedBlocks,
-      coachNote: input.sourceBlock.coachNote,
+      coachNote: mergedCoachNote,
       studentReflection: null,
       createdByUid: actorUid,
       carriedFromWeekStartIso: null,

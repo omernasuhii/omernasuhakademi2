@@ -9,6 +9,7 @@ const weekly_program_server_helpers_js_1 = require("./weekly-program-server-help
 const daily_program_window_store_js_1 = require("./daily-program-window-store.js");
 const PROGRAM_TEMPLATES_COLLECTION = 'program_templates';
 const CALLABLE_OPTIONS = { region: 'europe-west1', maxInstances: 20 };
+const MAX_SR_FUTURE_DAYS = 95;
 const ALLOWED_EXECUTION_STATUSES = new Set(['planned', 'in_progress', 'completed', 'partial', 'missed']);
 const DEFAULT_CARRY_STATUSES = new Set(['planned', 'partial', 'missed']);
 const PROTECTED_TEMPLATE_STATUSES = new Set(['completed', 'partial', 'in_progress']);
@@ -22,7 +23,7 @@ function writeProgramAuditLog(tx, payload) {
         createdAt: firebase_admin_js_1.FieldValue.serverTimestamp(), expiresAt: (0, link_guards_js_1.buildTtlTimestamp)(180),
     }));
 }
-/** 1) Haftalık programı Zero-Trust rol/kilit korumasıyla kaydeder. */
+/** 1) Haftalık programı Zero-Trust rol/kilit korumasıyla kaydeder (koç isterse aralıklı tekrar bloklarını da sunucuda oluşturur). */
 exports.saveWeeklyProgram = (0, https_1.onCall)(CALLABLE_OPTIONS, async (request) => {
     const data = request.data;
     if (!(0, weekly_program_server_helpers_js_1.isPlainRecord)(data))
@@ -43,24 +44,72 @@ exports.saveWeeklyProgram = (0, https_1.onCall)(CALLABLE_OPTIONS, async (request
     const expectedContentHash = (0, weekly_program_server_helpers_js_1.cleanTextField)(data.expectedContentHash, 128);
     const hasGoalNoteField = Object.prototype.hasOwnProperty.call(data, 'coachWeeklyGoalNote');
     const incomingGoalNote = (0, weekly_program_server_helpers_js_1.cleanTextField)(data.coachWeeklyGoalNote, 600);
+    const applySr = access.canLockBlocks && data.applySpacedRepetition === true;
+    const defaultRepetitionModel = data.repetitionModel === 'milestone_4w_12w' ? 'milestone_4w_12w' : 'daily_1_3_7_14_30';
+    const defaultStartingRepeatLevel = data.startingRepeatLevel === 'level2' || data.startingRepeatLevel === 'level3'
+        ? data.startingRepeatLevel
+        : 'level1';
+    const defaultAllowVirtualBooks = data.allowVirtualBooks !== false;
     const { authorizedCoachUids, orgIds } = await (0, weekly_program_server_helpers_js_1.collectAuthorizedViewerUidsAndOrgIds)(firebase_admin_js_1.db, studentUid);
     const docId = (0, daily_program_window_store_js_1.buildDailyProgramDocId)(studentUid, week.weekStartIso);
-    return firebase_admin_js_1.db.runTransaction(async (tx) => {
+    const participantProviderIds = [...authorizedCoachUids, access.actorUid];
+    const studentBooks = applySr &&
+        (defaultRepetitionModel === 'milestone_4w_12w' ||
+            incomingBlocks.some((b) => b.spacedRepetitionEnabled && b.repetitionModel === 'milestone_4w_12w'))
+        ? await (0, weekly_program_server_helpers_js_1.loadStudentBooksBySubjectServer)(firebase_admin_js_1.db, studentUid)
+        : [];
+    let futureDayBuckets = new Map();
+    const mainResult = await firebase_admin_js_1.db.runTransaction(async (tx) => {
         const state = await (0, daily_program_window_store_js_1.txReadWindow)(tx, studentUid, week.weekStartIso, access.actorUid);
         if (expectedContentHash && state.exists && state.mainContentHash !== expectedContentHash) {
             throw new https_1.HttpsError('aborted', 'WEEKLY_PROGRAM_CONCURRENT_MODIFICATION');
         }
-        const guardedBlocks = (0, weekly_program_server_helpers_js_1.enforceBlockMutationGuard)({ access, existingBlocks: state.mainBlocks, incomingBlocks, actorUid: access.actorUid });
+        let guardedBlocks = (0, weekly_program_server_helpers_js_1.enforceBlockMutationGuard)({ access, existingBlocks: state.mainBlocks, incomingBlocks, actorUid: access.actorUid });
+        let sameWeekSrCreated = 0;
+        if (applySr) {
+            const buckets = (0, weekly_program_server_helpers_js_1.buildServerSpacedRepetitionBuckets)({
+                weekStartIso: week.weekStartIso,
+                blocks: guardedBlocks,
+                actorUid: access.actorUid,
+                defaultRepetitionModel,
+                defaultStartingRepeatLevel,
+                defaultAllowVirtualBooks,
+                studentBooks,
+            });
+            futureDayBuckets = buckets.futureDayBuckets;
+            const mergedSame = (0, weekly_program_server_helpers_js_1.mergeIdempotentServerSrBlocks)(guardedBlocks, buckets.sameWeekBlocks);
+            guardedBlocks = mergedSame.merged;
+            sameWeekSrCreated = mergedSame.createdCount;
+        }
         const summary = (0, weekly_program_server_helpers_js_1.computeServerWeeklySummary)(week.weekStartIso, guardedBlocks);
         const contentHash = (0, weekly_program_server_helpers_js_1.computeServerProgramContentHash)(week.weekStartIso, guardedBlocks);
         (0, daily_program_window_store_js_1.txWriteWindow)(tx, state, {
             target: 'main', blocks: guardedBlocks, actorUid: access.actorUid,
             goalNote: access.canWriteCoachNotes && hasGoalNoteField ? incomingGoalNote : undefined,
-            participantProviderIds: [...authorizedCoachUids, access.actorUid], participantOrgIds: orgIds,
+            participantProviderIds, participantOrgIds: orgIds,
         });
-        writeProgramAuditLog(tx, { action: 'weekly_program_saved', actorUid: access.actorUid, actorRoleId: access.actorRoleId, targetId: docId, details: { studentUid, weekStartIso: week.weekStartIso, blockCount: guardedBlocks.length, conflictCount: summary.conflictCount } });
-        return { saved: true, programId: docId, weekStartIso: week.weekStartIso, isoWeekKey: week.isoWeekKey, contentHash, summary, blockCount: guardedBlocks.length };
+        writeProgramAuditLog(tx, { action: 'weekly_program_saved', actorUid: access.actorUid, actorRoleId: access.actorRoleId, targetId: docId, details: { studentUid, weekStartIso: week.weekStartIso, blockCount: guardedBlocks.length, conflictCount: summary.conflictCount, sameWeekSrCreated } });
+        return { contentHash, summary, blockCount: guardedBlocks.length, sameWeekSrCreated };
     });
+    let spacedRepetitionCreatedCount = mainResult.sameWeekSrCreated;
+    if (applySr && futureDayBuckets.size > 0) {
+        for (const [dateIso, candidates] of Array.from(futureDayBuckets.entries()).sort(([a], [b]) => a.localeCompare(b)).slice(0, MAX_SR_FUTURE_DAYS)) {
+            const createdInDay = await firebase_admin_js_1.db.runTransaction(async (tx) => {
+                const day = await (0, daily_program_window_store_js_1.txReadDayTasks)(tx, studentUid, dateIso, access.actorUid);
+                const { merged, createdCount } = (0, weekly_program_server_helpers_js_1.mergeIdempotentServerSrBlocks)(day.blocks, candidates);
+                if (createdCount === 0)
+                    return 0;
+                (0, daily_program_window_store_js_1.txWriteDayTasks)(tx, day, studentUid, dateIso, merged, participantProviderIds, orgIds);
+                return createdCount;
+            });
+            spacedRepetitionCreatedCount += createdInDay;
+        }
+    }
+    return {
+        saved: true, programId: docId, weekStartIso: week.weekStartIso, isoWeekKey: week.isoWeekKey,
+        contentHash: mainResult.contentHash, summary: mainResult.summary, blockCount: mainResult.blockCount,
+        spacedRepetitionCreatedCount,
+    };
 });
 /** 2) Tek bloğun yalnızca yürütme (tamamlanma, süre, soru, yansıma) alanlarını atomik günceller. */
 exports.logProgramBlockExecution = (0, https_1.onCall)(CALLABLE_OPTIONS, async (request) => {

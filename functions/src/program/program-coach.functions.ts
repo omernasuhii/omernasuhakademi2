@@ -4,13 +4,14 @@ import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/
 import { db, FieldValue } from '../infra/firebase-admin.js';
 import { buildTtlTimestamp } from '../utils/link-guards.js';
 import {
-  addDaysIsoServer, AUDIT_LOGS_COLLECTION, buildDeterministicServerId,
+  AUDIT_LOGS_COLLECTION, buildDeterministicServerId, buildServerSpacedRepetitionBuckets,
   cleanTextField, collectAuthorizedViewerUidsAndOrgIds, computeServerProgramContentHash,
-  computeServerWeeklySummary, isPlainRecord, MAX_BLOCKS_PER_WEEK,
-  resolveActorProgramAccess, resolveServerRollingWindow, sanitizeServerProgramBlock,
-  sortServerProgramBlocks, stripUndefinedDeepServer,
+  computeServerWeeklySummary, isPlainRecord, loadStudentBooksBySubjectServer, MAX_BLOCKS_PER_WEEK,
+  mergeIdempotentServerSrBlocks, resolveActorProgramAccess, resolveServerRollingWindow,
+  sanitizeServerProgramBlock, sortServerProgramBlocks, stripUndefinedDeepServer,
   type ServerProgramAccessContext, type ServerProgramBlockStatus,
-  type ServerWeeklyProgramBlock,
+  type ServerRepetitionModel, type ServerRepetitionStartStep,
+  type ServerStudentBookBrief, type ServerWeeklyProgramBlock,
 } from './weekly-program-server-helpers.js';
 import {
   buildDailyProgramDocId, DAILY_PROGRAMS_COLLECTION, readWindow, txReadDayTasks, txReadWindow,
@@ -19,8 +20,7 @@ import {
 
 const CALLABLE_OPTIONS = { region: 'europe-west1' as const, maxInstances: 20 } as const;
 const NOTIFICATIONS_COLLECTION = 'notifications' as const;
-const SPACED_REPETITION_OFFSETS_DAYS = [1, 3, 7, 14, 30] as const;
-const MAX_SR_FUTURE_DAYS = 60;
+const MAX_SR_FUTURE_DAYS = 95;
 const ACTIVE_EXECUTION_STATUSES = new Set<ServerProgramBlockStatus>(['completed', 'partial', 'in_progress', 'awaiting_result']);
 
 interface AuthLists { authorizedViewerUids: string[]; authorizedCoachUids: string[]; orgIds: string[]; }
@@ -72,56 +72,6 @@ export function preserveLiveStudentExecutionOnPublish(
   return { blocks: sortServerProgramBlocks(merged), preservedStudentExecutionCount: preservedCount };
 }
 
-function diffDaysIso(fromIso: string, toIso: string): number {
-  return Math.round((Date.parse(`${toIso}T12:00:00Z`) - Date.parse(`${fromIso}T12:00:00Z`)) / 86_400_000);
-}
-
-function buildSpacedRepetitionBucketsForPublish(
-  weekStartIso: string, blocks: readonly ServerWeeklyProgramBlock[], actorUid: string
-): { sameWeekBlocks: ServerWeeklyProgramBlock[]; futureDayBuckets: Map<string, ServerWeeklyProgramBlock[]> } {
-  const sameWeekBlocks: ServerWeeklyProgramBlock[] = [];
-  const futureDayBuckets = new Map<string, ServerWeeklyProgramBlock[]>();
-  for (const src of blocks) {
-    if (!src.spacedRepetitionEnabled || src.blockType === 'break') continue;
-    const sourceDateIso = addDaysIsoServer(weekStartIso, src.dayOfWeek - 1);
-    const reviewMinutes = Math.max(15, Math.min(45, Math.round(src.plannedMinutes * 0.4)));
-    const baseTitle = src.topicTitle ?? src.title;
-    for (const offset of SPACED_REPETITION_OFFSETS_DAYS) {
-      const targetDateIso = addDaysIsoServer(sourceDateIso, offset);
-      const slotIndex = diffDaysIso(weekStartIso, targetDateIso);
-      const inWindow = slotIndex >= 0 && slotIndex < 7;
-      const reviewBlock = sanitizeServerProgramBlock({
-        id: buildDeterministicServerId('blk_sr', [src.id, `d${offset}`]),
-        dayOfWeek: inWindow ? slotIndex + 1 : 1, orderIndex: 100 + offset,
-        blockType: 'revision', taskTypeId: 'revision', measurementMode: 'boolean', weight: 1.0,
-        title: `${baseTitle} — ${offset}. Gün Tekrarı`,
-        levelId: src.levelId, subjectId: src.subjectId, subjectTitle: src.subjectTitle,
-        topicId: src.topicId, topicTitle: src.topicTitle, subtopicIds: [...src.subtopicIds],
-        bookId: src.bookId, bookTitle: src.bookTitle, resourceId: src.resourceId, resourceTitle: src.resourceTitle,
-        startTime: null, endTime: null, plannedMinutes: reviewMinutes, actualMinutes: 0, targetQuestions: 0, completedQuestions: 0,
-        correctCount: null, wrongCount: null, blankCount: null, status: 'planned', origin: 'coach',
-        lockedByCoach: src.lockedByCoach, coachNote: src.coachNote, studentReflection: null, createdByUid: actorUid,
-        carriedFromWeekStartIso: null, carriedFromBlockId: null, spacedRepetitionEnabled: false,
-        spacedRepetitionSourceBlockId: src.id, spacedRepetitionOffsetDays: offset, awaitingResultSinceIso: null, linkedExamResultId: null,
-      }, actorUid, 100 + offset);
-      if (inWindow) sameWeekBlocks.push(reviewBlock);
-      else futureDayBuckets.set(targetDateIso, [...(futureDayBuckets.get(targetDateIso) ?? []), reviewBlock]);
-    }
-  }
-  return { sameWeekBlocks, futureDayBuckets };
-}
-
-function mergeIdempotentSrBlocks(existing: readonly ServerWeeklyProgramBlock[], candidates: readonly ServerWeeklyProgramBlock[]): { merged: ServerWeeklyProgramBlock[]; createdCount: number } {
-  const result = [...existing];
-  let createdCount = 0;
-  for (const cand of candidates) {
-    if (result.length >= MAX_BLOCKS_PER_WEEK) break;
-    const dup = result.some((b) => b.id === cand.id || (b.spacedRepetitionSourceBlockId !== null && b.spacedRepetitionSourceBlockId === cand.spacedRepetitionSourceBlockId && b.spacedRepetitionOffsetDays === cand.spacedRepetitionOffsetDays));
-    if (!dup) { result.push(cand); createdCount += 1; }
-  }
-  return { merged: sortServerProgramBlocks(result), createdCount };
-}
-
 /** 1) Koç taslağını `daily_programs.draftTasks` altına izole ederek kaydeder (öğrenciye sızdırmaz). */
 export const saveWeeklyProgramDraft = onCall(CALLABLE_OPTIONS, async (request: CallableRequest<unknown>) => {
   const data = request.data;
@@ -161,7 +111,7 @@ export const saveWeeklyProgramDraft = onCall(CALLABLE_OPTIONS, async (request: C
   });
 });
 
-/** 2) Koç taslağını yayına alır, öğrenci yürütme verisini korur ve 1-3-7-14-30 Aralıklı Tekrar dağıtır. */
+/** 2) Koç taslağını yayına alır, öğrenci yürütme verisini korur ve 1-3-7-14-30 veya 4./12. Hafta Aralıklı Tekrar dağıtır. */
 export const publishWeeklyProgram = onCall(CALLABLE_OPTIONS, async (request: CallableRequest<unknown>) => {
   const data = request.data;
   if (!isPlainRecord(data)) throw new HttpsError('invalid-argument', 'INVALID_PAYLOAD');
@@ -174,9 +124,24 @@ export const publishWeeklyProgram = onCall(CALLABLE_OPTIONS, async (request: Cal
   if (hasExplicitBlocks && (data.blocks as unknown[]).length > MAX_BLOCKS_PER_WEEK) throw new HttpsError('invalid-argument', 'MAX_BLOCKS_PER_WEEK_EXCEEDED');
   const explicitBlocks = hasExplicitBlocks ? (data.blocks as unknown[]).map((item, idx) => sanitizeServerProgramBlock(item, access.actorUid, idx)) : null;
   const [applySr, notifyStudent] = [data.applySpacedRepetition !== false, data.notifyStudent !== false];
+  const defaultRepetitionModel: ServerRepetitionModel =
+    data.repetitionModel === 'milestone_4w_12w' ? 'milestone_4w_12w' : 'daily_1_3_7_14_30';
+  const defaultStartingRepeatLevel: ServerRepetitionStartStep =
+    data.startingRepeatLevel === 'level2' || data.startingRepeatLevel === 'level3'
+      ? data.startingRepeatLevel
+      : 'level1';
+  const defaultAllowVirtualBooks = data.allowVirtualBooks !== false;
   const hasGoalField = Object.prototype.hasOwnProperty.call(data, 'coachWeeklyGoalNote');
   const incomingGoalNote = cleanTextField(data.coachWeeklyGoalNote, 600);
   const target = await resolveProgramWriteTarget(studentUid, week.weekStartIso, access);
+
+  const needsStudentBooks =
+    applySr &&
+    (defaultRepetitionModel === 'milestone_4w_12w' ||
+      Boolean(explicitBlocks?.some((b) => b.spacedRepetitionEnabled && b.repetitionModel === 'milestone_4w_12w')));
+  const studentBooks: ServerStudentBookBrief[] = needsStudentBooks
+    ? await loadStudentBooksBySubjectServer(db, studentUid)
+    : [];
 
   let futureDayBuckets = new Map<string, ServerWeeklyProgramBlock[]>();
   const mainResult = await db.runTransaction(async (tx) => {
@@ -191,9 +156,17 @@ export const publishWeeklyProgram = onCall(CALLABLE_OPTIONS, async (request: Cal
     let publishedBlocks = guardedBlocks;
     let sameWeekSrCreated = 0;
     if (applySr) {
-      const buckets = buildSpacedRepetitionBucketsForPublish(week.weekStartIso, guardedBlocks, access.actorUid);
+      const buckets = buildServerSpacedRepetitionBuckets({
+        weekStartIso: week.weekStartIso,
+        blocks: guardedBlocks,
+        actorUid: access.actorUid,
+        defaultRepetitionModel,
+        defaultStartingRepeatLevel,
+        defaultAllowVirtualBooks,
+        studentBooks,
+      });
       futureDayBuckets = buckets.futureDayBuckets;
-      const mergedSame = mergeIdempotentSrBlocks(guardedBlocks, buckets.sameWeekBlocks);
+      const mergedSame = mergeIdempotentServerSrBlocks(guardedBlocks, buckets.sameWeekBlocks);
       publishedBlocks = mergedSame.merged;
       sameWeekSrCreated = mergedSame.createdCount;
     }
@@ -206,7 +179,9 @@ export const publishWeeklyProgram = onCall(CALLABLE_OPTIONS, async (request: Cal
       participantProviderIds: target.providerIds, participantOrgIds: target.authLists.orgIds,
     });
     writeCoachProgramAuditLog(tx, 'weekly_program_published', access, target.programId, {
-      studentUid, weekStartIso: week.weekStartIso, blockCount: publishedBlocks.length, preservedStudentExecutionCount, sameWeekSrCreated,
+      studentUid, weekStartIso: week.weekStartIso, blockCount: publishedBlocks.length,
+      preservedStudentExecutionCount, sameWeekSrCreated, repetitionModel: defaultRepetitionModel,
+      startingRepeatLevel: defaultStartingRepeatLevel, allowVirtualBooks: defaultAllowVirtualBooks,
     });
     return { summary, contentHash, blockCount: publishedBlocks.length, preservedStudentExecutionCount, sameWeekSrCreated };
   });
@@ -216,7 +191,7 @@ export const publishWeeklyProgram = onCall(CALLABLE_OPTIONS, async (request: Cal
   for (const [dateIso, candidates] of Array.from(futureDayBuckets.entries()).sort(([a], [b]) => a.localeCompare(b)).slice(0, MAX_SR_FUTURE_DAYS)) {
     const createdInDay = await db.runTransaction(async (tx) => {
       const day = await txReadDayTasks(tx, studentUid, dateIso, access.actorUid);
-      const { merged, createdCount } = mergeIdempotentSrBlocks(day.blocks, candidates);
+      const { merged, createdCount } = mergeIdempotentServerSrBlocks(day.blocks, candidates);
       if (createdCount === 0) return 0;
       txWriteDayTasks(tx, day, studentUid, dateIso, merged, target.providerIds, target.authLists.orgIds);
       return createdCount;

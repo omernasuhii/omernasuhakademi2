@@ -21,6 +21,8 @@ export const ALLOWED_BLOCK_TYPES = new Set<ServerProgramBlockType>(['study', 'qu
 export const ALLOWED_BLOCK_STATUSES = new Set<ServerProgramBlockStatus>(['planned', 'in_progress', 'completed', 'partial', 'missed', 'carried_over', 'awaiting_result']);
 export const ALLOWED_BLOCK_ORIGINS = new Set<ServerProgramBlockOrigin>(['coach', 'student', 'private_tutor', 'template', 'carry_over']);
 
+export type ServerRepetitionModel = 'daily_1_3_7_14_30' | 'milestone_4w_12w';
+export type ServerRepetitionStartStep = 'level1' | 'level2' | 'level3';
 export interface ServerIstanbulWeekDescriptor { weekStartIso: string; weekEndIso: string; isoWeekKey: string; days: ReadonlyArray<{ dayOfWeek: ServerProgramDayOfWeek; dateIso: string }>; }
 export interface ServerWeeklyProgramBlock {
   id: string; dayOfWeek: ServerProgramDayOfWeek; orderIndex: number; blockType: ServerProgramBlockType; title: string;
@@ -34,6 +36,7 @@ export interface ServerWeeklyProgramBlock {
   taskTypeId: string | null; measurementMode: ServerTaskMeasurementMode | null; weight: number | null;
   bookId: string | null; bookTitle: string | null;
   spacedRepetitionEnabled: boolean; spacedRepetitionSourceBlockId: string | null; spacedRepetitionOffsetDays: number | null;
+  repetitionModel?: ServerRepetitionModel | null; repetitionStartStep?: ServerRepetitionStartStep | null; allowVirtualBooks?: boolean;
   awaitingResultSinceIso: string | null; linkedExamResultId: string | null; examPenaltyAppliedAtIso: string | null;
   requiresExamResultOnComplete: boolean; stopwatchSecondsTotal: number; stopwatchSessionCount: number; lastStopwatchAtMs: number | null;
   isExtra?: boolean; videoId?: string | null; videoUrl?: string | null; channelTitle?: string | null;
@@ -203,6 +206,15 @@ export function sanitizeServerProgramBlock(raw: unknown, actorUid: string, index
     spacedRepetitionEnabled: blockType === 'break' ? false : raw.spacedRepetitionEnabled === true,
     spacedRepetitionSourceBlockId: cleanTextField(raw.spacedRepetitionSourceBlockId, 120),
     spacedRepetitionOffsetDays: srOffset !== null && srOffset > 0 ? srOffset : null,
+    repetitionModel:
+      raw.repetitionModel === 'daily_1_3_7_14_30' || raw.repetitionModel === 'milestone_4w_12w'
+        ? raw.repetitionModel
+        : undefined,
+    repetitionStartStep:
+      raw.repetitionStartStep === 'level1' || raw.repetitionStartStep === 'level2' || raw.repetitionStartStep === 'level3'
+        ? raw.repetitionStartStep
+        : undefined,
+    allowVirtualBooks: typeof raw.allowVirtualBooks === 'boolean' ? raw.allowVirtualBooks : undefined,
     awaitingResultSinceIso: isValidServerIsoDate(raw.awaitingResultSinceIso) ? raw.awaitingResultSinceIso.trim() : null,
     linkedExamResultId: cleanTextField(raw.linkedExamResultId, 120),
     examPenaltyAppliedAtIso: isValidServerIsoDate(raw.examPenaltyAppliedAtIso) ? raw.examPenaltyAppliedAtIso.trim() : null,
@@ -455,3 +467,293 @@ export function enforceBlockMutationGuard(params: { access: ServerProgramAccessC
   }
   throw new HttpsError('permission-denied', 'WEEKLY_PROGRAM_ACCESS_DENIED');
 }
+
+export const STUDENT_BOOKS_COLLECTION = 'student_books' as const;
+const SERVER_DAILY_SR_OFFSETS = [1, 3, 7, 14, 30] as const;
+
+export interface ServerStudentBookBrief {
+  id: string;
+  title: string;
+  subjectId: string | null;
+  subjectTitle: string | null;
+  resourceType: string | null;
+}
+
+export async function loadStudentBooksBySubjectServer(
+  db: Firestore,
+  studentUid: string
+): Promise<ServerStudentBookBrief[]> {
+  try {
+    const snap = await db
+      .collection(STUDENT_BOOKS_COLLECTION)
+      .where('studentId', '==', studentUid)
+      .limit(120)
+      .get();
+    const out: ServerStudentBookBrief[] = [];
+    for (const docSnap of snap.docs) {
+      const d = docSnap.data() as Record<string, unknown>;
+      if (d.isDeleted === true || d.status === 'archived') continue;
+      const title = cleanTextField(d.bookTitle ?? d.title ?? d.customTitle, 160);
+      if (!title) continue;
+      out.push({
+        id: docSnap.id,
+        title,
+        subjectId: cleanTextField(d.subjectId, 120),
+        subjectTitle: cleanTextField(d.subjectTitle ?? d.subjectName, 140),
+        resourceType: cleanTextField(d.resourceType, 48),
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function diffDaysIsoServer(fromIso: string, toIso: string): number {
+  return Math.round((isoToNoonMs(toIso) - isoToNoonMs(fromIso)) / MS_PER_DAY);
+}
+
+function buildVirtualServerBook(
+  tier: 2 | 3,
+  subjectId: string | null,
+  subjectTitle: string | null
+): { id: string; title: string } {
+  const cleanSubjId = subjectId?.trim() || (subjectTitle ? slugifyTrServer(subjectTitle) : 'genel') || 'genel';
+  const baseLabel = tier === 2 ? '2. Planlanan Kitap' : '3. Planlanan Kitap';
+  return {
+    id: `virtual_book_${tier}_${cleanSubjId}`,
+    title: subjectTitle ? `${subjectTitle} — ${baseLabel}` : baseLabel,
+  };
+}
+
+function isVirtualServerBookId(bookId: string | null | undefined): boolean {
+  return typeof bookId === 'string' && bookId.startsWith('virtual_book_');
+}
+
+function findMatchingRealBooksForBlock(
+  src: ServerWeeklyProgramBlock,
+  studentBooks: readonly ServerStudentBookBrief[]
+): ServerStudentBookBrief[] {
+  const srcSubjSlug = src.subjectTitle ? slugifyTrServer(src.subjectTitle) : '';
+  return studentBooks.filter((b) => {
+    if (b.id === src.bookId || isVirtualServerBookId(b.id)) return false;
+    const rt = (b.resourceType ?? '').toLowerCase();
+    if (rt.includes('youtube') || rt.includes('deneme') || rt.includes('exam')) return false;
+    if (src.subjectId && b.subjectId && b.subjectId === src.subjectId) return true;
+    if (srcSubjSlug && b.subjectTitle && slugifyTrServer(b.subjectTitle) === srcSubjSlug) return true;
+    return false;
+  });
+}
+
+export function buildServerSpacedRepetitionBuckets(params: {
+  weekStartIso: string;
+  blocks: readonly ServerWeeklyProgramBlock[];
+  actorUid: string;
+  defaultRepetitionModel?: ServerRepetitionModel;
+  defaultStartingRepeatLevel?: ServerRepetitionStartStep;
+  defaultAllowVirtualBooks?: boolean;
+  studentBooks?: readonly ServerStudentBookBrief[];
+}): { sameWeekBlocks: ServerWeeklyProgramBlock[]; futureDayBuckets: Map<string, ServerWeeklyProgramBlock[]> } {
+  const { weekStartIso, blocks, actorUid } = params;
+  const fallbackModel: ServerRepetitionModel = params.defaultRepetitionModel ?? 'daily_1_3_7_14_30';
+  const fallbackStep: ServerRepetitionStartStep = params.defaultStartingRepeatLevel ?? 'level1';
+  const fallbackVirtual = params.defaultAllowVirtualBooks !== false;
+  const studentBooks = params.studentBooks ?? [];
+
+  const sameWeekBlocks: ServerWeeklyProgramBlock[] = [];
+  const futureDayBuckets = new Map<string, ServerWeeklyProgramBlock[]>();
+
+  for (const src of blocks) {
+    if (!src.spacedRepetitionEnabled || src.blockType === 'break') continue;
+    const sourceDateIso = addDaysIsoServer(weekStartIso, src.dayOfWeek - 1);
+    const baseTitle = src.topicTitle ?? src.title;
+    const model: ServerRepetitionModel = src.repetitionModel ?? fallbackModel;
+
+    if (model === 'milestone_4w_12w') {
+      const startStep: ServerRepetitionStartStep = src.repetitionStartStep ?? fallbackStep;
+      if (startStep === 'level3') continue;
+      const allowVirtual = typeof src.allowVirtualBooks === 'boolean' ? src.allowVirtualBooks : fallbackVirtual;
+      const realBooks = findMatchingRealBooksForBlock(src, studentBooks);
+
+      const tier2Book =
+        realBooks[0] ?? (allowVirtual ? buildVirtualServerBook(2, src.subjectId, src.subjectTitle) : null);
+      const tier3Book =
+        (startStep === 'level2' ? realBooks[0] : realBooks[1]) ??
+        (allowVirtual ? buildVirtualServerBook(3, src.subjectId, src.subjectTitle) : null);
+
+      const milestones: Array<{
+        offsetDays: number;
+        weekLabel: string;
+        coachNoteLabel: string;
+        book: { id: string; title: string };
+      }> = [];
+      if (startStep === 'level1') {
+        if (tier2Book) {
+          milestones.push({
+            offsetDays: 28,
+            weekLabel: '4. Hafta Tekrarı',
+            coachNoteLabel: 'Aralıklı Tekrar: 1. Ay (4. Hafta)',
+            book: tier2Book,
+          });
+        }
+        if (tier3Book) {
+          milestones.push({
+            offsetDays: 84,
+            weekLabel: '12. Hafta Tekrarı',
+            coachNoteLabel: 'Aralıklı Tekrar: 3. Ay (12. Hafta)',
+            book: tier3Book,
+          });
+        }
+      } else if (startStep === 'level2' && tier3Book) {
+        milestones.push({
+          offsetDays: 56,
+          weekLabel: '12. Hafta Tekrarı',
+          coachNoteLabel: 'Aralıklı Tekrar: 3. Ay (12. Hafta)',
+          book: tier3Book,
+        });
+      }
+
+      const targetQuestions = src.targetQuestions > 0 ? src.targetQuestions : 30;
+      const plannedMinutes = Math.max(25, Math.min(90, src.plannedMinutes || 45));
+
+      for (const m of milestones) {
+        const targetDateIso = addDaysIsoServer(sourceDateIso, m.offsetDays);
+        const slotIndex = diffDaysIsoServer(weekStartIso, targetDateIso);
+        const inWindow = slotIndex >= 0 && slotIndex < 7;
+        const mergedCoachNote =
+          [m.coachNoteLabel, src.coachNote?.trim()].filter((v, i, arr) => Boolean(v) && arr.indexOf(v) === i).join(' · ') || null;
+        const reviewBlock = sanitizeServerProgramBlock(
+          {
+            id: buildDeterministicServerId('blk_ms', [src.id, `d${m.offsetDays}`]),
+            dayOfWeek: inWindow ? slotIndex + 1 : 1,
+            orderIndex: 100 + m.offsetDays,
+            blockType: targetQuestions > 0 ? 'question_practice' : 'revision',
+            taskTypeId: targetQuestions > 0 ? 'question_practice' : 'revision',
+            measurementMode: targetQuestions > 0 ? 'numeric' : 'boolean',
+            weight: 1.0,
+            title: `${baseTitle} — ${m.weekLabel}`,
+            levelId: src.levelId,
+            subjectId: src.subjectId,
+            subjectTitle: src.subjectTitle,
+            topicId: src.topicId,
+            topicTitle: src.topicTitle,
+            subtopicIds: [...src.subtopicIds],
+            bookId: m.book.id,
+            bookTitle: m.book.title,
+            resourceId: src.resourceId,
+            resourceTitle: src.resourceTitle,
+            startTime: null,
+            endTime: null,
+            plannedMinutes,
+            actualMinutes: 0,
+            targetQuestions,
+            completedQuestions: 0,
+            correctCount: null,
+            wrongCount: null,
+            blankCount: null,
+            status: 'planned',
+            origin: 'coach',
+            lockedByCoach: src.lockedByCoach,
+            coachNote: mergedCoachNote,
+            studentReflection: null,
+            createdByUid: actorUid,
+            carriedFromWeekStartIso: null,
+            carriedFromBlockId: null,
+            spacedRepetitionEnabled: false,
+            spacedRepetitionSourceBlockId: src.id,
+            spacedRepetitionOffsetDays: m.offsetDays,
+            awaitingResultSinceIso: null,
+            linkedExamResultId: null,
+          },
+          actorUid,
+          100 + m.offsetDays
+        );
+        if (inWindow) sameWeekBlocks.push(reviewBlock);
+        else futureDayBuckets.set(targetDateIso, [...(futureDayBuckets.get(targetDateIso) ?? []), reviewBlock]);
+      }
+      continue;
+    }
+
+    // Varsayılan: 1-3-7-14-30 günlük aralıklı tekrar
+    const reviewMinutes = Math.max(15, Math.min(45, Math.round(src.plannedMinutes * 0.4)));
+    for (const offset of SERVER_DAILY_SR_OFFSETS) {
+      const targetDateIso = addDaysIsoServer(sourceDateIso, offset);
+      const slotIndex = diffDaysIsoServer(weekStartIso, targetDateIso);
+      const inWindow = slotIndex >= 0 && slotIndex < 7;
+      const reviewBlock = sanitizeServerProgramBlock(
+        {
+          id: buildDeterministicServerId('blk_sr', [src.id, `d${offset}`]),
+          dayOfWeek: inWindow ? slotIndex + 1 : 1,
+          orderIndex: 100 + offset,
+          blockType: 'revision',
+          taskTypeId: 'revision',
+          measurementMode: 'boolean',
+          weight: 1.0,
+          title: `${baseTitle} — ${offset}. Gün Tekrarı`,
+          levelId: src.levelId,
+          subjectId: src.subjectId,
+          subjectTitle: src.subjectTitle,
+          topicId: src.topicId,
+          topicTitle: src.topicTitle,
+          subtopicIds: [...src.subtopicIds],
+          bookId: src.bookId,
+          bookTitle: src.bookTitle,
+          resourceId: src.resourceId,
+          resourceTitle: src.resourceTitle,
+          startTime: null,
+          endTime: null,
+          plannedMinutes: reviewMinutes,
+          actualMinutes: 0,
+          targetQuestions: 0,
+          completedQuestions: 0,
+          correctCount: null,
+          wrongCount: null,
+          blankCount: null,
+          status: 'planned',
+          origin: 'coach',
+          lockedByCoach: src.lockedByCoach,
+          coachNote: src.coachNote,
+          studentReflection: null,
+          createdByUid: actorUid,
+          carriedFromWeekStartIso: null,
+          carriedFromBlockId: null,
+          spacedRepetitionEnabled: false,
+          spacedRepetitionSourceBlockId: src.id,
+          spacedRepetitionOffsetDays: offset,
+          awaitingResultSinceIso: null,
+          linkedExamResultId: null,
+        },
+        actorUid,
+        100 + offset
+      );
+      if (inWindow) sameWeekBlocks.push(reviewBlock);
+      else futureDayBuckets.set(targetDateIso, [...(futureDayBuckets.get(targetDateIso) ?? []), reviewBlock]);
+    }
+  }
+
+  return { sameWeekBlocks, futureDayBuckets };
+}
+
+export function mergeIdempotentServerSrBlocks(
+  existing: readonly ServerWeeklyProgramBlock[],
+  candidates: readonly ServerWeeklyProgramBlock[]
+): { merged: ServerWeeklyProgramBlock[]; createdCount: number } {
+  const result = [...existing];
+  let createdCount = 0;
+  for (const cand of candidates) {
+    if (result.length >= MAX_BLOCKS_PER_WEEK) break;
+    const dup = result.some(
+      (b) =>
+        b.id === cand.id ||
+        (b.spacedRepetitionSourceBlockId !== null &&
+          b.spacedRepetitionSourceBlockId === cand.spacedRepetitionSourceBlockId &&
+          b.spacedRepetitionOffsetDays === cand.spacedRepetitionOffsetDays)
+    );
+    if (!dup) {
+      result.push(cand);
+      createdCount += 1;
+    }
+  }
+  return { merged: sortServerProgramBlocks(result), createdCount };
+}
+

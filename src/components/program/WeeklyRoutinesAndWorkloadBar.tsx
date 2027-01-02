@@ -35,6 +35,9 @@ export interface WeeklyRoutinesAndWorkloadBarProps {
   availableTaskTypes: readonly DynamicProgramTaskTypeConfig[];
   gradeLabel?: string | null;
   trackLabel?: string | null;
+  totalQuestions?: number;
+  totalBlocks?: number;
+  completionPercent?: number;
   routines: readonly DynamicDailyRoutineItem[];
   canEditRoutines: boolean;
   isSavingRoutines?: boolean;
@@ -55,6 +58,9 @@ export const WeeklyRoutinesAndWorkloadBar: React.FC<WeeklyRoutinesAndWorkloadBar
   availableTaskTypes,
   gradeLabel,
   trackLabel,
+  totalQuestions,
+  totalBlocks,
+  completionPercent,
   routines,
   canEditRoutines,
   isSavingRoutines = false,
@@ -132,14 +138,32 @@ export const WeeklyRoutinesAndWorkloadBar: React.FC<WeeklyRoutinesAndWorkloadBar
         <div className="flex flex-wrap items-center gap-2 min-w-0">
           <Repeat className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" aria-hidden="true" />
           <span className="text-xs font-semibold text-[var(--text-primary)]">
-            Dinamik Günlük Rutinler &amp; Görev Türü Yük Özeti
+            Haftalık Genel Bakış &amp; Günlük Rutinler
           </span>
           <span className="rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
             {levelBadgeText}
           </span>
+          {typeof totalBlocks === 'number' && (
+            <span className="rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-primary)] tabular-nums">
+              {totalBlocks} görev{typeof totalQuestions === 'number' && totalQuestions > 0 ? ` · ${totalQuestions} soru` : ''}
+            </span>
+          )}
+          {typeof completionPercent === 'number' && (
+            <span
+              className={`rounded-[var(--radius-sm)] px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                completionPercent >= 85
+                  ? 'bg-[var(--status-success-soft)] text-[var(--status-success)]'
+                  : completionPercent >= 50
+                    ? 'bg-[var(--status-warning-soft)] text-[var(--status-warning)]'
+                    : 'bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+              }`}
+            >
+              Tamamlanma: %{Math.round(completionPercent)}
+            </span>
+          )}
           {workload.taskTypesPresent.length > 0 && (
-            <span className="hidden md:inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] tabular-nums">
-              {workload.taskTypesPresent.slice(0, 4).map((tt) => (
+            <span className="hidden lg:inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] tabular-nums">
+              {workload.taskTypesPresent.slice(0, 3).map((tt) => (
                 <span key={tt.taskTypeId} className="rounded-[var(--radius-sm)] bg-[var(--bg-surface-elevated)] px-1.5 py-0.5 text-[var(--text-secondary)]">
                   {tt.label}: {tt.totalQuestions > 0 ? `${tt.totalQuestions} soru` : `${tt.totalMinutes} dk`} ({tt.totalBlocks})
                 </span>

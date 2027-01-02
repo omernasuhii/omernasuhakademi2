@@ -143,9 +143,106 @@ export const WeeklyProgramHeader: React.FC<WeeklyProgramHeaderProps> = ({
 
   return (
     <section className="min-w-0 flex flex-col gap-3 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-[var(--shadow-sm)]">
-      {/* Üst Satır: Kayan 7 Günlük Pencere Gezinme, Yayın Durumu & Rol Bazlı Aksiyonlar */}
+      {/* Üst Satır: Sol Başlık, Orta Hafta Gezgini & Sağ Aksiyonlar */}
       <div className="flex flex-wrap items-center justify-between gap-3 min-w-0">
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
+        {/* SOL: HAFTALIK PROGRAM başlık & öğrenci/yayın durumu */}
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h1 className="text-[clamp(1rem,1.4vw,1.2rem)] font-bold tracking-tight text-[var(--text-primary)] uppercase">
+                HAFTALIK PROGRAM
+              </h1>
+              {studentDisplayName && studentDisplayName.trim().length > 0 && (
+                <span className="max-w-[200px] truncate rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-2 py-0.5 text-xs font-semibold text-[var(--text-primary)]">
+                  {studentDisplayName.trim()}
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-[var(--text-muted)]">
+              {isCoachMode
+                ? 'Dinamik 4×2 Havuz + 7 Gün stüdyosu · Sürükle-bırak & otomatik tekrar planlayıcı'
+                : 'Haftalık çalışma planı, hedef takibi ve yürütme kayıtları'}
+            </p>
+          </div>
+
+          {isCoachMode && (
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border px-2 py-0.5 text-[11px] font-medium ${
+                publishState === 'draft'
+                  ? 'border-[var(--status-warning)]/40 bg-[var(--status-warning-soft)] text-[var(--status-warning)]'
+                  : hasPendingDraftRevision
+                    ? 'border-[var(--accent-primary)]/40 bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+                    : 'border-[var(--status-success)]/40 bg-[var(--status-success-soft)] text-[var(--status-success)]'
+              }`}
+            >
+              {publishState === 'draft' ? (
+                <FileEdit className="h-3 w-3 shrink-0" aria-hidden="true" />
+              ) : hasPendingDraftRevision ? (
+                <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+              ) : (
+                <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+              )}
+              <span>
+                {publishState === 'draft'
+                  ? t('weeklyProgram.publish.statusDraft')
+                  : hasPendingDraftRevision
+                    ? t('weeklyProgram.publish.statusRevision')
+                    : t('weeklyProgram.publish.statusPublished')}
+              </span>
+            </span>
+          )}
+
+          {isCoachMode && autoSaveStatus !== 'idle' && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-muted)] tabular-nums">
+              {autoSaveStatus === 'saving' && (
+                <>
+                  <Loader2 className="h-3 w-3 animate-spin text-[var(--accent-primary)]" aria-hidden="true" />
+                  <span>Taslak kaydediliyor...</span>
+                </>
+              )}
+              {autoSaveStatus === 'pending' && <span>Otomatik kayıt bekliyor...</span>}
+              {autoSaveStatus === 'saved' && (
+                <>
+                  <CheckCircle2 className="h-3 w-3 text-[var(--status-success)]" aria-hidden="true" />
+                  <span>
+                    Taslak kaydedildi
+                    {lastAutoSavedAtMs
+                      ? ` (${new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit' }).format(lastAutoSavedAtMs)})`
+                      : ''}
+                  </span>
+                </>
+              )}
+              {autoSaveStatus === 'error' && (
+                <span className="text-[var(--status-danger)]">Otomatik kayıt başarısız</span>
+              )}
+            </span>
+          )}
+
+          {typeof weightedWeeklyPercent === 'number' && (
+            <span
+              title={t('weeklyProgram.publish.weightedHint')}
+              className="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] tabular-nums"
+            >
+              <Flame className="h-3 w-3 shrink-0 text-[var(--accent-warm)]" aria-hidden="true" />
+              <span>
+                {t('weeklyProgram.publish.weightedSummary', {
+                  percent: Math.round(weightedWeeklyPercent),
+                  streakDays: streakQualifiedDaysCount ?? 0,
+                })}
+              </span>
+            </span>
+          )}
+
+          {permissions.isReadOnly && (
+            <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-muted)]">
+              <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {t('weeklyProgram.header.readOnlyBadge')}
+            </span>
+          )}
+        </div>
+
+        {/* ORTA: Hafta Navigasyonu + Bugün + Haftayı Kopyala */}
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
           <div className="inline-flex items-center rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-0.5">
             <button type="button" onClick={onPrevWeek} aria-label={t('weeklyProgram.header.prevWeek')} title={t('weeklyProgram.header.prevWeek')} className={ICON_NAV_BTN}>
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
@@ -194,100 +291,31 @@ export const WeeklyProgramHeader: React.FC<WeeklyProgramHeaderProps> = ({
           </div>
 
           <button type="button" onClick={onCurrentWeek} className={`${OUTLINE_BTN} text-[var(--text-secondary)] hover:text-[var(--text-primary)]`}>
-            {t('weeklyProgram.header.thisWeek')}
+            Bugün
           </button>
 
-          {studentDisplayName && studentDisplayName.trim().length > 0 && (
-            <span className="max-w-[220px] truncate rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)]">
-              {studentDisplayName.trim()}
-            </span>
-          )}
-
-          {isCoachMode && (
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border px-2.5 py-1 text-xs font-medium ${
-                publishState === 'draft'
-                  ? 'border-[var(--status-warning)]/40 bg-[var(--status-warning-soft)] text-[var(--status-warning)]'
-                  : hasPendingDraftRevision
-                    ? 'border-[var(--accent-primary)]/40 bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
-                    : 'border-[var(--status-success)]/40 bg-[var(--status-success-soft)] text-[var(--status-success)]'
-              }`}
-            >
-              {publishState === 'draft' ? (
-                <FileEdit className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              ) : hasPendingDraftRevision ? (
-                <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              ) : (
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              )}
-              <span>
-                {publishState === 'draft'
-                  ? t('weeklyProgram.publish.statusDraft')
-                  : hasPendingDraftRevision
-                    ? t('weeklyProgram.publish.statusRevision')
-                    : t('weeklyProgram.publish.statusPublished')}
-              </span>
-            </span>
-          )}
-
-          {isCoachMode && autoSaveStatus !== 'idle' && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-muted)] tabular-nums">
-              {autoSaveStatus === 'saving' && (
-                <>
-                  <Loader2 className="h-3 w-3 animate-spin text-[var(--accent-primary)]" aria-hidden="true" />
-                  <span>Taslak kaydediliyor...</span>
-                </>
-              )}
-              {autoSaveStatus === 'pending' && <span>Otomatik kayıt bekliyor...</span>}
-              {autoSaveStatus === 'saved' && (
-                <>
-                  <CheckCircle2 className="h-3 w-3 text-[var(--status-success)]" aria-hidden="true" />
-                  <span>
-                    Taslak kaydedildi
-                    {lastAutoSavedAtMs
-                      ? ` (${new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit' }).format(lastAutoSavedAtMs)})`
-                      : ''}
-                  </span>
-                </>
-              )}
-              {autoSaveStatus === 'error' && (
-                <span className="text-[var(--status-danger)]">Otomatik kayıt başarısız</span>
-              )}
-            </span>
-          )}
-
-          {typeof weightedWeeklyPercent === 'number' && (
-            <span
-              title={t('weeklyProgram.publish.weightedHint')}
-              className="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] tabular-nums"
-            >
-              <Flame className="h-3.5 w-3.5 shrink-0 text-[var(--accent-warm)]" aria-hidden="true" />
-              <span>
-                {t('weeklyProgram.publish.weightedSummary', {
-                  percent: Math.round(weightedWeeklyPercent),
-                  streakDays: streakQualifiedDaysCount ?? 0,
-                })}
-              </span>
-            </span>
-          )}
-
-          {permissions.isReadOnly && (
-            <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-muted)]">
-              <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              {t('weeklyProgram.header.readOnlyBadge')}
-            </span>
+          {isCoachMode && onOpenCopyWeek && (
+            <button type="button" onClick={onOpenCopyWeek} disabled={isCopyingWeek} className={OUTLINE_BTN}>
+              {isCopyingWeek
+                ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+                : <Copy className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" aria-hidden="true" />}
+              <span>{t('weeklyProgram.copyWeek.button')}</span>
+            </button>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 min-w-0 print:hidden">
-          {canAddBlock && (
-            <button
-              type="button"
-              onClick={onOpenAddBlock}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--accent-primary)] px-3.5 text-xs font-semibold text-[var(--text-on-accent)] transition-colors hover:bg-[var(--accent-primary-hover)] ${FOCUS_RING}`}
-            >
-              <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{t('weeklyProgram.header.addBlock')}</span>
+        {/* SAĞ: PDF, Şablon, HAVUZ, KAYDET ve yardımcı araçlar */}
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0 print:hidden">
+          {onPrint && (
+            <button type="button" onClick={onPrint} aria-label={t('weeklyProgram.header.print')} title={t('weeklyProgram.header.print')} className={OUTLINE_BTN}>
+              <Printer className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>PDF</span>
+            </button>
+          )}
+          {canUseTemplates && onOpenTemplates && (
+            <button type="button" onClick={onOpenTemplates} className={OUTLINE_BTN}>
+              <LayoutTemplate className="h-3.5 w-3.5 shrink-0 text-[var(--accent-secondary)]" aria-hidden="true" />
+              <span>Şablon</span>
             </button>
           )}
           {permissions.canManagePlan && onOpenTaskPool && (
@@ -297,35 +325,20 @@ export const WeeklyProgramHeader: React.FC<WeeklyProgramHeaderProps> = ({
               onClick={onOpenTaskPool}
               className={
                 isTaskPoolOpen
-                  ? `inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] px-3 text-xs font-semibold text-[var(--accent-primary)] transition-colors hover:bg-[var(--accent-primary-soft)] ${FOCUS_RING}`
-                  : OUTLINE_BTN
+                  ? `inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] px-3 text-xs font-bold uppercase tracking-wide text-[var(--accent-primary)] transition-colors ${FOCUS_RING}`
+                  : `${OUTLINE_BTN} font-bold uppercase tracking-wide`
               }
             >
               <Layers className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" aria-hidden="true" />
               <span>
-                {t('weeklyProgram.header.taskPool')}
-                {taskPoolCount > 0 ? ` (${taskPoolCount})` : ''}
+                HAVUZ{taskPoolCount > 0 ? ` (${taskPoolCount})` : ''}
               </span>
             </button>
           )}
           {permissions.canManagePlan && onOpenYoutubeDistributor && (
             <button type="button" onClick={onOpenYoutubeDistributor} className={OUTLINE_BTN}>
               <PlaySquare className="h-3.5 w-3.5 shrink-0 text-[var(--status-danger)]" aria-hidden="true" />
-              <span>{t('weeklyProgram.header.youtubeDistributor')}</span>
-            </button>
-          )}
-          {isCoachMode && onOpenCopyWeek && (
-            <button type="button" onClick={onOpenCopyWeek} disabled={isCopyingWeek} className={OUTLINE_BTN}>
-              {isCopyingWeek
-                ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
-                : <Copy className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" aria-hidden="true" />}
-              <span>{t('weeklyProgram.copyWeek.button')}</span>
-            </button>
-          )}
-          {canUseTemplates && onOpenTemplates && (
-            <button type="button" onClick={onOpenTemplates} className={OUTLINE_BTN}>
-              <LayoutTemplate className="h-3.5 w-3.5 shrink-0 text-[var(--accent-secondary)]" aria-hidden="true" />
-              <span>{t('weeklyProgram.header.templates')}</span>
+              <span className="hidden md:inline">{t('weeklyProgram.header.youtubeDistributor')}</span>
             </button>
           )}
           {canCarryOver && onOpenCarryOver && (
@@ -333,7 +346,7 @@ export const WeeklyProgramHeader: React.FC<WeeklyProgramHeaderProps> = ({
               {isCarryingOver
                 ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
                 : <Forward className="h-3.5 w-3.5 shrink-0 text-[var(--accent-warm)]" aria-hidden="true" />}
-              <span>{t('weeklyProgram.header.carryOver')}</span>
+              <span className="hidden md:inline">{t('weeklyProgram.header.carryOver')}</span>
             </button>
           )}
           {isCoachMode && onToggleStudentSelfProgramTasks && (
@@ -344,7 +357,7 @@ export const WeeklyProgramHeader: React.FC<WeeklyProgramHeaderProps> = ({
               disabled={isUpdatingStudentSelfPermission}
               onClick={() => onToggleStudentSelfProgramTasks(!allowStudentSelfProgramTasks)}
               title="Öğrencinin programa kendi ekstra görevlerini ekleme yetkisini aç/kapat"
-              className={`inline-flex h-9 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-[var(--radius-md)] border px-3 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-55 ${FOCUS_RING} ${
+              className={`inline-flex h-9 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-[var(--radius-md)] border px-2.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-55 ${FOCUS_RING} ${
                 allowStudentSelfProgramTasks
                   ? 'border-[var(--status-success)]/45 bg-[var(--status-success-soft)] text-[var(--status-success)] hover:border-[var(--status-success)]'
                   : 'border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
@@ -357,15 +370,36 @@ export const WeeklyProgramHeader: React.FC<WeeklyProgramHeaderProps> = ({
               ) : (
                 <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               )}
-              <span>
-                Öğrenci Ek Görev: {allowStudentSelfProgramTasks ? 'Açık' : 'Kapalı'}
+              <span className="hidden lg:inline">
+                Ek Görev: {allowStudentSelfProgramTasks ? 'Açık' : 'Kapalı'}
               </span>
             </button>
           )}
-          {onPrint && (
-            <button type="button" onClick={onPrint} aria-label={t('weeklyProgram.header.print')} title={t('weeklyProgram.header.print')} className={`${OUTLINE_BTN} text-[var(--text-secondary)] hover:text-[var(--text-primary)]`}>
-              <Printer className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className="hidden sm:inline">{t('weeklyProgram.header.print')}</span>
+          {canAddBlock && (
+            <button type="button" onClick={onOpenAddBlock} className={OUTLINE_BTN}>
+              <Plus className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" aria-hidden="true" />
+              <span className="hidden sm:inline">{t('weeklyProgram.header.addBlock')}</span>
+            </button>
+          )}
+          {!permissions.isReadOnly && (
+            <button
+              type="button"
+              disabled={isBusySaving}
+              onClick={() => {
+                if (isCoachMode && onPublishProgram) {
+                  setIsPublishPanelOpen((p) => !p);
+                } else {
+                  onSaveDraft();
+                }
+              }}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--accent-primary)] px-4 text-xs font-bold uppercase tracking-wide text-[var(--text-on-accent)] shadow-sm transition-colors hover:bg-[var(--accent-primary-hover)] disabled:opacity-55 ${FOCUS_RING}`}
+            >
+              {isBusySaving ? (
+                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+              ) : (
+                <Save className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              )}
+              <span>KAYDET</span>
             </button>
           )}
         </div>
